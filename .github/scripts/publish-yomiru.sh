@@ -23,6 +23,60 @@ verify_main() {
 
 vercel_json() { vercel api "$1" 2>/dev/null; }
 
+public_build_setting() {
+  local key="$1" pattern="$2" env_id
+  env_id="$(jq -er --arg key "$key" '
+    .envs
+    | map(select(.key == $key and .gitBranch == null
+        and (.target | if type == "array" then index("production") != null else . == "production" end)))
+    | if length == 0 then ""
+      elif length == 1 and (.[0].visibility // "config") == "config" and (.[0].type | IN("plain", "encrypted"))
+        then .[0].id | strings | select(test("^[a-zA-Z0-9_-]+$"))
+      else error("Ambiguous or unreadable public build setting") end
+  ')" || return 1
+  [[ -n "$env_id" ]] || return 0
+  vercel_json "/v1/projects/$project/env/$env_id?teamId=$team" |
+    jq -er --arg key "$key" --arg pattern "$pattern" '
+      select(.key == $key and (.visibility // "config") == "config" and (.type | IN("plain", "encrypted")))
+      | .value | strings | select(. == "" or test($pattern))
+    '
+}
+
+build_artifact() (
+  cd "$archive"
+  mkdir .vercel
+  vercel_json "/v9/projects/$project?teamId=$team" |
+    jq -e --arg project "$project" --arg team "$team" '
+      select(.id == $project and .accountId == $team and .name == "yomiru" and .rootDirectory == null
+        and .framework == "vite" and (.link.repoId | tostring) == "1462854175"
+        and .link.org == "tsilva" and .link.repo == "yomiru")
+      | {projectId: .id, orgId: .accountId, projectName: .name,
+         settings: {framework, nodeVersion, buildCommand, installCommand, outputDirectory, rootDirectory}}
+    ' > .vercel/project.json || fail 'Cannot verify the linked Yomiru Vercel project.'
+
+  local env_metadata
+  env_metadata="$(vercel_json "/v10/projects/$project/env?teamId=$team&decrypt=false" |
+    jq -ce '{envs: (.envs | arrays | map(select(.key | IN("VITE_GA_MEASUREMENT_ID", "VITE_SENTRY_DSN"))
+      | {id, key, target, gitBranch, type, visibility}))}')" ||
+    fail 'Cannot read Yomiru Production build configuration metadata.'
+  VITE_GA_MEASUREMENT_ID="$(public_build_setting VITE_GA_MEASUREMENT_ID '^G-[A-Z0-9]+$' <<< "$env_metadata")" ||
+    fail 'Cannot read a valid Production VITE_GA_MEASUREMENT_ID.'
+  VITE_SENTRY_DSN="$(public_build_setting VITE_SENTRY_DSN '^https://[a-fA-F0-9]+@[a-zA-Z0-9.-]+(/[a-zA-Z0-9._~-]+)*/[0-9]+$' <<< "$env_metadata")" ||
+    fail 'Cannot read a valid Production VITE_SENTRY_DSN.'
+  export VITE_GA_MEASUREMENT_ID VITE_SENTRY_DSN VITE_VERCEL_GIT_COMMIT_SHA="$sha"
+  export VERCEL_ENV=production VERCEL_TARGET_ENV=production
+  unset VERCEL_TOKEN GH_TOKEN
+
+  vercel build --prod --non-interactive
+  local output=.vercel/output
+  if [[ ! -s "$output/config.json" || ! -s "$output/static/index.html" ||
+        ! -s "$output/functions/api/library.func/.vc-config.json" ||
+        ! -s "$output/functions/api/subtitles.func/.vc-config.json" ]] ||
+     ! cmp -s "$manifest" "$output/static/manifest.json"; then
+    fail 'The prebuilt output is missing the site, Vercel Functions, or the approved manifest.'
+  fi
+)
+
 deployment_is() {
   jq -e --arg id "$1" --arg project "$project" --arg sha "$sha" --arg version "$version" '
     .id == $id and .projectId == $project and .target == "production"
@@ -91,26 +145,20 @@ if deployment_is "$current_id" <<< "$current_release"; then
 fi
 check_release "$current_release"
 
-mkdir "$archive/.vercel"
-vercel_json "/v9/projects/$project?teamId=$team" |
-  jq -e --arg project "$project" --arg team "$team" '
-    select(.id == $project and .accountId == $team and .name == "yomiru" and .rootDirectory == null
-      and (.link.repoId | tostring) == "1462854175" and .link.org == "tsilva" and .link.repo == "yomiru")
-    | {projectId: .id, orgId: .accountId, projectName: .name}
-  ' > "$archive/.vercel/project.json" || fail 'Cannot verify the linked Yomiru Vercel project.'
-
-# Reuse an in-progress or staged build for this exact release on a rerun.
+# Use deployment metadata to find a prebuilt candidate on reruns, then verify its artifact type below.
 deployments="$(vercel_json "/v6/deployments?teamId=$team&projectId=$project&target=production&limit=20&meta-yomiruReleaseCommit=$sha")" ||
   fail 'Cannot check for an existing deployment before submitting.'
 id="$(jq -r --arg sha "$sha" --arg version "$version" '
   [.deployments[] | select(.meta.yomiruReleaseCommit == $sha and .meta.yomiruReleaseVersion == $version
+     and .meta.yomiruBuildMode == "prebuilt"
      and (.readyState | IN("QUEUED", "INITIALIZING", "BUILDING", "READY")))]
     | first | .uid // ""
 ' <<< "$deployments")"
 if [[ -z "$id" ]]; then
+  build_artifact
   verify_main
-  result="$(cd "$archive" && vercel deploy --prod --skip-domain --archive=tgz --yes --non-interactive \
-    --meta "yomiruReleaseCommit=$sha" --meta "yomiruReleaseVersion=$version")"
+  result="$(cd "$archive" && vercel deploy --prebuilt --prod --skip-domain --archive=tgz --yes --non-interactive \
+    --meta "yomiruReleaseCommit=$sha" --meta "yomiruReleaseVersion=$version" --meta yomiruBuildMode=prebuilt)"
   id="$(jq -er 'select(.status == "ok") | .deployment.id' <<< "$result")"
 fi
 [[ "$id" =~ ^dpl_[A-Za-z0-9]+$ ]] || fail 'Vercel did not return a recognized deployment ID.'
@@ -121,7 +169,9 @@ for _ in {1..45}; do
   deployment_is "$id" <<< "$deployment" || fail 'The staged deployment does not match the approved release.'
   state="$(jq -r .readyState <<< "$deployment")"
   case "$state" in
-    READY) break ;;
+    READY)
+      jq -e '.prebuilt == true' <<< "$deployment" >/dev/null || fail 'The staged deployment is missing its prebuilt flag.'
+      break ;;
     QUEUED|INITIALIZING|BUILDING) sleep 10 ;;
     ERROR|CANCELED) fail "Vercel build stopped in state $state." ;;
     *) fail 'Vercel returned an unknown build state.' ;;

@@ -129,14 +129,14 @@ The protected Production upload endpoint uses the store's OIDC connection.
 Domain assignment and authoritative DNS are separate
 from deployment; preserve unrelated DNS records.
 
-Direct CLI deployment does not establish automatic delivery from Git. For Git
-delivery, configure a remote, set up the maintained production-delivery workflow,
-and verify its CI and exact-commit production gates.
+GitHub Actions builds the approved commit and deploys its prebuilt artifact to
+Vercel through the [production release workflow](publishing.md#publish-the-hosted-app).
 
 ## Monitoring and analytics
 
-Configure these values in Vercel Production. The public browser settings are
-read at build time and require a fresh Production deployment.
+Configure these values in Vercel Production. GitHub Actions reads the public
+browser settings at build time and uses the approved commit as the Sentry
+browser release. Changes to browser settings require a fresh production build.
 
 | Setting | Purpose |
 | --- | --- |

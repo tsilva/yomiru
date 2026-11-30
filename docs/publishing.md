@@ -294,6 +294,8 @@ in the root of the same Production vault. The workflow syncs the API key as
 a Production Secret and the model as a Production Config variable. A new
 Production deployment picks up the synchronized settings.
 
+### Publish the hosted app
+
 The Vercel project links to the canonical GitHub repository so the workflow can
 verify both identities before syncing. The root `vercel.json` disables Git
 deployments. A successful push CI run synchronizes Production configuration.
@@ -352,10 +354,18 @@ staging and again before promotion. It stops if it cannot verify the source
 commit of the live deployment.
 For a release, GitHub can reuse a successful automatic secret scan and sync
 for that SHA when the settings fetch started after the owner dispatched the
-release. Other releases use the standard scan and sync. The publish job uses
-the existing project-scoped `VERCEL_TOKEN` in GitHub's Production environment,
-stages the committed `web` tree, and confirms the exact deployment is ready
-before promoting it to the public domain.
+release. Other releases use the standard scan and sync. The publish job uses the
+existing project-scoped `VERCEL_TOKEN` in GitHub's Production environment to
+verify the linked project and read public browser build settings. GitHub Actions
+runs `vercel build --prod` on the committed `web` tree. The job checks
+`.vercel/output` for the site, the approved manifest, and the library and subtitle
+functions. It then stages the prebuilt artifact and verifies the exact deployment
+is ready before promoting it to the public domain. Retries can reuse a matching
+staged prebuilt deployment.
+
+Web CI and Production delivery share a pnpm package-store cache keyed by
+`web/pnpm-lock.yaml`. Each new deployment builds its artifact from the approved
+commit with the current build settings.
 
 ### Incremental cutover
 
