@@ -1,9 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { practiceCheckLimit, practiceMembership, selectedReviewIds, toPracticeCard } from "./practice-deck.mjs";
+import { practiceCheckLimit, practiceMembership, toPracticeCard } from "./practice-deck.mjs";
 import { createPracticeReview, orderPracticeReview } from "./practice-review.mjs";
-import { presentedWords, shufflePracticeItems } from "./vocabulary-practice.mjs";
-
-const refillAt = 8;
+import { nextPracticeReviewAt, presentedWords } from "./vocabulary-practice.mjs";
 
 function checksFor(progress) {
   return [...progress.values()].map(({ id, readingKey, meaningKey }) => [id, readingKey ?? "", meaningKey ?? ""]);
@@ -23,10 +21,6 @@ async function checkProgress(load, signal, checks, membership) {
   return membership;
 }
 
-function uniqueCards(cards) {
-  return [...new Map(cards.map(card => [card.id, card])).values()];
-}
-
 function applySupplementalChecks(membership, checks, cards) {
   for (const [id, reading, meaning] of checks) {
     if (cards.has(id) && (!membership.get(id) || membership.get(id) === "0")) {
@@ -35,10 +29,14 @@ function applySupplementalChecks(membership, checks, cards) {
   }
 }
 
-async function loadMeaningReview(load, progress, signal) {
+async function loadMeaningReview(load, progress, stars, signal) {
+  const now = Date.now();
   const history = presentedWords(progress);
-  if (!history.size) return [];
-  const review = createPracticeReview(history.values());
+  const starredIds = new Set(stars?.values());
+  const due = [...history.values()].filter(word => (nextPracticeReviewAt(word) ?? 0) <= now);
+  const newIds = [...starredIds].filter(id => !history.has(id));
+  if (!due.length && !newIds.length) return [];
+  const review = createPracticeReview(due, newIds);
   let cursor;
   do {
     const { sources, next } = await load("practice-review", { cursor }, signal);
@@ -46,58 +44,28 @@ async function loadMeaningReview(load, progress, signal) {
     review.addSources(sources);
     cursor = next;
   } while (cursor);
-  return review.questions();
+  return orderPracticeReview(review.questions(), history, starredIds, now);
 }
 
-async function loadFormReview(load, progress, signal) {
-  if (!progress.size) return [];
-  const { conjugationDeckWordIds, conjugationQuestions, sameConjugation } = await import("./conjugation-practice.mjs");
-  const ids = conjugationDeckWordIds(progress);
-  const verbs = [];
-  for (let i = 0; i < ids.length; i += practiceCheckLimit) {
-    const result = await load("conjugation-review", ids.slice(i, i + practiceCheckLimit), signal);
-    verbs.push(...result.verbs);
-  }
-  return conjugationQuestions(verbs).filter(({ card }) => sameConjugation(card, progress.get(card.id)));
-}
-
-export function usePracticeDeck(load, progress, singleTitle, contextual, reviewing,
-  { conjugating, conjugationProgress, loadConjugations }) {
+export function usePracticeDeck(load, progress, reviewing, stars) {
   const [deck, setDeck] = useState(null);
   const [error, setError] = useState("");
   const session = useRef(null);
-  const matched = useRef(new Set());
 
-  async function start(current, progress, formProgress) {
+  async function start(current, progress) {
+    if (current.loading) return;
     current.loading = true;
     setError("");
     const { signal } = current.controller;
     try {
-      if (conjugating) {
-        const [{ verbs }, { conjugationQuestions, episodeConjugationRound }] = await Promise.all([
-          loadConjugations("conjugation", null, signal), import("./conjugation-practice.mjs"),
-        ]);
-        if (signal.aborted) return;
-        const course = conjugationQuestions(verbs);
-        const questions = episodeConjugationRound(course, formProgress);
-        setDeck({ course, reviewQuestions: questions, membership: new Map(), total: course.length });
-        return;
-      }
       if (reviewing) {
-        const [meanings, forms] = await Promise.all([
-          loadMeaningReview(load, progress, signal),
-          loadFormReview(loadConjugations, formProgress, signal),
-        ]);
-        if (signal.aborted) return;
-        const questions = orderPracticeReview([...meanings, ...forms], new Map([...progress, ...formProgress]));
-        const membership = new Map(meanings.map(({ card }) => [card.id, "2"]));
-        setDeck({ reviewQuestions: questions, membership, total: meanings.length });
+        const reviewQuestions = await loadMeaningReview(load, progress, stars, signal);
+        if (!signal.aborted) setDeck({ reviewQuestions });
         return;
       }
       const checks = checksFor(progress);
       const first = checks.slice(0, practiceCheckLimit);
-      const review = singleTitle || contextual ? [] : selectedReviewIds(progress, null, new Set(), Date.now());
-      const result = await load("practice-page", { checks: first, review }, signal, contextual ? "phrase" : undefined);
+      const result = await load("practice-page", { checks: first }, signal, "phrase");
       const playableIds = result.playableIds && new Set(result.playableIds);
       const supplemental = new Map((result.supplementalCards ?? []).map(row => [row[0], toPracticeCard(row)]));
       const membership = new Map();
@@ -106,13 +74,9 @@ export function usePracticeDeck(load, progress, singleTitle, contextual, reviewi
       if (playableIds) for (const id of membership.keys()) if (!playableIds.has(id)) membership.delete(id);
       applySupplementalChecks(membership, checks, supplemental);
       if (signal.aborted) return;
-      const fresh = result.cards.map(toPracticeCard);
-      const cards = uniqueCards([...fresh, ...result.reviews.map(toPracticeCard)]);
-      matched.current.clear();
-      const fallbackCards = result.fallbackCards?.map(toPracticeCard);
-      setDeck({ fresh, cards, fallbackCards, timeline: result.timeline, membership, playableIds, supplemental,
-        reviewedWords: result.reviewedWords, next: result.next, continuation: result.continuation,
-        total: result.total, paged: Boolean(result.next), phrases: result.phrases });
+      setDeck({ cards: result.cards.map(toPracticeCard), fallbackCards: result.fallbackCards?.map(toPracticeCard),
+        timeline: result.timeline, membership, playableIds, supplemental, reviewedWords: result.reviewedWords,
+        next: result.next, total: result.total, phrases: result.phrases });
     } catch (failure) {
       if (!signal.aborted) setError(failure.message);
     } finally {
@@ -120,16 +84,16 @@ export function usePracticeDeck(load, progress, singleTitle, contextual, reviewi
     }
   }
 
-  const open = useEffectEvent(current => { void start(current, progress, conjugationProgress); });
+  const open = useEffectEvent(current => { void start(current, progress); });
   useEffect(() => {
     setDeck(null);
     setError("");
-    if (conjugating ? !loadConjugations : !load) return;
+    if (!load) return;
     const current = { controller: new AbortController(), loading: false };
     session.current = current;
     open(current);
     return () => { current.controller.abort(); session.current = null; };
-  }, [load, reviewing, conjugating, loadConjugations]);
+  }, [load, reviewing]);
 
   async function loadPhrasePage(after, signal) {
     const result = await load("practice-page", { after }, signal, "phrase");
@@ -149,31 +113,14 @@ export function usePracticeDeck(load, progress, singleTitle, contextual, reviewi
     }
   }
 
-  async function refill(force = false, allowCycle = false) {
+  async function refill() {
     const current = session.current;
-    if (!current || current.loading || !deck || (!deck.next && (contextual || singleTitle || !allowCycle || !deck.paged))) return;
-    const remaining = deck.fresh.filter(card => !matched.current.has(card.id));
-    if (!force && remaining.length > refillAt) return;
+    if (!current || current.loading || !deck?.next) return;
     const { signal } = current.controller;
     current.loading = true;
     setError("");
     try {
-      if (contextual) {
-        await loadPhrasePage(deck.next, signal);
-        return;
-      }
-      const recent = deck.cards.filter(card => matched.current.has(card.id)).slice(-refillAt);
-      const review = singleTitle ? [] : selectedReviewIds(progress, deck.membership, new Set(remaining.map(card => card.id)), Date.now());
-      const result = await load("practice-page", { after: deck.next, review, continuation: deck.continuation }, signal);
-      if (signal.aborted) return;
-      if (!deck.next) matched.current.clear();
-      const retainedFresh = singleTitle ? remaining
-        : remaining.slice(0, refillAt);
-      const fresh = uniqueCards([...retainedFresh, ...result.cards.map(toPracticeCard)]);
-      const cards = uniqueCards([...fresh, ...recent, ...result.reviews.map(toPracticeCard)]);
-      const retained = new Set(cards.map(card => card.id));
-      matched.current = new Set([...matched.current].filter(id => retained.has(id)));
-      setDeck(previous => ({ ...previous, fresh, cards, next: result.next, continuation: result.continuation }));
+      await loadPhrasePage(deck.next, signal);
     } catch (failure) {
       if (!signal.aborted) setError(failure.message);
     } finally {
@@ -181,14 +128,8 @@ export function usePracticeDeck(load, progress, singleTitle, contextual, reviewi
     }
   }
 
-  function onAttempt(card) {
-    matched.current.delete(card.id);
-    matched.current.add(card.id);
-    if (!error) void refill(false, true);
-  }
-
   function record(presented) {
-    if (reviewing || conjugating) return;
+    if (reviewing) return;
     setDeck(previous => {
       if (!previous) return previous;
       const membership = new Map(previous.membership);
@@ -201,26 +142,18 @@ export function usePracticeDeck(load, progress, singleTitle, contextual, reviewi
     });
   }
 
-  function repeatReview() {
-    const nextRound = conjugating ? episodeConjugationRound(deck.course, conjugationProgress)
-      : orderPracticeReview(deck.reviewQuestions, new Map([...progress, ...conjugationProgress]));
-    const reviewQuestions = nextRound
-      .map(question => ({ ...question, choices: shufflePracticeItems(question.choices) }));
-    setDeck({ ...deck, reviewQuestions });
-  }
-
   function retry() {
     const current = session.current;
     if (!current || current.loading) return;
-    if (deck) void refill(true, true);
-    else void start(current, progress, conjugationProgress);
+    if (deck && !reviewing) void refill();
+    else void start(current, progress);
   }
 
   async function refreshedProgress(next) {
     const current = session.current;
     if (!current || !deck) return false;
     const { signal } = current.controller;
-    if (reviewing || conjugating) return !signal.aborted;
+    if (reviewing) return !signal.aborted;
     const changed = checksFor(next).filter(([id, reading, meaning]) => {
       if (deck.playableIds && !deck.playableIds.has(id)) return false;
       const prior = progress.get(id);
@@ -233,5 +166,5 @@ export function usePracticeDeck(load, progress, singleTitle, contextual, reviewi
     return true;
   }
 
-  return { deck, error, onAttempt, record, refill, refreshedProgress, repeatReview, retry, seek };
+  return { deck, error, record, refill, refreshedProgress, repeatReview: retry, retry, seek };
 }

@@ -50,70 +50,32 @@ group, including titles outside the current search or page.
 
 ## Practice Japanese meanings
 
-Open **Practice** in the selected title’s details and choose **Word Drill** to begin
-a round of dictionary questions. The drill covers starred words first, then
-fills the round with frequent words from the published subtitle library.
-Choose the English meaning of a kana word or the kana for an English meaning.
-Japanese prompts and answer tiles show kanji above kana when available, with
-rōmaji below.
-On desktop, press **1–4** to answer. The first attempt counts toward the
-word’s progress when its reading and meaning match the saved record.
-First-try correct answers build a combo and show the saved mastery score.
-Choose **Ask Yomiru** beside the combo to ask about the current question. You can
-keep answering with chat open. Chat shows the prompt and choices in a numbered
-card. After you select the correct answer, the card marks the correct choice
-with a check and each missed choice with a cross. Yomiru uses the current question
-and completed answers when you send a message. A tutor reply that helps with the question
-resets the combo and makes that turn unscored. Use **×** to collapse chat. The
-conversation stays available for the rest of the round.
+Choose **Practice subtitles** in a title’s details to study its subtitles in
+order. You can share or reopen its address, for example
+`/neon-genesis-evangelion-tt0112159/s01e01/practice`. Titles awaiting a reviewed
+exercise show an explanation beside the disabled control. Use **Library** to
+return to the gallery.
 
-Open **Practice** in the selected title’s details and choose **Vocabulary**
-to study that episode or movie. Copy the link to share it or
-open the same title later. Episode links use paths such as
-`/neon-genesis-evangelion-tt0112159/s01e01/practice`. Movie links use the
-collection and movie slugs. The control is disabled when there is no published
-reviewed exercise. The practice menu shows why the mode is unavailable.
-Subtitles remain available.
+Open **Review** from the Library for a session across titles. Review queues due
+starred words first, then other words ready for recall, including earlier
+introductions you haven’t answered. It then introduces up to five new starred
+words. To change the priority, use the star next to a word in **Browse words**.
+Frequency is the total number of occurrences in published subtitles. A starred
+word stays starred while it waits for a reviewed subtitle question. Stars
+change priority. Your quiz answers establish mastery.
 
-Use **Library** in an episode's Vocabulary exercise to return to the series
-gallery with the episode deselected.
-
-Select **Verbs** in the practice menu to study prepared verb forms from
-the selected episode or movie. New verbs enter
-in frequency order, mixed with forms due for recall. The prompt shows the
-dictionary spelling, kana, and rōmaji. In Verb Trainer and Review, the English
-line pairs the dictionary gloss with an example of the requested form when
-available, as in “to do · am doing”. Select
-**?** beside the form label below the English gloss to open a short guide in a
-tooltip.
-The guide highlights the type of verb you’re practising in the first row and
-gives the rules in rōmaji. The same help appears on conjugation questions in
-Review. Choose the requested form from four cards with Japanese spelling, kana,
-and rōmaji. If the spelling
-matches the kana, the card shows it once above the rōmaji. Each form has its
-own mastery and review date. Episode Practice credits the verb’s meaning when
-you recognize it in an inflected subtitle.
-
-**Review** mixes meanings for words you’ve been introduced to with conjugation
-forms you’ve answered in this browser. Due questions come first. Choose **Review again** after any round for extra practice. Practicing
-before a review is due keeps its scheduled date and spaced-repetition credit.
-
-A meaning question highlights the form used in a reviewed subtitle phrase and
-shows four English choices. Choose the meaning of the highlighted word. Your first
-selection counts and a miss lets you try the same question again. The
-English subtitle stays hidden. The toolbar shows the source movie or series
-and episode, with the subtitle’s start time when available. Review searches
-all published titles with reviewed Practice questions. It prefers a different
-title that uses the same meaning, then a different cue in the same title. Words without a
-matching reviewed phrase stay out of the queue. When an older answered record lacks
-a contextual meaning, Review uses the saved dictionary meaning.
-Review shows how many questions you completed and lets you know when no questions
-match your practice history.
+Both modes use the subtitle quiz. Review highlights the word in its source
+subtitle and offers four prepared English choices. The English subtitle stays
+hidden. Your first choice counts and a miss lets you retry. Review prefers a
+different title with the same meaning, then a different cue in the same title.
+Choose **Review again** to rebuild the queue from your current progress.
+Word Drill and Verb Trainer are archived. Inflected verbs still appear in the
+subtitles and their contextual questions credit the dictionary word.
 
 The full-width toolbar centers the source title. Series show the episode code
 and title below the series name. Movies show the film title. On narrow screens,
-the source timestamp appears on its own line when available. In both Review and
-Verb Trainer, the round count appears at the right, such as “1 of 12”. The
+the source timestamp appears on its own line when available. Review shows the
+round count at the right, such as “1 of 12”. The
 vocabulary bar spans the toolbar below the titles and gives its percentages to
 screen readers. Review uses library-wide vocabulary progress.
 
@@ -132,7 +94,7 @@ motion enabled, the fox and subtitles stay still. Read the large mixed kana,
 with rōmaji and the full English translation below. When source spelling is
 available, it appears in a small gray line above the kana. If the highlight is
 in Japanese, choose the English meaning. If the highlight is in English, choose
-the Japanese word from cards with spelling, kana, and rōmaji, as in Verb Trainer.
+the Japanese word from cards with spelling, kana, and rōmaji.
 In a regular quiz, both subtitles stay visible. Practice randomly chooses a
 direction and shows four choices. Japanese choices use the exact forms in the current subtitle.
 When the English highlight is ambiguous or the line has fewer than three
@@ -265,16 +227,15 @@ the gloss saved with that episode.
 
 ### Ask Yomiru
 
-In Vocabulary, Verbs, Review, or Word Drill, select **Ask** to discuss the current
+In Practice subtitles or Review, select **Ask** to discuss the current
 question or earlier answers. The numbered cards show the original choices and
 mark correct answers and missed choices once a question is completed. You can
-open Ask after answering to see the whole round so far. In episode or movie
-Vocabulary, choose **Ask about this word** in a word lookup to discuss that word
-in context. In Vocabulary, Verbs, and Review, the card shows the question's
+open Ask after answering to see the whole round so far. In Practice subtitles, choose **Ask about this word** in a word lookup to discuss that word
+in context. In both modes, the card shows the question's
 Japanese, kana, and rōmaji with the same highlights as the exercise. For
 English-to-Japanese questions, the card shows the English target and leaves the
 Japanese readings unmarked. Keep answering while Ask is open. The conversation
-stays open and follows the current question. Use **Previous line** in Vocabulary
+stays open and follows the current question. Use **Previous line** in Practice subtitles
 to ask about the previous subtitle. Yomiru's avatar and a three-dot bubble
 appear while he prepares a reply. If you receive help before answering, the turn
 earns no mastery or combo credit.
@@ -380,14 +341,6 @@ The import records original JMdict entry IDs. Matching spelling, reading and
 part of speech can link existing words and fill blank meanings. Existing
 definitions and IDs take precedence. Study counts only include words used by
 the selected subtitles.
-
-Run the same import after deploying support for Verb Trainer to backfill the
-existing dictionary. It uses JMdict’s verb classes to prepare written forms,
-kana, rōmaji, and three distinct distractors for each question. Repeating the
-import refreshes changed conjugation data without replacing existing
-definitions. The trainer uses published verb occurrences with an unambiguous
-match and supported forms. Historical classes and unresolved variants stay out
-of the drill.
 
 After verifying the production executor and AgentBridge, install the macOS
 review service on the AgentBridge host.

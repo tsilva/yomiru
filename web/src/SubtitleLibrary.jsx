@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { episodeCode, filterLibraryRows, groupEpisodes, librarySearchTerms, libraryTitle } from "./library-episodes.mjs";
 import { initialLibrarySnapshot, readLibrarySnapshot, saveLibrarySnapshot } from "./library-snapshot.mjs";
 import bundledCatalogue from "virtual:yomiru-catalogue";
-import { GymButton, VocabularySelection } from "./VocabularySelection.jsx";
+import { SubtitlePracticeButton, VocabularySelection } from "./VocabularySelection.jsx";
 import { VocabularyProgress } from "./VocabularyProgress.jsx";
 import evangelionCover from "./library-art/evangelion.webp";
 import grandBlueCover from "./library-art/grand-blue.webp";
@@ -127,7 +127,7 @@ function SelectedTitleSidebar({ row, publication, progressFor, onClose }) {
             <span className="subtitle-library__play-icon" aria-hidden="true" /> Open in Stremio
           </span>
         </a>
-        <GymButton row={row} disabled={!publication} onPracticeReturn={code ? onClose : undefined} />
+        <SubtitlePracticeButton row={row} disabled={!publication} onPracticeReturn={code ? onClose : undefined} />
       </div>
     </div>
   </aside>;

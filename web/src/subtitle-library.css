@@ -442,75 +442,9 @@
 }
 .subtitle-library__control:disabled { opacity: .5; cursor: default; }
 .install.subtitle-library__control:disabled .install__face { transform: none; filter: none; }
-.gym {
-  width: min(256px, calc(100% - 64px));
-  max-height: calc(100svh - 64px);
-  overflow: visible;
-  padding: 0;
-  border: 0;
-  color: inherit;
-  background: transparent;
-}
-.gym::backdrop { background: rgb(0 0 0 / 75%); }
-.gym__content {
-  max-height: calc(100svh - 64px);
-  overflow-y: auto;
-  padding: 16px;
-  border: 1px solid var(--library-control-rim);
-  border-radius: 12px;
-  background: #242132;
-}
-.gym__modes { display: grid; gap: 8px; }
-.install.gym__mode {
-  --button-height: 49px;
-  --icon-size: 24px;
-  width: 100%;
-  min-width: 0;
-  font-size: 16px;
-  font-weight: 700;
-  text-align: start;
-  text-decoration: none;
-}
-.gym__mode .install__face {
-  justify-content: flex-start;
-  gap: 12px;
-  padding: 8px 12px;
-  overflow-wrap: anywhere;
-}
-.install.gym__mode[aria-disabled="true"] { background: #251c31; cursor: default; }
-.install.gym__mode[aria-disabled="true"] .install__face {
-  border-color: #58476f;
-  background: #382d49;
-  color: #dfd6eb;
-  transform: none;
-  filter: none;
-}
-.install.gym__mode[aria-disabled="true"]:focus-visible .install__face {
-  background: var(--focus-fill);
-  color: var(--focus-text);
-}
-.gym__reason { display: block; margin-top: 2px; font-size: 13px; font-weight: 400; }
-.gym__icon {
-  position: relative;
-  flex: none;
-  display: grid;
-  width: 32px;
-  height: 32px;
-}
-.gym__icon-mark {
-  position: absolute;
-  inset-inline-end: 0;
-  inset-block-end: 0;
-  display: grid;
-  place-items: center;
-  width: 13px;
-  height: 13px;
-  font: 700 14px / 1 "Hiragino Maru Gothic ProN", "Yu Gothic", sans-serif;
-}
-.gym__icon-mark--practice {
-  background: currentColor;
-  mask: url("./message-circle.svg") center / contain no-repeat;
-}
+.subtitle-library__sidebar-practice[aria-disabled="true"] { opacity: .6; cursor: default; }
+.install.subtitle-library__sidebar-practice[aria-disabled="true"] .install__face { transform: none; filter: none; }
+.subtitle-library__practice-reason { margin: 0; color: #c6c4d0; font-size: 13px; }
 .subtitle-library__status { color: #c6c4d0; font-size: 14px; text-align: center; }
 .subtitle-library__status[data-empty="true"] { display: grid; place-items: center; min-height: clamp(144px, 30svh, 280px); }
 .subtitle-library__status[data-empty="true"]:has(.subtitle-library__loader) { flex: 1; }

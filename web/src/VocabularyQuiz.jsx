@@ -1,8 +1,8 @@
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
-import { conjugationGuides, verbGroupLabels } from "./conjugation-guides.mjs";
+import { verbGroupLabels } from "./conjugation-guides.mjs";
 import { EpisodeTimeline } from "./EpisodeTimeline.jsx";
 import { PracticeChat } from "./PracticeChat.jsx";
-import { isFirstRecallDue, masteryAt, recallReviewDue } from "./vocabulary-practice.mjs";
+import { masteryAt, recallReviewDue } from "./vocabulary-practice.mjs";
 import { createSubtitlePractice, nextPhraseQuestion, quizChatQuestion, quizContextSpans, quizKeys } from "./vocabulary-quiz.mjs";
 import { vocabularyCategory } from "./vocabulary-study.mjs";
 
@@ -28,8 +28,7 @@ export function QuizAnswer({ index, locked, feedback, onPick, children }) {
   </button>;
 }
 
-function ReviewResult({ count, practiced, includesForms, repeatButton, onRepeat }) {
-  const unit = includesForms ? "question" : "word";
+function ReviewResult({ count, hadCandidates, repeatButton, onRepeat }) {
   return <section className="practice__review-result">
     <div className="practice__review-art" aria-hidden="true">
       <img src="/assets/fox.png" width="256" height="256" alt="" />
@@ -37,9 +36,9 @@ function ReviewResult({ count, practiced, includesForms, repeatButton, onRepeat 
     </div>
     <div role="status">
       <h3>{count > 0 ? "Review complete" : "Nothing to review yet"}</h3>
-      {count > 0 ? <p>{count.toLocaleString()} {unit}{count === 1 ? "" : "s"} reviewed</p>
-        : <p>{practiced ? "No reviewed questions match your practice history yet."
-          : "Practice an episode to build your review queue."}</p>}
+      {count > 0 ? <p>{count.toLocaleString()} {count === 1 ? "question" : "questions"} completed</p>
+        : <p>{hadCandidates ? "No due words or new starred words with a reviewed subtitle are ready."
+          : "Practice an episode or star words to build your review queue."}</p>}
     </div>
     {count > 0 && <button type="button" className="install" ref={repeatButton} onClick={onRepeat}>
       <span className="install__face">Review again</span>
@@ -55,55 +54,6 @@ export function JapaneseReadings({ written, kana, romaji, showWritten = true }) 
     </span>
     <span lang="ja-Latn">{romaji}</span>
   </>;
-}
-
-function guideRule(text) {
-  return text.split(/\*\*([^*]+)\*\*/u).map((part, index) =>
-    index % 2 ? <strong key={index}>{part}</strong> : part);
-}
-
-function ConjugationGuide({ form }) {
-  const [open, setOpen] = useState(false);
-  const id = useId();
-  const button = useRef(null);
-  const guide = conjugationGuides[form.id];
-  const help = useRef(null);
-  useEffect(() => {
-    if (!open) return;
-    function dismissOutside(event) {
-      if (!help.current?.contains(event.target)) setOpen(false);
-    }
-    document.addEventListener("pointerdown", dismissOutside);
-    return () => document.removeEventListener("pointerdown", dismissOutside);
-  }, [open]);
-  const rulesByGroup = guide?.common && verbGroupLabels[form.group]
-    ? { [form.group]: guide.common }
-    : guide?.groups;
-  const groupRules = Object.entries(rulesByGroup ?? {}).sort(([left], [right]) =>
-    Number(right === form.group) - Number(left === form.group));
-  return <div className="practice__conjugation-help" ref={help} onKeyDown={event => {
-    if (event.key !== "Escape" || !open) return;
-    event.preventDefault();
-    setOpen(false);
-    button.current.focus();
-  }}>
-    <div className="practice__conjugation-label">
-      <span id="practice-conjugation">{form.label}</span>
-      {guide && <button ref={button} type="button" className="practice__conjugation-help-button"
-        aria-label={`Help with ${form.label}`} aria-expanded={open} aria-controls={id}
-        onClick={() => setOpen(previous => !previous)}><span aria-hidden="true">?</span></button>}
-    </div>
-    {guide && <section id={id} hidden={!open} className="practice__conjugation-guide" role="tooltip"
-      aria-labelledby="practice-conjugation" lang="en">
-      <p>{guide.use}</p>
-      {groupRules.length ? <dl>
-        {groupRules.map(([group, rule]) => <div key={group}>
-          <dt aria-current={group === form.group || undefined}>{verbGroupLabels[group]}</dt>
-          <dd>{guideRule(rule)}</dd>
-        </div>)}
-      </dl> : <p>{guideRule(guide.common)}</p>}
-    </section>}
-  </div>;
 }
 
 function ContextLine({ text, spans, script, renderWord, markTarget = true }) {
@@ -260,8 +210,8 @@ function chatLine(phrase) {
 }
 
 export function VocabularyQuiz({
-  practice, progress, conjugationProgress, asOf, loading, saveAppearances, saveTeaching, onComboOutcome, playSuccessSound,
-  saveOutcome, episodeId, singleTitle, dialogRef, renderProgress, reviewing, conjugating,
+  practice, progress, asOf, loading, saveAppearances, saveTeaching, onComboOutcome, playSuccessSound,
+  saveOutcome, episodeId, dialogRef, renderProgress, reviewing, hadCandidates,
 }) {
   const [question, setQuestion] = useState(null);
   const [lastQuestion, setLastQuestion] = useState(null);
@@ -284,19 +234,18 @@ export function VocabularyQuiz({
   const repeatButton = useRef(null);
   const focused = useRef(false);
   const deck = practice.deck;
-  const queued = reviewing || conjugating;
-  const page = queued ? deck?.reviewQuestions : deck?.phrases;
+  const page = reviewing ? deck?.reviewQuestions : deck?.phrases;
   const questionId = question?.id;
 
   function show(next, replay = false) {
     const current = game.current;
     const now = Date.now();
-    const occurrence = !queued && next ? JSON.stringify([next.phrase.cue, next.word]) : null;
+    const occurrence = !reviewing && next ? JSON.stringify([next.phrase.cue, next.word]) : null;
     const retry = occurrence && current.triedOccurrences.get(occurrence);
-    const record = next && (next.conjugation ? conjugationProgress : progress).get(next.card.id);
-    const teaching = next && !queued && subtitles.isNewWord(next.card, record);
+    const record = next && progress.get(next.card.id);
+    const teaching = next && (!reviewing || next.introducing) && subtitles.isNewWord(next.card, record);
     const delayedReview = next && !reviewing && !current.lastPlayed.has(next.card.id)
-      && (recallReviewDue(next.card, record, now) || (next.conjugation && isFirstRecallDue(record, now)));
+      && recallReviewDue(next.card, record, now);
     current.question = retry ? { ...retry, line: next.line }
       : next ? { ...next, occurrence, id: crypto.randomUUID(), missedChoices: [], peeked: false,
         delayedReview, teaching, replay } : null;
@@ -309,7 +258,7 @@ export function VocabularyQuiz({
       current.lastPhrase = next.phrase;
       setLastQuestion(current.question);
       if (!current.triedOccurrences.has(occurrence)) {
-        saveAppearances([current.question], now, Boolean(next.conjugation));
+        saveAppearances([current.question], now);
       }
     }
   }
@@ -327,8 +276,14 @@ export function VocabularyQuiz({
     const current = game.current;
     const shown = current.question;
     if (!shown?.teaching || current.seeking) return;
-    subtitles.teach(shown);
     saveTeaching(shown.card);
+    if (reviewing) {
+      current.question = { ...shown, teaching: false };
+      setQuestion(current.question);
+      board.current?.focus({ preventScroll: true });
+      return;
+    }
+    subtitles.teach(shown);
     advanceSubtitle(shown);
   }
 
@@ -359,7 +314,7 @@ export function VocabularyQuiz({
     if (!page || current.page === page) return;
     current.page = page;
     setCompleted(false);
-    if (queued) {
+    if (reviewing) {
       current.lastPlayed.clear();
       current.pendingQuestions = page.slice(1);
       show(page[0]);
@@ -369,7 +324,7 @@ export function VocabularyQuiz({
 
   const finishPage = useEffectEvent(() => {
     if (!page || game.current.page !== page || game.current.question || practice.error) return;
-    if (deck.next) void practice.refill(true);
+    if (deck.next) void practice.refill();
     else setCompleted(true);
   });
   useEffect(() => { finishPage(); }, [deck, questionId, completed, practice.error]);
@@ -400,7 +355,7 @@ export function VocabularyQuiz({
     const firstAttempt = !shown.missedChoices.length && !current.triedOccurrences.has(shown.occurrence);
     if (firstAttempt && !shown.chatAssisted) {
       const lastTurn = current.lastPlayed.get(card.id) ?? -Infinity;
-      const review = reviewing || shown.delayedReview;
+      const review = reviewing ? !shown.introducing : shown.delayedReview;
       saveOutcome(shown, { correct, choices: choices.length, spaced: current.turn - lastTurn >= 2, review });
       current.lastPlayed.set(card.id, current.turn);
     }
@@ -422,7 +377,7 @@ export function VocabularyQuiz({
     current.timer = setTimeout(() => {
       current.timer = null;
       if (correct) {
-        if (queued) show(current.pendingQuestions.shift());
+        if (reviewing) show(current.pendingQuestions.shift());
         else advanceSubtitle(shown);
       } else {
         current.question = { ...current.question, chosen: null, feedback: null };
@@ -454,27 +409,24 @@ export function VocabularyQuiz({
 
   const shown = question;
   const phrase = shown?.phrase;
-  const form = shown?.conjugation;
   const teaching = shown?.teaching;
   const englishTarget = teaching ? undefined : shown?.englishTarget;
-  const japaneseChoices = Boolean(form || englishTarget);
+  const japaneseChoices = Boolean(englishTarget);
   const replayingCue = subtitles.hasReplay(phrase?.cue);
-  const showTranslation = !form && !reviewing && (!replayingCue || teaching || englishTarget);
+  const showTranslation = !reviewing && (!replayingCue || teaching || englishTarget);
   const presented = shown ?? lastQuestion;
   const timeline = presented?.phrase;
   const assessed = shown && !teaching && !shown.chosen ? shown.id : null;
   const activeQuestion = shown && !teaching && shown.feedback !== "correct" ? makeChatQuestion(shown) : undefined;
-  const previousPhrase = !queued && game.current.previousPhrase;
+  const previousPhrase = !reviewing && game.current.previousPhrase;
   const previous = Boolean(chatSelection?.previous && previousPhrase);
-  const context = previous ? chatContext(previousPhrase) : chatContext(timeline, chatSelection?.word, presented?.conjugation);
+  const context = previous ? chatContext(previousPhrase) : chatContext(timeline, chatSelection?.word);
   const duration = deck?.timeline?.duration ?? timeline?.duration;
   const media = episodeId?.includes(":") ? "episode" : "movie";
-  const position = queued && page ? page.length - game.current.pendingQuestions.length : 0;
-  const includesForms = reviewing && page?.some(question => question.conjugation);
-  const round = queued && page?.length > 0 && (shown || completed)
+  const position = reviewing && page ? page.length - game.current.pendingQuestions.length : 0;
+  const round = reviewing && page?.length > 0 && (shown || completed)
     ? { number: completed ? page.length : position, total: page.length } : undefined;
-  const completion = game.current.turn ? "Practice complete." : conjugating
-    ? `There aren’t any prepared verb forms for this ${media} yet.` : "There aren’t any subtitle words available for this quiz.";
+  const completion = game.current.turn ? "Practice complete." : "There aren’t any subtitle words available for this quiz.";
 
   function writtenPrompt({ phrase, word }) {
     return !reviewing || phrase?.japaneseTargets?.[word] ? phrase?.japanese : undefined;
@@ -484,10 +436,9 @@ export function VocabularyQuiz({
     return quizChatQuestion(question, writtenPrompt(question));
   }
 
-  function chatContext(line, word, verb) {
-    const index = !queued && line ? page?.findIndex(item => item.cue === line.cue) ?? -1 : -1;
-    const data = verb ? { kind: "verb", japanese: verb.prompt.written || verb.prompt.kana,
-      translation: verb.prompt.meaning } : chatLine(line);
+  function chatContext(line, word) {
+    const index = !reviewing && line ? page?.findIndex(item => item.cue === line.cue) ?? -1 : -1;
+    const data = chatLine(line);
     return data && {
       id: JSON.stringify([presented.id, line?.cue, word?.surface]), assessed: previous ? null : assessed,
       assisted: !previous && Boolean(assessed) && !shown.chatAssisted,
@@ -526,40 +477,25 @@ export function VocabularyQuiz({
 
   return <div className="practice__quiz-session" data-chat-open={chatOpen || undefined} onKeyDown={handleKey}>
     {renderProgress({
-      timeline: !queued && singleTitle && duration > 0 && <EpisodeTimeline duration={duration} stops={deck?.timeline?.stops}
+      timeline: !reviewing && duration > 0 && <EpisodeTimeline duration={duration} stops={deck?.timeline?.stops}
         time={completed ? duration : timeline?.time} blocked={seeking || Boolean(shown?.chosen) || (!shown && !completed)}
         label={media === "episode" ? "Episode" : "Movie"} onJump={jumpToPhrase} />,
       round,
-      source: reviewing && !form && shown && { title: shown.title, time: phrase?.time },
+      source: reviewing && shown && { title: shown.title, time: phrase?.time },
       chatToggle: context && { button: chatButton, id: chatId, open: chatOpen,
         onToggle: chatOpen ? closeChat : () => openChat() },
     })}
     {seekError && <p role="status">{seekError}</p>}
     {!shown && !practice.error && (completed
-      ? reviewing ? <ReviewResult count={page.length} includesForms={includesForms}
-        practiced={progress.size > 0 || conjugationProgress.size > 0}
+      ? reviewing ? <ReviewResult count={page.length} hadCandidates={hadCandidates}
         repeatButton={repeatButton} onRepeat={repeatRound} />
-        : conjugating && page.length ? <section className="practice__review-result">
-          <div role="status"><h3>Round complete</h3><p>{page.length} verb forms practised</p></div>
-          <button type="button" className="install" ref={repeatButton} onClick={repeatRound}>
-            <span className="install__face">Keep practising</span>
-          </button>
-        </section> : <p className="practice__review-result" role="status">{completion}</p>
+        : <p className="practice__review-result" role="status">{completion}</p>
       : loading)}
-    {shown && <div className="practice__quiz" data-conjugation={Boolean(form) || undefined}
+    {shown && <div className="practice__quiz"
       data-japanese-answers={japaneseChoices || undefined}
       ref={board} tabIndex={-1}>
       <div className="practice__quiz-prompt">
-        {form ? <div className="practice__context">
-          <div className="practice__prompt" id="practice-prompt" data-context="true"
-            style={{ "--context-length": Array.from(form.prompt.kana).length }}>
-            <JapaneseReadings {...form.prompt} />
-          </div>
-          <p id="practice-translation" className="practice__quiz-translation" lang="en">
-            {form.prompt.meaning}{form.english && <> <span aria-hidden="true">·</span> {form.english}</>}
-          </p>
-          <ConjugationGuide key={shown.id} form={form} />
-        </div> : <ContextPrompt key={shown.id} example={shown.example} cardId={shown.card.id}
+        <ContextPrompt key={shown.id} example={shown.example} cardId={shown.card.id}
           japanese={writtenPrompt(shown)}
           japaneseTarget={englishTarget ? undefined : phrase.japaneseTargets?.[shown.word]}
           markTarget={!englishTarget} progress={progress} asOf={asOf}
@@ -571,7 +507,7 @@ export function VocabularyQuiz({
           </p>}
           {replayingCue && !showTranslation && <p className="practice__quiz-translation practice__quiz-replay"
             aria-hidden="true">{shown.replay && "Let’s practice this line again"}</p>}
-        </ContextPrompt>}
+        </ContextPrompt>
       </div>
       <div className="practice__quiz-response">
         {teaching ? <div className="practice__quiz-teaching">
@@ -585,9 +521,8 @@ export function VocabularyQuiz({
             </span>
           </button>
         </div> : <div className="practice__quiz-choices" role="group"
-          aria-label={form ? undefined : englishTarget ? "Choose the Japanese word" : "Choose the English meaning"}
-          aria-labelledby={form ? "practice-conjugation" : undefined}
-          aria-describedby={showTranslation || form ? "practice-prompt practice-translation" : "practice-prompt"}>
+          aria-label={englishTarget ? "Choose the Japanese word" : "Choose the English meaning"}
+          aria-describedby={showTranslation ? "practice-prompt practice-translation" : "practice-prompt"}>
           {shown.choices.map((choice, index) => {
             const feedback = choice.id === shown.chosen ? shown.feedback : undefined;
             return <QuizAnswer key={index} index={index} locked={Boolean(shown.chosen || seeking)}
@@ -600,17 +535,14 @@ export function VocabularyQuiz({
         </div>}
       </div>
     </div>}
-    <span className="practice__announcement" aria-live="polite">{form ? <>
-      <span lang="ja">{form.prompt.kana}</span>{" "}
-      <span lang="en">{form.prompt.meaning}. {form.english && `${form.english}. `}{form.label}.</span>
-    </> : <>
+    <span className="practice__announcement" aria-live="polite">
       <span lang="ja">{phrase?.kana}</span>{" "}
       <span lang="ja-Latn">{phrase?.romaji}</span>{" "}
       <span lang="en">{showTranslation && phrase?.translation}</span>{" "}
       {englishTarget ? <span lang="en">{Array.from(phrase.translation).slice(...englishTarget).join("")}</span>
         : <span lang="ja">{shown && Array.from(shown.example[1])
           .slice(shown.example[3], shown.example[4]).join("")}</span>}
-    </>}</span>
+    </span>
     <span className="practice__announcement" role="status">{announcement}</span>
     {chatStarted && context && <PracticeChat id={chatId} context={context} activeQuestion={activeQuestion} completedAnswers={completedAnswers}
       open={chatOpen} alternate={previousPhrase && (previous ? "Current line" : "Previous line")}

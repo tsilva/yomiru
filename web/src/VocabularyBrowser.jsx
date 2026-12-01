@@ -7,7 +7,7 @@ import {
   filterVocabulary, sortVocabulary, sortVocabularyByColumn, vocabularyCategories, vocabularyCategory, vocabularyColumns,
   vocabularyMeanings,
 } from "./vocabulary-study.mjs";
-import { loadDictionaryEntries } from "./word-drill.mjs";
+import { loadDictionaryEntries } from "./dictionary-stars.mjs";
 import "./vocabulary-browser.css";
 
 const empty = [];

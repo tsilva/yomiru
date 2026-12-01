@@ -17,8 +17,8 @@ const phrase = (cue, meaning) => ({ cue, kana: "ほんをよんだ。", romaji: 
 const learned = { id: read.id, readingKey: read.readingKey, meaningKey: read.meaningKey,
   halfLife: 2, updatedAt: 0, stage: 0, checks: [], reviewGap: day, version: 2 };
 
-function reviewQuestions(sources, progress) {
-  const review = createPracticeReview(progress);
+function reviewQuestions(sources, progress, stars) {
+  const review = createPracticeReview(progress, stars);
   for (const item of sources) review.addSources([item]);
   return review.questions();
 }
@@ -34,21 +34,36 @@ test("global review is revision-pinned to the full reviewed library", () => {
   assert.equal(readSelection({ ...request, scope: "all" }), null);
 });
 
-test("review orders missed, due, upcoming, and unscheduled words without filtering", () => {
+test("review prioritizes starred due words, then other due words, then up to five new stars", () => {
+  const now = day;
   const missed = { id: "missed", halfLife: 0, updatedAt: 2,
     reviewContext: { meaning: "to write", correct: false } };
-  const progress = new Map([["unseen", { id: "unseen", halfLife: 0 }], ["missed", missed],
-    ["future", { ...learned, id: "future", dueAt: 2 * day }], [read.id, learned]]);
-  const questions = [...progress.keys()].map(id => ({ card: { id } }));
-  const ordered = () => orderPracticeReview(questions, progress).map(({ card }) => card.id);
-  assert.deepEqual(ordered(), ["missed", read.id, "future", "unseen"]);
-  progress.set("missed", { ...missed, dueAt: 3 * day });
-  assert.deepEqual(ordered(), [read.id, "future", "missed", "unseen"]);
-  assert.equal(nextPracticeReviewAt(progress.get("unseen")), null);
-  assert.equal(nextPracticeReviewAt(missed), 0);
-  assert.equal(nextPracticeReviewAt({ ...missed, dueAt: 2 * day }), 2 * day);
-  assert.equal(nextPracticeReviewAt(learned), day);
+  const introduced = { id: "introduced", lastSeenAt: 15 };
+  const progress = new Map([
+    [introduced.id, introduced], [missed.id, missed],
+    ["future", { ...learned, id: "future", dueAt: 2 * day }], [read.id, learned],
+  ]);
+  const newIds = Array.from({ length: 6 }, (_, index) => `new-${index}`);
+  const stars = new Set([read.id, "future", ...newIds]);
+  const questions = ["unstarred", ...[...newIds].reverse(), ...progress.keys()].map(id => ({ card: { id } }));
+  const ordered = orderPracticeReview(questions, progress, stars, now);
+  assert.deepEqual(ordered.map(({ card }) => card.id), [read.id, missed.id, introduced.id, ...newIds.slice(0, 5)]);
+  assert.deepEqual(ordered.filter(question => question.introducing).map(({ card }) => card.id), newIds.slice(0, 5));
   assert.equal(nextPracticeReviewAt(progress.get("future")), 2 * day);
+});
+
+test("starred words with no history can only use complete reviewed subtitle questions", () => {
+  const unprepared = phrase("unreviewed", "read");
+  unprepared.targets[0].pop();
+  const repeated = phrase("repeat-choice", "I wrote.");
+  const approved = phrase("reviewed", "I read");
+  const questions = reviewQuestions([source("episode-1", unprepared, repeated, approved)], [], [read.id, listen.id]);
+  assert.equal(questions.length, 1);
+  assert.equal(questions[0].phrase, approved);
+  assert.equal(questions[0].choices.length, 4);
+  assert.equal(questions[0].choices.find(choice => choice.id === read.id).meaning, "I read");
+  const [fresh] = orderPracticeReview(questions, new Map(), new Set([read.id, listen.id]));
+  assert.equal(fresh.introducing, true);
 });
 
 test("review includes every matching practiced word, once per round, beyond twelve", () => {

@@ -5,7 +5,6 @@ import { conjugationVerbGroup, dictionaryVerbGroup, prepareConjugations } from "
 import { conjugationDeckWordIds, conjugationQuestions, episodeConjugationRound, sameConjugation }
   from "../src/conjugation-practice.mjs";
 import { conjugationGuides, verbGroupLabels } from "../src/conjugation-guides.mjs";
-import { orderPracticeReview } from "../src/practice-review.mjs";
 
 function prepare(written, kana, ...classes) {
   return prepareConjugations({ aliases: [written], reading: kana,
@@ -49,7 +48,7 @@ test("the import prepares Japanese readings and four distinct choices for each s
   assert.equal(prepare("勉強", "べんきょう", "vs"), undefined);
 });
 
-test("only attempted verb forms enter mixed global review and episode rounds introduce forms by frequency", () => {
+test("archived conjugation queues filter attempted forms and introduce episode forms by frequency", () => {
   const walk = { id: "walk", written: "歩く", kana: "あるく", romaji: "aruku", meaning: "to walk",
     forms: prepare("歩く", "あるく", "v5k") };
   const eat = { id: "eat", written: "食べる", kana: "たべる", romaji: "taberu", meaning: "to eat",
@@ -68,12 +67,6 @@ test("only attempted verb forms enter mixed global review and episode rounds int
   assert.deepEqual(round.slice(0, 2), [attempted, seen]);
   assert.equal(round.length, 12);
   assert.ok(round.every(({ card }) => card.wordId === walk.id));
-
-  const vocab = [{ card: { id: "walk" } }, { card: { id: "eat" } }, { card: { id: "write" } }];
-  progress.set("walk", { halfLife: 1, dueAt: 600 });
-  progress.set("eat", { halfLife: 1, dueAt: 700 });
-  progress.set("write", { halfLife: 1, dueAt: 1100 });
-  assert.deepEqual(orderPracticeReview([...vocab, attempted], progress, now), [vocab[0], attempted, vocab[1], vocab[2]]);
 });
 
 test("conjugation prompts pair the dictionary meaning with the requested English form", () => {

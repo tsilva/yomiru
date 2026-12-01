@@ -1,5 +1,4 @@
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
-import { DialogClose } from "./DialogClose.jsx";
 import { libraryTitle } from "./library-episodes.mjs";
 import { VocabularyProgress } from "./VocabularyProgress.jsx";
 import { useLibraryMastery } from "./use-library-mastery.mjs";
@@ -7,13 +6,12 @@ import { startMobilePracticeFullscreen } from "./mobile-display.mjs";
 import { practicePageVersion, sharedPracticeSelectionLimit } from "./practice-deck.mjs";
 import { titlePracticePath, unsupportedPracticeMessage } from "./practice-route.mjs";
 import { useTitlePractice } from "./use-title-practice.mjs";
-import { onDictionaryStarsChange, readDictionaryStars, toggleDictionaryStar } from "./word-drill.mjs";
+import { onDictionaryStarsChange, readDictionaryStars, toggleDictionaryStar } from "./dictionary-stars.mjs";
 import "./vocabulary-selection.css";
 
 const Selection = createContext(null);
 const VocabularyBrowser = lazy(() => import("./VocabularyBrowser.jsx").then(module => ({ default: module.VocabularyBrowser })));
 const VocabularyPractice = lazy(() => import("./VocabularyPractice.jsx").then(module => ({ default: module.VocabularyPractice })));
-const WordDrill = lazy(() => import("./WordDrill.jsx").then(module => ({ default: module.WordDrill })));
 const emptyHistory = new Map();
 class LibraryPublicationChanged extends Error {}
 
@@ -38,84 +36,33 @@ function ReviewButton({ disabled }) {
   </button>;
 }
 
-function GymMode({ label, title, icon, standaloneIcon, href, unavailableReason, onStart }) {
+export function SubtitlePracticeButton({ row, disabled, onPracticeReturn }) {
+  const { openTitlePractice, publication } = useContext(Selection);
+  const trigger = useRef(null);
   const reasonId = useId();
+  const title = libraryTitle(row);
+  const path = titlePracticePath(row);
+  const unavailable = row.practiceSupported !== true ? unsupportedPracticeMessage(row)
+    : disabled ? "The subtitle library is loading." : undefined;
   const props = {
-    className: "install subtitle-library__control gym__mode",
-    "aria-label": title ? `${label} for ${title}` : label,
-    "aria-haspopup": unavailableReason ? undefined : "dialog",
-    "aria-disabled": unavailableReason ? true : undefined,
-    "aria-describedby": unavailableReason ? reasonId : undefined,
+    className: "install subtitle-library__control subtitle-library__sidebar-practice",
+    "aria-label": `Practice subtitles for ${title}`,
+    "aria-describedby": unavailable ? reasonId : undefined,
+    ref: trigger,
   };
   const face = <span className="install__face">
-    <span className="gym__icon" aria-hidden="true">{standaloneIcon ?? <><DumbbellIcon />{icon}</>}</span>
-    <span>
-      {label}
-      {unavailableReason && <span className="gym__reason" id={reasonId}>{unavailableReason}</span>}
-    </span>
+    <span className="subtitle-library__sidebar-action-icon" aria-hidden="true"><DumbbellIcon /></span> Practice subtitles
   </span>;
-  if (href && !unavailableReason) {
-    return <a {...props} href={href} onClick={event => {
-      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      onStart();
-    }}>{face}</a>;
-  }
-  return <button {...props} type="button" onClick={unavailableReason ? undefined : onStart}>{face}</button>;
-}
-
-export function GymButton({ row, disabled, onPracticeReturn }) {
-  const { setExercise, openTitlePractice, publication } = useContext(Selection);
-  const dialog = useRef(null);
-  const heading = useRef(null);
-  const trigger = useRef(null);
-  const headingId = useId();
-  const title = libraryTitle(row);
-  const practicePath = titlePracticePath(row);
-  const loading = disabled ? "The subtitle library is loading." : undefined;
-
-  return <>
-    <button ref={trigger} className="install subtitle-library__control subtitle-library__sidebar-practice" type="button"
-      aria-label={`Practice options for ${title}`} aria-haspopup="dialog" onClick={() => {
-        trigger.current.focus({ preventScroll: true });
-        dialog.current.showModal();
-        heading.current.focus({ preventScroll: true });
-      }}>
-      <span className="install__face"><span className="subtitle-library__sidebar-action-icon" aria-hidden="true"><DumbbellIcon /></span> Practice</span>
-    </button>
-    <dialog ref={dialog} className="gym" aria-labelledby={headingId}>
-      <DialogClose label="Close practice options" />
-      <div className="gym__content">
-        <h3 ref={heading} id={headingId} className="sr-only" tabIndex={-1}>Practice options</h3>
-        <div className="gym__modes">
-          <GymMode label="Vocabulary" title={title} href={practicePath}
-            icon={<span className="gym__icon-mark gym__icon-mark--practice" />}
-            unavailableReason={row.practiceSupported !== true ? unsupportedPracticeMessage(row) : loading}
-            onStart={() => {
-              dialog.current.close();
-              openTitlePractice(practicePath, row, publication, onPracticeReturn ??
-                (() => trigger.current?.focus({ preventScroll: true })));
-            }} />
-          <GymMode label="Verbs" title={title}
-            icon={<span className="gym__icon-mark" lang="ja">る</span>}
-            unavailableReason={!row.vocabulary ? "Subtitle vocabulary is not available for this title yet." : loading}
-            onStart={() => {
-              dialog.current.close();
-              setExercise({ title: row, trigger: trigger.current, endFullscreen: startMobilePracticeFullscreen() });
-            }} />
-          <GymMode label="Word Drill" unavailableReason={loading}
-            standaloneIcon={<svg viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" strokeWidth="1.6">
-              <rect x="4" y="4" width="15" height="12" rx="2" transform="rotate(-15 12 12)" />
-              <path d="m8 19 10 1a2 2 0 0 0 2.2-1.8l1-9" />
-            </svg>}
-            onStart={() => {
-              dialog.current.close();
-              setExercise({ drill: true, trigger: trigger.current, endFullscreen: startMobilePracticeFullscreen() });
-            }} />
-        </div>
-      </div>
-    </dialog>
+  if (unavailable) return <>
+    <button {...props} type="button" aria-disabled="true">{face}</button>
+    <p className="subtitle-library__practice-reason" id={reasonId}>{unavailable}</p>
   </>;
+  return <a {...props} href={path} aria-haspopup="dialog" onClick={event => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    openTitlePractice(path, row, publication, onPracticeReturn ??
+      (() => trigger.current?.focus({ preventScroll: true })));
+  }}>{face}</a>;
 }
 
 async function requestVocabulary(body, signal) {
@@ -140,7 +87,7 @@ async function requestVocabulary(body, signal) {
   if (response.ok) return response;
   if (response.status === 409) throw new LibraryPublicationChanged("The library changed while loading vocabulary.");
   throw new Error(mode === "practice-review" ? "Review is temporarily unavailable."
-    : mode.startsWith("conjugation") ? "Verb Trainer is temporarily unavailable." : "Vocabulary is temporarily unavailable.");
+    : "Vocabulary is temporarily unavailable.");
 }
 
 export function VocabularySelection({ children, publication, onPublicationChange, active }) {
@@ -211,18 +158,6 @@ export function VocabularySelection({ children, publication, onPublicationChange
       throw failure;
     }
   }, [publication, onPublicationChange]);
-  const verbTitleId = exercise?.title?.id;
-  const loadConjugations = useCallback(async (mode, wordIds, signal) => {
-    const scope = mode === "conjugation" ? { scope: "titles", titles: [verbTitleId] } : { scope: "all", wordIds };
-    try {
-      const response = await requestVocabulary(JSON.stringify({ mode, publication, ...scope }), signal);
-      if (response.headers.get("X-Yomiru-Publication") !== publication) throw new LibraryPublicationChanged("The library changed while loading vocabulary.");
-      return await response.json();
-    } catch (failure) {
-      if (!signal.aborted && failure instanceof LibraryPublicationChanged) onPublicationChange(publication);
-      throw failure;
-    }
-  }, [publication, verbTitleId, onPublicationChange]);
   function closeExercise() {
     setExercise(null);
     requestAnimationFrame(() => exercise.trigger?.focus({ preventScroll: true }));
@@ -264,12 +199,9 @@ export function VocabularySelection({ children, publication, onPublicationChange
         loadDeck={practicePublication ? loadDeck : null} error={titlePractice.error} onRetry={retryTitle}
         unsupported={titlePractice.unsupported}
         onClose={titlePractice.close} />}
-      {exercise?.drill && !titlePracticeId && <WordDrill loadDictionary={loadDictionary} stars={stars} onClose={closeExercise} />}
-      {exercise && !exercise.drill && !titlePracticeId && <VocabularyPractice
-        loadReview={publication ? loadReview : null}
-        loadConjugations={publication ? loadConjugations : null} title={exercise.title} conjugating={Boolean(exercise.title)}
-        vocabularyWords={exercise.title ? mastery.wordsFor("title", exercise.title.id) : mastery.wordsFor("selection")}
-        onClose={closeExercise} />}
+      {exercise && !titlePracticeId && <VocabularyPractice
+        loadReview={publication ? loadReview : null} stars={stars}
+        vocabularyWords={mastery.wordsFor("selection")} onClose={closeExercise} />}
     </Suspense>
   </Selection.Provider>;
 }
