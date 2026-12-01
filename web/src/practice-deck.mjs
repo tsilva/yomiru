@@ -9,6 +9,17 @@ export const practicePageVersion = "context-v2";
 export const typedPracticeFormat = "typed-v1";
 export const sharedPracticeSelectionLimit = 4;
 
+export function episodePracticePhrases(phrases) {
+  const isGrammar = target => target[7] === "verb-form" || target[7] === "grammar-function";
+  return phrases.map(phrase => {
+    const first = phrase.targets.findIndex(isGrammar);
+    if (first < 0 || !phrase.targets.slice(first + 1).some(isGrammar)) return phrase;
+    const keep = (_, index) => index === first || !isGrammar(phrase.targets[index]);
+    return { ...phrase, targets: phrase.targets.filter(keep),
+      japaneseTargets: phrase.japaneseTargets?.filter(keep) };
+  });
+}
+
 const kanji = /[\p{Script=Han}〻]/u;
 const kanaCharacters = /[\p{Script=Hiragana}\p{Script=Katakana}ー]/u;
 

@@ -1,7 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { practiceCheckLimit, practiceMembership, toPracticeCard } from "./practice-deck.mjs";
+import { episodePracticePhrases, practiceCheckLimit, practiceMembership, toPracticeCard } from "./practice-deck.mjs";
 import { indexedReviewQuestions, indexedReviewTargets, orderPracticeReview } from "./practice-review.mjs";
-import { nextPracticeReviewAt, wasIntroduced } from "./vocabulary-practice.mjs";
 
 function checksFor(progress) {
   return [...progress.values()].map(({ id, readingKey, meaningKey }) => [id, readingKey ?? "", meaningKey ?? ""]);
@@ -38,26 +37,6 @@ async function loadMeaningReview(load, progress, stars, available, signal) {
   return orderPracticeReview(indexedReviewQuestions(sources), progress, starredIds, now);
 }
 
-function episodePhrases(phrases, progress) {
-  const now = Date.now();
-  const scheduled = new Set();
-  return phrases.map(phrase => {
-    const candidates = phrase.targets.map((target, index) => ({ target, index }))
-      .filter(({ target }) => ["verb-form", "grammar-function"].includes(target[7]));
-    if (!candidates.length) return phrase;
-    const available = candidates.filter(({ target }) => !scheduled.has(target[0]));
-    const due = available.find(({ target }) => {
-      const record = progress.get(target[0]);
-      return wasIntroduced(record) && (nextPracticeReviewAt(record) ?? 0) <= now;
-    });
-    const first = due ?? available.find(({ target }) => !wasIntroduced(progress.get(target[0])));
-    if (first) scheduled.add(first.target[0]);
-    const omitted = new Set(candidates.filter(({ index }) => index !== first?.index).map(({ index }) => index));
-    return { ...phrase, targets: phrase.targets.filter((_, i) => !omitted.has(i)),
-      japaneseTargets: phrase.japaneseTargets?.filter((_, i) => !omitted.has(i)) };
-  });
-}
-
 export function usePracticeDeck(load, progress, reviewing, stars, available) {
   const [deck, setDeck] = useState(null);
   const [error, setError] = useState("");
@@ -86,7 +65,7 @@ export function usePracticeDeck(load, progress, reviewing, stars, available) {
       if (signal.aborted) return;
       setDeck({ cards: result.cards.map(toPracticeCard), fallbackCards: result.fallbackCards?.map(toPracticeCard),
         timeline: result.timeline, membership, playableIds, supplemental, reviewedWords: result.reviewedWords,
-        next: result.next, total: result.total, phrases: episodePhrases(result.phrases, progress) });
+        next: result.next, total: result.total, phrases: episodePracticePhrases(result.phrases) });
     } catch (failure) {
       if (!signal.aborted) setError(failure.message);
     } finally {
@@ -108,7 +87,7 @@ export function usePracticeDeck(load, progress, reviewing, stars, available) {
   async function loadPhrasePage(after, signal) {
     const result = await load("practice-page", { after }, signal, "phrase");
     if (!signal.aborted) setDeck(previous => ({ ...previous, cards: result.cards.map(toPracticeCard),
-      phrases: episodePhrases(result.phrases, progress), next: result.next }));
+      phrases: episodePracticePhrases(result.phrases), next: result.next }));
   }
 
   async function seek(after) {

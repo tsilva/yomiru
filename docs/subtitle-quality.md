@@ -107,6 +107,8 @@ the compiled preview and confirm the decisions for this episode.
    source highlight and the canonical `grammarId` for mastery. Highlights may
    overlap across questions. Vary only the form being tested in verb-form
    choices and describe a particle's role in this sentence in plain English.
+   Spread distinct examples of each grammar pattern across suitable dialogue
+   so learners can revisit the pattern as the episode progresses.
    Review skipped and excluded spans alongside consecutive and repeated
    occurrences. Omit questions with two defensible answers.
 3. Check the shown kana and rōmaji, including boundaries and short interjections.

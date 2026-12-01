@@ -469,9 +469,11 @@ Use shared grammar IDs for past, negative, past negative, ongoing action and
 ability, and for quotation と, direct object を, possessive の, topic は, and
 additive も. Each form or function builds its own mastery across verbs and
 episodes. An expression question credits the complete expression. A word
-question credits the dictionary entry whose meaning was tested. Include up to
-one new or due grammar question per cue during episode Practice. Keep particles
-available for lookup when aligned.
+question credits the dictionary entry whose meaning was tested. Space grammar
+examples throughout the episode where the subtitles support them. Episode
+Practice includes up to one grammar question per cue and revisits a pattern
+in later subtitles. Review selects questions using its due-date schedule.
+Keep particles available for lookup when aligned.
 
 Use mixed kana as the main reading, with smaller rōmaji and the full published
 English translation below it. Show a small, gray original Japanese line close

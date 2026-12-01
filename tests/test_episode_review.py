@@ -107,6 +107,46 @@ class EpisodeReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Invalid choices"):
             self.finish()
 
+    def test_typed_review_accepts_existential_past_negative_and_spoken_quotation(self):
+        practice = self.type_questions()
+        cue = self.source["cues"][1]
+        cue.update(japanese="餌がなかったって。", reading_source="餌がなかったって。",
+                   tokens=[[0, 1, 4], [1, 2, 1], [2, 5, 5], [5, 6, 3], [6, 8, 6], [8, 9, None]])
+        self.source["wordIds"].extend(["food", "none", "quote"])
+        self.vocab["words"].extend([
+            {"id": "food", "word": "餌", "reading": "えさ", "romaji": "esa",
+             "pos": "名詞", "meanings": {"eng": ["food"]}},
+            {"id": "none", "reading": "ない", "pos": "形容詞", "meanings": {"eng": []}},
+            {"id": "quote", "pos": "助詞", "meanings": {"eng": []}},
+        ])
+        self.source["anchor"] = self.vocab["anchor"] = anchor_identity(self.source["cues"])
+        self.translation["cues"][1]["text"] = "They say there was no food."
+        self.review.update(reviewer.identity(
+            self.corpus["titles"][0], self.source, self.translation, self.vocab, self.revision,
+        ))
+        practice["targets"][2].update(
+            wordId="food", form="餌", choices=["food", "water", "hay", "medicine"],
+        )
+        practice["exclusions"] = {cue["id"]: [[2, 5, "-construction"]]}
+        practice["targets"].extend([
+            {
+                "cue": cue["id"], "start": 2, "end": 6, "form": "なかった", "wordId": "none",
+                "type": "verb-form", "grammarId": "grammar:past-negative",
+                "choices": [
+                    "there wasn't any", "there isn't any", "there was some", "there will be some",
+                ],
+            },
+            {
+                "cue": cue["id"], "start": 6, "end": 8, "form": "って", "wordId": "quote",
+                "type": "grammar-function", "grammarId": "grammar:quote-to",
+                "choices": ["repeats a quote", "gives a cause", "sets a topic", "marks an object"],
+            },
+        ])
+        targets = self.finish()["practice"]["cues"][1][5]
+        self.assertEqual([target[0] for target in targets], [
+            "food", "grammar:past-negative", "grammar:quote-to",
+        ])
+
     def test_reviewed_particle_uses_context_and_keeps_its_dictionary_identity(self):
         particle = next(word for word in self.vocab["words"] if word["id"] == "ga")
         particle.update(word="が", reading="が", romaji="ga",

@@ -12,10 +12,27 @@ import { readPhrasePracticePage, readPostgresVocabulary, readPracticePage, readP
 import { addLocalPracticeExamples, practiceProjectionRows } from "../lib/practice-context.mjs";
 import { originalPracticeLine } from "../lib/practice-original.mjs";
 import { readLocalPracticePhrases } from "../lib/practice-phrases.mjs";
-import { packPracticeCard, practicePageSize, practicePageVersion, toPracticeCard } from "../src/practice-deck.mjs";
+import { episodePracticePhrases, packPracticeCard, practicePageSize, practicePageVersion, toPracticeCard } from "../src/practice-deck.mjs";
 import { createPracticeReview } from "../src/practice-review.mjs";
 import { gradePracticeCard, masteryAt, practiceCards, presentPracticeCard } from "../src/vocabulary-practice.mjs";
 import { nextPhraseQuestion, quizContextSpans } from "../src/vocabulary-quiz.mjs";
+
+test("episode practice repeats grammar on later cues while keeping highlights and vocabulary in order", () => {
+  const target = (id, type) => [id, 0, 1, 0, 1, [], [0, 1], type];
+  const past = target("grammar:past", "verb-form");
+  const topic = target("grammar:topic-wa", "grammar-function");
+  const verb = target("run", "word-meaning");
+  const closed = target("grammar:past", "verb-form");
+  const phrase = (cue, targets) => ({ cue, targets, japaneseTargets: targets.map((_, i) => [i, i + 1]) });
+  const phrases = [phrase("first", [past, topic, verb]), phrase("middle", [verb]), phrase("later", [closed])];
+  const eligible = episodePracticePhrases(phrases);
+  assert.deepEqual(eligible, [
+    { ...phrases[0], targets: [past, verb], japaneseTargets: [[0, 1], [2, 3]] },
+    phrases[1], phrases[2],
+  ]);
+  assert.deepEqual(episodePracticePhrases(phrases.slice(1)), eligible.slice(1));
+  assert.deepEqual(phrases[0].targets, [past, topic, verb]);
+});
 
 test("peeks exclude repeated target words and any span within the highlighted form", () => {
   const example = ["c00001", "いまあるいた。またあるく。", "Ima aruita. Mata aruku.", 2, 6, 4, 10, [

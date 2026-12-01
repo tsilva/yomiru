@@ -244,10 +244,17 @@ def prepare(source, translation, vocabulary, review, *, check_aliases=False):
             item = words[word_id]
             part_of_speech = item["pos"].split("/", 1)[0]
             particle = part_of_speech == PARTICLE
+            # Existential ない is the negative of ある and is tokenized as an adjective.
+            past_negative_existence = (
+                grammar_id == "grammar:past-negative" and part_of_speech == "形容詞"
+                and item.get("reading") == "ない" and target["form"] in {"なかった", "無かった"}
+            )
+            spoken_quote = grammar_id == "grammar:quote-to" and target["form"] == "って"
             if grammar and (
-                (target_type == "verb-form" and part_of_speech != "動詞")
+                (target_type == "verb-form"
+                 and not (part_of_speech == "動詞" or past_negative_existence))
                 or (target_type == "grammar-function"
-                    and (not particle or target["form"] != grammar[2]))
+                    and (not particle or (target["form"] != grammar[2] and not spoken_quote)))
             ):
                 raise ValueError(f"Grammar target does not match the reviewed span in {cue_id}")
             if part_of_speech in PRACTICE_GRAMMAR and not particle and not grammar:

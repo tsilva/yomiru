@@ -104,8 +104,9 @@ during teaching. Follow each cue’s questions before moving to the next cue.
 Two questions can share the same highlight. A meaning question on 分かりません
 credits 分かる. A separate form question credits the shared negative pattern,
 which you can also practice with other verbs. A question on a complete
-expression credits that expression. Episode Practice includes up to one new
-or due grammar question per cue.
+expression credits that expression. Episode Practice mixes in up to one grammar
+question per cue and reinforces a pattern with later examples. Review follows
+its due-date schedule.
 
 When Practice introduces a word, **New word** appears above one button with its
 meaning in the subtitle. On desktop, the button is numbered `1`. Click or tap
