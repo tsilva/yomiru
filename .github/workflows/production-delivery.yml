@@ -71,7 +71,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/production-delivery.yml@22ae9ec7263f27ba0115d78bce448700273b0d7d
+    uses: tsilva/.github/.github/workflows/production-delivery.yml@278fb7b34e5590d94b0cdfdf700ef8900f90096d
     with:
       sync_only: true
     secrets:
