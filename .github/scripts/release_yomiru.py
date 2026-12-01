@@ -48,7 +48,7 @@ ADDON_INPUTS = (
 )
 WORKFLOW_PINS = {
     "secret-scanning.yml": "0d0ba90f60d8f3affcb5d61941e9729367db4702",
-    WORKFLOW: "22ae9ec7263f27ba0115d78bce448700273b0d7d",
+    WORKFLOW: "278fb7b34e5590d94b0cdfdf700ef8900f90096d",
 }
 TRUSTED_WORKFLOWS = {
     (f"tsilva/.github/.github/workflows/{name}@{pin}", pin)
