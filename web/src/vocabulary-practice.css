@@ -845,6 +845,12 @@ p.practice__review-result { margin: 0; }
   transform: translateX(-50%) rotate(225deg);
 }
 
+.practice__quiz-instruction {
+  margin: 0 0 .75rem;
+  color: #ddd5e8;
+  text-align: center;
+}
+
 .practice__quiz-translation {
   color: #a8e6ff;
   font-size: clamp(.95rem, 2.6svh, 1.3rem);

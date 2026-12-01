@@ -1,0 +1,12 @@
+{
+  "grammar:past": ["verb-form", "Past", "た", "ta"],
+  "grammar:negative": ["verb-form", "Negative", "ない", "nai"],
+  "grammar:past-negative": ["verb-form", "Past negative", "なかった", "nakatta"],
+  "grammar:ongoing": ["verb-form", "Ongoing action", "ている", "te iru"],
+  "grammar:ability": ["verb-form", "Ability", "られる", "rareru"],
+  "grammar:quote-to": ["grammar-function", "Quotation marker", "と", "to"],
+  "grammar:object-wo": ["grammar-function", "Direct object marker", "を", "o"],
+  "grammar:possessive-no": ["grammar-function", "Possessive marker", "の", "no"],
+  "grammar:topic-wa": ["grammar-function", "Topic marker", "は", "wa"],
+  "grammar:additive-mo": ["grammar-function", "Additive marker", "も", "mo"]
+}

@@ -56,6 +56,12 @@ order. You can share or reopen its address, for example
 exercise show an explanation beside the disabled control. Use **Library** to
 return to the gallery.
 
+Both modes reuse the approved questions attached to the active subtitle
+revision. Episode Practice serves shared, cacheable pages. For Review, the
+browser sends a bounded list of due and starred targets and Postgres finds
+an approved subtitle question for each eligible target in one lookup.
+Older subtitle tracks stay playable while their questions await approval.
+
 Open **Review** from the Library for a session across titles. Review queues due
 starred words first, then other words ready for recall, including earlier
 introductions you haven’t answered. It then introduces up to five new starred
@@ -69,8 +75,8 @@ subtitle and offers four prepared English choices. The English subtitle stays
 hidden. Your first choice counts and a miss lets you retry. Review prefers a
 different title with the same meaning, then a different cue in the same title.
 Choose **Review again** to rebuild the queue from your current progress.
-Word Drill and Verb Trainer are archived. Inflected verbs still appear in the
-subtitles and their contextual questions credit the dictionary word.
+Word Drill and Verb Trainer are archived. A subtitle can ask about a word’s
+meaning, a complete expression, the form of a verb, or a particle’s function.
 
 The full-width toolbar centers the source title. Series show the episode code
 and title below the series name. Movies show the film title. On narrow screens,
@@ -90,28 +96,16 @@ subtitles or Home and End to jump to the first or last one. Your mastery and
 pending retries stay intact as you move around the episode.
 
 The Yomiru fox reveals a pair of subtitles while practice loads. With reduced
-motion enabled, the fox and subtitles stay still. Read the large mixed kana,
-with rōmaji and the full English translation below. When source spelling is
-available, it appears in a small gray line above the kana. If the highlight is
-in Japanese, choose the English meaning. If the highlight is in English, choose
-the Japanese word from cards with spelling, kana, and rōmaji.
-In a regular quiz, both subtitles stay visible. Practice randomly chooses a
-direction and shows four choices. Japanese choices use the exact forms in the current subtitle.
-When the English highlight is ambiguous or the line has fewer than three
-plausible Japanese distractors, the question uses English choices instead.
-Practice prefers related English distractors. For colors, it looks for other
-hues in the episode first, then in the rest of the published library.
-Each phrase starts at its first eligible word and continues left to right,
-including repeated words. A reviewed particle can be a target when it has a
-clear contextual answer and three reviewed alternatives. Particle questions
-highlight Japanese and offer English choices. Finish each phrase before the
-quiz advances to the next subtitle.
+motion enabled, the fox and subtitles stay still. Read the large mixed kana
+and rōmaji. When source spelling is available, it appears above the kana.
+Choose from four reviewed English options. The English subtitle appears
+during teaching. Follow each cue’s questions before moving to the next cue.
 
-Episode Practice quizzes only prepared occurrences. A
-Japanese-to-English verb question can highlight a complete inflected form such
-as 分かりません. The answer is its meaning in that line, and the review belongs to
-the existing dictionary entry 分かる. The episode's Practice total counts the distinct
-words that can be answered in that sequence.
+Two questions can share the same highlight. A meaning question on 分かりません
+credits 分かる. A separate form question credits the shared negative pattern,
+which you can also practice with other verbs. A question on a complete
+expression credits that expression. Episode Practice includes up to one new
+or due grammar question per cue.
 
 When Practice introduces a word, **New word** appears above one button with its
 meaning in the subtitle. On desktop, the button is numbered `1`. Click or tap
@@ -159,11 +153,9 @@ Review keeps the full translation hidden and uses another eligible occurrence
 when a prepared distractor conflicts with the line.
 In episode Practice, peeking resets your combo, and a correct answer on that
 question leaves the combo at zero. When a line is
-queued for replay, its Japanese-to-English questions hide the translation
-and disable word lookups through the end of the replay. English-to-Japanese
-questions still show the English prompt and have word lookups off.
+queued for replay, word lookups stay disabled through the end of the replay.
 
-Both directions use the same mastery and review schedule. If a word is due for
+Both modes use the same mastery and review schedule. If a word is due for
 review, Practice disables lookups the first time it asks about that word during
 the session. Your first choice counts toward the review, and a correct answer
 advances in subtitle order.
@@ -172,9 +164,9 @@ Accepted tile taps give a brief vibration in browsers that support the Vibration
 such as Chrome for Android, when device vibration is enabled. Safari on iPhone
 and iPad lacks support for the Vibration API.
 
-Reviewed particle questions earn mastery and can appear in Review. Browse
-words includes particles and their dictionary meanings. Particle occurrences
-without a reviewed question remain available for lookup where aligned.
+Approved particle questions earn mastery for the tested function and can
+appear in Review. Browse words includes particles and their dictionary
+meanings. Aligned particles remain available for lookup.
 
 Practice loads cards for upcoming rounds as you play. The bar covers all
 words in the reviewed exercise, including words that have yet to load.

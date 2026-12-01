@@ -406,9 +406,9 @@ repetitions. Record unresolved spans, missing meanings and grammar or source
 exclusions explicitly. Keep episode coverage independent of session pacing.
 Highlight the full inflected form when quizzing a verb and use the meaning
 that fits that occurrence. Prepare the answer and alternatives before serving.
-Credit the existing dictionary word ID. Pair the English line to the source
-cue ID, and count each distinct playable word in the prepared episode once in
-the episode's Practice mastery total.
+Credit the dictionary word ID for that meaning question. Pair the English
+line to the source cue ID and count each distinct playable word, expression,
+or grammar pattern once in the episode's Practice mastery total.
 When preparing Practice, consider the longest plausible source span and use
 the Japanese and paired English to resolve its meaning and credited entry.
 Keep shorter alternatives available when they represent independent words.
@@ -433,17 +433,13 @@ seeking across the full subtitle timeline and preserve mastery and pending
 retries. Keep the vocabulary progress bar above the scrubber. Omit the visible
 scrubber label and leave room between the current time and the drag handle.
 
-Randomly choose a direction for each new question in subtitle Practice. Highlight
-the target in the question language and offer four distinct shuffled choices in
-the other language. Exclude other valid answers and prefer distractors from the
-same part of speech. In English-to-Japanese, use the exact forms of four aligned
-words from the same subtitle with written Japanese, kana and rōmaji. If the English
-highlight is ambiguous or the cue lacks three plausible distractors, use
-Japanese-to-English. For English choices, prefer distractors related to the
-reviewed meaning and distinct other hues for a color. Use the current episode
-before other published subtitles to fill the choices.
-Both directions credit the same vocabulary ID and review
-schedule. Keep the direction and choices on retry. On desktop, 1–4 select
+Practice subtitles and Review share the same approved Japanese-to-English
+questions. Show the Japanese subtitle and highlight the target. Shuffle its
+four prepared English choices. Each question tests one vocabulary entry or
+grammar pattern. The four question types cover word meaning, expression
+meaning, verb form, and grammar function. Highlight spans may overlap, so a
+question about the meaning of an inflected verb can share a span with a
+question about its form. Keep the same choices on retry. On desktop, 1–4 select
 an answer directly. Keep the answer buttons at the bottom of the viewport and
 center the full prompt vertically between them and the header in every quiz
 mode. Highlights, mastery feedback and tooltips should leave the prompt in place.
@@ -469,26 +465,24 @@ choices during feedback. Play a short chime and show green feedback on a correct
 answer, then advance. On a miss, mark just the selected answer red and retry the
 same word without revealing the correct answer. Use the first attempt at each
 occurrence for mastery and combo credit.
-Include a particle as a Practice and Review question when its exact use in
-the cue has a reviewed English answer and three distinct, incorrect choices.
-Use Japanese-to-English for particle questions so the highlight establishes
-which occurrence and grammatical function the learner is answering about.
-Credit the particle's existing vocabulary ID and include it in the reviewed
-mastery total. Keep particles available for lookup when they have no question.
-Keep grammar that depends on a larger expression inside that expression.
+Use shared grammar IDs for past, negative, past negative, ongoing action and
+ability, and for quotation と, direct object を, possessive の, topic は, and
+additive も. Each form or function builds its own mastery across verbs and
+episodes. An expression question credits the complete expression. A word
+question credits the dictionary entry whose meaning was tested. Include up to
+one new or due grammar question per cue during episode Practice. Keep particles
+available for lookup when aligned.
 
 Use mixed kana as the main reading, with smaller rōmaji and the full published
 English translation below it. Show a small, gray original Japanese line close
 above the kana when the source spelling is available. For Japanese prompts,
-highlight the target in the kana, rōmaji and aligned original Japanese. For
-English prompts, highlight the matching words in the translation and leave
-the Japanese readings intact. Once a cue is queued for replay, hide the
-translation on Japanese-to-English quiz questions until the cue is complete.
-Show it during teaching and when it supplies the English prompt. Showing the
-phrase translation in the normal quiz preserves eligibility for credit.
+highlight the target in the kana, rōmaji and aligned original Japanese.
+Show the translation during teaching and hide it during scored questions.
 Indicate when a verified English line is unavailable where shown.
 Skip words without an aligned reading or usable meaning and exclude cues from
-older Japanese source revisions.
+older Japanese source revisions. Both modes require the current approved
+typed question set, tied to the exact subtitle and vocabulary revisions.
+Keep subtitle playback available for titles awaiting approval.
 
 In Review and in normal Japanese-to-English episode Practice, let learners
 peek at the English meaning of other words when aligned readings and meanings

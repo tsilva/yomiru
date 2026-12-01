@@ -1,6 +1,6 @@
 import { practiceMembership, toPracticeCard } from "./practice-deck.mjs";
 import { nextPracticeReviewAt, wasIntroduced } from "./vocabulary-practice.mjs";
-import { phraseChoiceExclusions, phraseExample, preparedQuizChoices, quizKeys } from "./vocabulary-quiz.mjs";
+import { nextPhraseQuestion, phraseChoiceExclusions, phraseExample, preparedQuizChoices, quizKeys } from "./vocabulary-quiz.mjs";
 
 function meaningKey(meaning) {
   return meaning.normalize("NFKC").toLowerCase().trim().replace(/^to\s+/u, "")
@@ -8,6 +8,31 @@ function meaningKey(meaning) {
 }
 
 const newStarredLimit = 5;
+
+export function indexedReviewTargets(progress, starredIds, available, now) {
+  const IDs = available && new Set(available.map(([id]) => id));
+  const due = [...progress.values()].filter(word => wasIntroduced(word)
+    && (!IDs || IDs.has(word.id)) && (nextPracticeReviewAt(word) ?? 0) <= now);
+  due.sort((a, b) => Number(starredIds.has(b.id)) - Number(starredIds.has(a.id))
+    || (nextPracticeReviewAt(a) ?? 0) - (nextPracticeReviewAt(b) ?? 0)
+    || (a.lastSeenAt ?? 0) - (b.lastSeenAt ?? 0));
+  const records = due.slice(0, 59).map(word => {
+    const context = word.reviewContext ?? word.presentedContext;
+    return { id: word.id,
+      ...(word.readingKey && word.meaningKey && { reading: word.readingKey, meaning: word.meaningKey }),
+      ...(context?.meaning && { answer: meaningKey(context.meaning) }),
+      ...(context?.titleId && { titleId: context.titleId }), ...(context?.cue && { cue: context.cue }) };
+  });
+  const newWords = [...starredIds].filter(id => !wasIntroduced(progress.get(id)) && (!IDs || IDs.has(id)));
+  return [...records, ...newWords.slice(0, 64 - records.length).map(id => ({ id }))];
+}
+
+export function indexedReviewQuestions(sources) {
+  return sources.flatMap(({ id, title, cards, phrases }) => {
+    const question = nextPhraseQuestion(phrases, cards.map(toPracticeCard));
+    return question?.questionType ? [{ ...question, titleId: id, title }] : [];
+  });
+}
 
 export function orderPracticeReview(questions, progress, starredIds, now = Date.now()) {
   const due = [];

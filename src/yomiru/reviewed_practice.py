@@ -1,8 +1,10 @@
 """Compile contextual Practice questions against the exact archived source and vocabulary."""
 
+import json
 import re
 from bisect import bisect_left
 from collections import Counter, defaultdict
+from pathlib import Path
 
 import jaconv
 
@@ -18,6 +20,10 @@ from yomiru.practice_lexemes import duplicate_credits, expression_spans, validat
 from yomiru.practice_pronouns import group_pronoun_problem, group_pronouns
 from yomiru.vocabulary import anchor_identity
 from yomiru.vocabulary import digest as vocabulary_digest
+
+QUESTION_FORMAT = "typed-v1"
+MEANING_TYPES = {"word-meaning", "expression-meaning"}
+GRAMMAR = json.loads(Path(__file__).with_name("practice-grammar.json").read_text(encoding="utf-8"))
 
 
 def correct_readings(written, readings, corrections):
@@ -138,6 +144,9 @@ def prepare(source, translation, vocabulary, review, *, check_aliases=False):
             raise ValueError(f"Unknown source cue in reviewed {kind}")
     words = {row["id"]: row for row in vocabulary["words"]}
     supplemental = supplemental_words(words, review)
+    question_format = review.get("questionFormat")
+    if question_format not in (None, QUESTION_FORMAT):
+        raise ValueError("Unknown reviewed question format")
     reviewed = defaultdict(list)
     used_answers = defaultdict(set)
     for target in review["targets"]:
@@ -207,11 +216,25 @@ def prepare(source, translation, vocabulary, review, *, check_aliases=False):
         peeks = [peek_spans[span] for span in sorted(peek_spans)]
         questions = []
         credited = set()
-        cue_targets = sorted(reviewed.pop(cue_id, []), key=lambda target: target["start"])
+        cue_targets = sorted(reviewed.pop(cue_id, []), key=lambda target: (
+            target["start"], target.get("type") not in MEANING_TYPES,
+        ))
+        question_keys = set()
         for target in cue_targets:
             start, end = target["start"], target["end"]
             word_id = target["wordId"]
-            if written[start:end] != target["form"] or word_id not in words:
+            target_type = target.get("type")
+            grammar_id = target.get("grammarId")
+            grammar = GRAMMAR.get(grammar_id)
+            if question_format == QUESTION_FORMAT and (
+                (target_type not in MEANING_TYPES and (not grammar or target_type != grammar[0]))
+                or (target_type in MEANING_TYPES and grammar_id is not None)
+            ):
+                raise ValueError(f"Unknown question type or grammar target in {cue_id}")
+            if not question_format and (target_type or grammar_id):
+                raise ValueError("Typed questions require a versioned review")
+            if (not 0 <= start < end <= len(written) or written[start:end] != target["form"]
+                    or word_id not in words):
                 raise ValueError(f"Invalid reviewed form or vocabulary ID for {cue_id}")
             heads = [
                 (a, b) for (a, b), key in tokens.items() if start <= a < b <= end and word_id == key
@@ -221,45 +244,67 @@ def prepare(source, translation, vocabulary, review, *, check_aliases=False):
             item = words[word_id]
             part_of_speech = item["pos"].split("/", 1)[0]
             particle = part_of_speech == PARTICLE
-            if part_of_speech in PRACTICE_GRAMMAR and not particle:
+            if grammar and (
+                (target_type == "verb-form" and part_of_speech != "動詞")
+                or (target_type == "grammar-function"
+                    and (not particle or target["form"] != grammar[2]))
+            ):
+                raise ValueError(f"Grammar target does not match the reviewed span in {cue_id}")
+            if part_of_speech in PRACTICE_GRAMMAR and not particle and not grammar:
                 raise ValueError(f"Standalone grammatical fragment in {cue_id}")
-            if not item["meanings"].get("eng"):
+            if not item["meanings"].get("eng") and not grammar:
                 raise ValueError(f"Vocabulary entry has no English senses in {cue_id}")
             beginning = starts.get(start)
             ending = ends.get(end)
             if beginning is None or ending is None or beginning[2] >= ending[3] or (
-                questions and beginning[0] < questions[-1][2]
+                not question_format and questions and beginning[0] < questions[-1][2]
             ):
                 raise ValueError(f"Unaligned or overlapping reviewed span in {cue_id}")
             choices = target["choices"]
-            if (not 2 <= len(choices) <= 4
+            if (not (len(choices) == 4 if question_format else 2 <= len(choices) <= 4)
                     or any(not isinstance(text, str) or not text.strip() or len(text) > 100
                            for text in choices)
                     or len({gloss_key(choice) for choice in choices}) != len(choices)):
                 raise ValueError(f"Invalid choices for {cue_id}")
-            if particle:
+            mastery_id = grammar_id or word_id
+            question_key = (start, end, target_type, mastery_id)
+            if question_key in question_keys:
+                raise ValueError(f"Duplicate reviewed question in {cue_id}")
+            question_keys.add(question_key)
+            if grammar:
+                _, label, kana_label, romaji_label = grammar
+                key = gloss_key(label)
+                supplemental[mastery_id] = [
+                    mastery_id, kana_label, romaji_label, label, mastery_id, key, [key],
+                    1, False, "文法", None, kana_label,
+                ]
+            elif particle:
                 if len(choices) != 4:
                     raise ValueError(f"Reviewed particle needs four contextual choices in {cue_id}")
                 supplemental[word_id] = reviewed_particle_card(item)
-            if check_aliases or particle:
+            if not grammar and (check_aliases or particle):
                 alternatives = {choice_key(choice) for choice in choices[1:]}
                 senses = {choice_key(meaning) for meaning in item["meanings"]["eng"]}
                 if choice_key(choices[0]) in alternatives or alternatives & senses:
                     raise ValueError(f"An alternative is a known meaning of the target in {cue_id}")
                 used_answers[word_id].add(gloss_key(choices[0]))
             questions.append([
-                word_id, beginning[0], ending[1], beginning[2], ending[3], choices, [start, end],
+                mastery_id, beginning[0], ending[1], beginning[2], ending[3], choices, [start, end],
+                *([target_type] if question_format else []),
             ])
-            credited.add(heads[0])
+            if not grammar:
+                credited.add(heads[0])
         if groups:
             problem = group_pronoun_problem(
-                groups, cue_targets, words, kana, romaji, spans,
+                groups, [target for target in cue_targets if "grammarId" not in target],
+                words, kana, romaji, spans,
             )
             if problem:
                 raise ValueError(f"{cue_id}: {problem}")
         if check_aliases:
             problem = validate_expressions(
-                written, expression_spans(written, archived_tokens), cue_targets, words,
+                written, expression_spans(written, archived_tokens),
+                [target for target in cue_targets if "grammarId" not in target], words,
                 review.get("expressionExceptions", {}).get(cue_id, ()),
             )
             if problem:
@@ -301,6 +346,7 @@ def prepare(source, translation, vocabulary, review, *, check_aliases=False):
             "sourceRevision": source["id"],
             "prepared": True, "translationId": translation["id"], "cues": cues,
             "coverage": coverage, "examples": [],
+            **({"questionFormat": question_format} if question_format else {}),
             **({"supplementalCards": list(supplemental.values())} if supplemental else {})}
 
 

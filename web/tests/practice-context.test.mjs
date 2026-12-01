@@ -588,7 +588,9 @@ test("practice hydrates only selected sources and current glosses", {
     assert.equal((await readPhrasePracticePage(sql, reviewedRequest, storedArchive)).practiceUnsupported, true);
     await sql`UPDATE yomiru_incremental_track SET detail=${sql.json({ ...descriptor, generation: pilot, playbackReady: true })}
       WHERE id=${migratedId}`;
-    assert.deepEqual(await availableTitles(), new Set([selection]));
+    assert.deepEqual(await availableTitles(), new Set());
+    assert.equal((await readPhrasePracticePage(sql, { ...reviewedRequest, questionFormat: "typed-v1" },
+      storedArchive)).practiceUnsupported, true);
     assert.deepEqual((await readPhrasePracticePage(sql, reviewedRequest, storedArchive)).phrases,
       reviewedPage.phrases.map(phrase => ({ ...phrase, duration: firstReviewedPage.timeline.duration })));
     assert.equal((await readPostgresVocabulary(sql, translationRequest)).translation, "I read again.");

@@ -3,7 +3,7 @@ import { libraryTitle } from "./library-episodes.mjs";
 import { VocabularyProgress } from "./VocabularyProgress.jsx";
 import { useLibraryMastery } from "./use-library-mastery.mjs";
 import { startMobilePracticeFullscreen } from "./mobile-display.mjs";
-import { practicePageVersion, sharedPracticeSelectionLimit } from "./practice-deck.mjs";
+import { practicePageVersion, sharedPracticeSelectionLimit, typedPracticeFormat } from "./practice-deck.mjs";
 import { titlePracticePath, unsupportedPracticeMessage } from "./practice-route.mjs";
 import { useTitlePractice } from "./use-title-practice.mjs";
 import { onDictionaryStarsChange, readDictionaryStars, toggleDictionaryStar } from "./dictionary-stars.mjs";
@@ -66,18 +66,25 @@ export function SubtitlePracticeButton({ row, disabled, onPracticeReturn }) {
 }
 
 async function requestVocabulary(body, signal) {
-  const { mode, publication, practice, titles, order, cursor } = JSON.parse(body);
-  const firstPractice = publication && mode === "practice-page" && !order && !practice.after && !practice.checks?.length
-    && !practice.review?.length && titles.length <= sharedPracticeSelectionLimit;
+  const { mode, publication, practice = {}, titles = [], order, cursor } = JSON.parse(body);
+  const sharedPractice = publication && mode === "practice-page" && !practice.checks?.length
+    && !practice.review?.length && !practice.continuation;
+  const sharedPhrase = sharedPractice && order === "phrase" && titles.length === 1
+    && (!practice.after || practice.after[0] === 1);
+  const firstPractice = sharedPractice && !order && !practice.after && titles.length <= sharedPracticeSelectionLimit;
   let response;
   if (mode === "practice-review") {
     const query = new URLSearchParams({ mode, publication });
     if (cursor) query.set("cursor", cursor);
     response = await fetch(`/api/vocabulary-selection?${query}`, { signal });
-  } else if (firstPractice) {
+  } else if (sharedPhrase || firstPractice) {
     const query = new URLSearchParams({
-      mode, publication, format: practicePageVersion, titles: [...titles].sort().join(","),
+      mode, publication, format: sharedPhrase ? typedPracticeFormat : practicePageVersion, titles: [...titles].sort().join(","),
     });
+    if (sharedPhrase) {
+      query.set("order", "phrase");
+      if (practice.after) query.set("cursor", practice.after[1]);
+    }
     response = await fetch(`/api/vocabulary-selection?${query}`, { signal });
   } else {
     response = await fetch("/api/vocabulary-selection", {
@@ -86,7 +93,7 @@ async function requestVocabulary(body, signal) {
   }
   if (response.ok) return response;
   if (response.status === 409) throw new LibraryPublicationChanged("The library changed while loading vocabulary.");
-  throw new Error(mode === "practice-review" ? "Review is temporarily unavailable."
+  throw new Error(mode === "practice-review" || mode === "indexed-practice-review" ? "Review is temporarily unavailable."
     : "Vocabulary is temporarily unavailable.");
 }
 
@@ -105,6 +112,7 @@ export function VocabularySelection({ children, publication, onPublicationChange
   const { history, historyError, scopeError } = mastery;
   const total = history?.size ?? 0;
   const libraryProgress = mastery.progressFor("selection");
+  const reviewedWords = mastery.wordsFor("selection");
   const showPracticePrompt = libraryProgress?.total > 0 && total === 0;
   const loadDictionary = useCallback(async (request, signal) => {
     try {
@@ -148,9 +156,9 @@ export function VocabularySelection({ children, publication, onPublicationChange
       throw failure;
     }
   }, [practiceScope, practicePublication, titlePracticeId, onPublicationChange, retryTitle]);
-  const loadReview = useCallback(async (_mode, { cursor }, signal) => {
+  const loadReview = useCallback(async (mode, { targets }, signal) => {
     try {
-      const response = await requestVocabulary(JSON.stringify({ mode: "practice-review", publication, cursor }), signal);
+      const response = await requestVocabulary(JSON.stringify({ mode, publication, targets }), signal);
       if (response.headers.get("X-Yomiru-Publication") !== publication) throw new LibraryPublicationChanged("The library changed while loading vocabulary.");
       return await response.json();
     } catch (failure) {
@@ -193,7 +201,8 @@ export function VocabularySelection({ children, publication, onPublicationChange
     {children(summaryBar, mastery.progressFor)}
     <Suspense fallback={null}>
       {browsing && <VocabularyBrowser key={publication} loadDictionary={loadDictionary}
-        history={history ?? emptyHistory} stars={stars} onToggleStar={onToggleStar} starError={starError}
+        history={history ?? emptyHistory} stars={stars} reviewedWords={reviewedWords}
+        onToggleStar={onToggleStar} starError={starError}
         onClose={() => setBrowsing(false)} columnSort={columnSort} onColumnSort={setColumnSort} />}
       {titlePracticeId && <VocabularyPractice key={titlePracticeId} title={titlePractice.title}
         loadDeck={practicePublication ? loadDeck : null} error={titlePractice.error} onRetry={retryTitle}
@@ -201,7 +210,7 @@ export function VocabularySelection({ children, publication, onPublicationChange
         onClose={titlePractice.close} />}
       {exercise && !titlePracticeId && <VocabularyPractice
         loadReview={publication ? loadReview : null} stars={stars}
-        vocabularyWords={mastery.wordsFor("selection")} onClose={closeExercise} />}
+        vocabularyWords={reviewedWords} onClose={closeExercise} />}
     </Suspense>
   </Selection.Provider>;
 }

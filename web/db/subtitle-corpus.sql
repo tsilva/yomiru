@@ -66,6 +66,60 @@ CREATE TABLE IF NOT EXISTS yomiru_subtitle_corpus.release_review (
 CREATE INDEX IF NOT EXISTS subtitle_release_review_translation
   ON yomiru_subtitle_corpus.release_review (translation_id);
 
+CREATE TABLE IF NOT EXISTS yomiru_subtitle_corpus.practice_question (
+  video_id text NOT NULL,
+  translation_id text NOT NULL,
+  vocabulary_revision text NOT NULL,
+  source_revision text NOT NULL,
+  cue_id text NOT NULL,
+  ordinal integer NOT NULL,
+  target_id text NOT NULL,
+  answer text NOT NULL,
+  target jsonb NOT NULL CHECK ((jsonb_array_length(target -> 5) = 4
+    AND target ->> 7 IN ('word-meaning', 'expression-meaning', 'verb-form', 'grammar-function')) IS TRUE),
+  line jsonb NOT NULL,
+  supplemental_card jsonb,
+  PRIMARY KEY (video_id, translation_id, vocabulary_revision, cue_id, ordinal),
+  FOREIGN KEY (video_id, translation_id, vocabulary_revision)
+    REFERENCES yomiru_subtitle_corpus.release_review ON DELETE CASCADE,
+  FOREIGN KEY (source_revision, cue_id)
+    REFERENCES yomiru_subtitle_corpus.source_cue
+);
+CREATE INDEX IF NOT EXISTS subtitle_practice_question_target
+  ON yomiru_subtitle_corpus.practice_question (target_id, video_id);
+
+CREATE OR REPLACE FUNCTION yomiru_subtitle_corpus.index_practice_questions() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, yomiru_subtitle_corpus AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    DELETE FROM practice_question
+    WHERE (video_id, translation_id, vocabulary_revision) =
+      (OLD.video_id, OLD.translation_id, OLD.vocabulary_revision);
+  END IF;
+  IF NEW.practice ->> 'questionFormat' = 'typed-v1' AND NEW.practice -> 'prepared' = 'true'::jsonb THEN
+    INSERT INTO practice_question
+      (video_id, translation_id, vocabulary_revision, source_revision, cue_id,
+       ordinal, target_id, answer, target, line, supplemental_card)
+    SELECT NEW.video_id, NEW.translation_id, NEW.vocabulary_revision,
+      NEW.practice ->> 'sourceRevision', cue ->> 0, position, item ->> 0, item -> 5 ->> 0, item,
+      jsonb_build_object('cue', (NEW.practice ->> 'sourceRevision') || ':' || (cue ->> 0),
+        'kana', cue ->> 1, 'romaji', cue ->> 2, 'translation', cue ->> 4,
+        'japanese', NEW.practice -> 'coverage' -> (cue ->> 0) ->> 'japanese', 'rawPeeks', cue -> 3),
+      extra.card
+    FROM jsonb_array_elements(NEW.practice -> 'cues') AS cues(cue)
+    CROSS JOIN LATERAL jsonb_array_elements(cue -> 5) WITH ORDINALITY AS targets(item, position)
+    LEFT JOIN LATERAL (
+      SELECT card FROM jsonb_array_elements(NEW.practice -> 'supplementalCards') AS packed(card)
+      WHERE card ->> 0 = item ->> 0 LIMIT 1
+    ) AS extra ON true;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE OR REPLACE TRIGGER subtitle_index_practice_questions
+  AFTER INSERT OR UPDATE OF practice ON yomiru_subtitle_corpus.release_review
+  FOR EACH ROW EXECUTE FUNCTION yomiru_subtitle_corpus.index_practice_questions();
+
 CREATE TABLE IF NOT EXISTS yomiru_subtitle_corpus.choice (
   publication text NOT NULL,
   video_id text NOT NULL,

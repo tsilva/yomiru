@@ -40,7 +40,7 @@ function PracticeSession({ initialProgress, loadDeck, loading, onSaveError,
   const [asOf, setAsOf] = useState(Date.now);
   const { combo, recordComboOutcome, masteryCredits, recordMasteryCredit } = usePracticeFeedback();
   const successSound = useRef(null);
-  const practice = usePracticeDeck(loadDeck, progress, reviewing, stars);
+  const practice = usePracticeDeck(loadDeck, progress, reviewing, stars, vocabularyWords);
   const { total, membership, reviewedWords } = practice.deck ?? {};
   const progressWords = reviewing ? vocabularyWords : reviewedWords;
   const vocabularyProgress = useMemo(() => progressWords

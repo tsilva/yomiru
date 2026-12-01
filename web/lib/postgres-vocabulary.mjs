@@ -17,6 +17,7 @@ import { reportServerError } from "./sentry-server.mjs";
 import { practiceEligibility, practicePageSize, practiceReviewSize } from "../src/practice-deck.mjs";
 import { colorHue, colorHues } from "../src/practice-distractors.mjs";
 import { englishKey, isPracticePartOfSpeech } from "../src/vocabulary-practice.mjs";
+import { readIndexedPracticeReview } from "./indexed-practice-review.mjs";
 
 const removedMarks = Array.from({ length: 0x70 }, (_, index) => String.fromCodePoint(0x300 + index)).join("");
 const kana = start => Array.from({ length: 86 }, (_, index) => String.fromCodePoint(start + index)).join("");
@@ -455,12 +456,13 @@ export async function readPhrasePracticePage(sql, request,
     return null;
   });
   const prepared = Boolean(archived?.wordIds);
-  if (request.requireReviewed && !prepared) {
+  if ((request.requireReviewed && !prepared)
+    || (request.questionFormat && archived?.questionFormat !== request.questionFormat)) {
     const [selection] = await sql`WITH ${scope(sql, request)} SELECT revision, valid FROM selection`;
     return selection && { ...selection, practiceUnsupported: true };
   }
   const preparedSelection = prepared && request.episodes.length === 1;
-  const episodeAlternatives = prepared && !review;
+  const episodeAlternatives = prepared && !review && archived.questionFormat !== "typed-v1";
   const includeFallback = episodeAlternatives && !after;
   const timeline = timed && !review && !after && request.episodes.length === 1;
   const includeLibraryColors = includeFallback && archived.cues.some(([, , , , , targets]) =>
@@ -540,7 +542,7 @@ export async function readPracticeReview(sql, request, readArchive = readArchive
       SELECT jsonb_build_object('id', video_id, 'title', catalogue.detail->>'title',
         'type', catalogue.detail->>'type', 'show', catalogue.detail->>'show',
         'season', catalogue.detail->'season', 'episode', catalogue.detail->'episode')
-      FROM (${reviewedPracticeTitles(sql, stored, bundled)}) AS reviewed
+      FROM (${reviewedPracticeTitles(sql, stored, bundled, Boolean(request.questionFormat))}) AS reviewed
       JOIN yomiru_incremental_catalogue AS catalogue ON catalogue.id = reviewed.video_id
       WHERE selection.valid
         AND video_id COLLATE "C" ${cue ? sql`>=` : sql`>`} ${previous}
@@ -963,6 +965,7 @@ let totalsRetryAt = 0;
 
 export async function readPostgresVocabulary(sql, request) {
   if (request.mode === "practice-review") return readPracticeReview(sql, request);
+  if (request.mode === "indexed-practice-review") return readIndexedPracticeReview(sql, request);
   if (["conjugation", "conjugation-review"].includes(request.mode)) {
     try { return await readConjugationDeck(sql, request); }
     catch (error) {

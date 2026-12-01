@@ -31,9 +31,11 @@ export function practicePhraseBatch(sql, { episodes, publication, practice: { af
     ) AS source
     JOIN ${cues} AS cue USING (source_revision)
     CROSS JOIN LATERAL (
-      SELECT jsonb_agg(span ORDER BY (span->>1)::int, (span->>3)::int, span->>0) AS targets
+      SELECT jsonb_agg(span ORDER BY ${archived?.questionFormat === "typed-v1" ? sql`ordinal`
+        : sql`(span->>1)::int, (span->>3)::int, span->>0`}) AS targets
       FROM (
-        ${archived?.wordIds ? sql`SELECT span FROM jsonb_array_elements(cue.prepared_targets) AS token(span)` : sql`
+        ${archived?.wordIds ? sql`SELECT span, ordinal FROM jsonb_array_elements(cue.prepared_targets)
+          WITH ORDINALITY AS token(span, ordinal)` : sql`
         SELECT span FROM jsonb_array_elements(
           nullif(to_jsonb(cue)->'word_peeks', 'null'::jsonb)
         ) AS token(span)
@@ -125,17 +127,21 @@ export function practicePhraseDetails(sql, request, {
   ), '[]'::jsonb)`;
 }
 
+export function resolvePhrasePeeks(peeks) {
+  return peeks?.map(peek => {
+    const [, , , , , , , pos, verbSources] = peek;
+    const [reading, sources] = verbSources ?? [];
+    const group = sources?.length && dictionaryVerbGroup(reading, sources);
+    return group ? [...peek.slice(0, 8), group] : peek.slice(0, pos ? 8 : 7);
+  });
+}
+
 export function finishPhrasePage(result, rank, limit = practicePageSize) {
   const { phrases } = result;
   const last = phrases[limit - 1];
   const page = phrases.slice(0, limit).map(phrase => {
     const line = originalPracticeLine(phrase);
-    const peeks = line.peeks?.map(peek => {
-      const [, , , , , , , pos, verbSources] = peek;
-      const [reading, sources] = verbSources ?? [];
-      const group = sources?.length && dictionaryVerbGroup(reading, sources);
-      return group ? [...peek.slice(0, 8), group] : peek.slice(0, pos ? 8 : 7);
-    });
+    const peeks = resolvePhrasePeeks(line.peeks);
     return peeks ? { ...line, peeks } : line;
   });
   return { ...result, phrases: page, reviews: [],

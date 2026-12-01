@@ -98,7 +98,7 @@ async function toolingIdentity(python) {
   const files = ["uv.lock", "scripts/prepare-subtitle-corpus.py", "scripts/prepare-episode-review.py",
     "scripts/render-subtitle-corpus.py", "web/scripts/release-episode.mjs"];
   for (const name of (await readdir(path.join(root, "src/yomiru"))).sort()) {
-    if (name.endsWith(".py")) files.push(`src/yomiru/${name}`);
+    if (name.endsWith(".py") || name === "practice-grammar.json") files.push(`src/yomiru/${name}`);
   }
   return identity([process.version, version, await mapBatches(files, async name => [name, digest(await readFile(path.join(root, name)))])]);
 }

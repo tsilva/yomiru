@@ -6,6 +6,7 @@ export const practiceReviewSize = 12;
 export const practiceCheckLimit = 128;
 export const practiceEligibility = "no-particles";
 export const practicePageVersion = "context-v2";
+export const typedPracticeFormat = "typed-v1";
 export const sharedPracticeSelectionLimit = 4;
 
 const kanji = /[\p{Script=Han}〻]/u;

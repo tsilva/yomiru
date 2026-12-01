@@ -90,6 +90,7 @@ def remember(directory, source, translation, vocabulary, review, approved):
             }
         )
     review_id = approved["reviewId"]
+    question_format = draft.get("questionFormat")
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     write_immutable_asset(
         directory / f"{review_id}.json",
@@ -98,6 +99,7 @@ def remember(directory, source, translation, vocabulary, review, approved):
                 "version": 1,
                 "reviewId": review_id,
                 "cues": rows,
+                **({"questionFormat": question_format} if question_format else {}),
             }
         ),
     )
@@ -116,15 +118,16 @@ def load_matches(directory, current_keys, text):
         if document["version"] != 1 or document["reviewId"] != path.stem:
             raise ValueError(f"Invalid saved Practice match identity for {path.name}")
         for row in document["cues"]:
-            if row["context"] in current_keys and row not in contexts[row["context"]]:
-                contexts[row["context"]].append(row)
+            saved = {**row, "questionFormat": document.get("questionFormat")}
+            if row["context"] in current_keys and saved not in contexts[row["context"]]:
+                contexts[row["context"]].append(saved)
             entries = {
                 word["id"]: [word[field] for field in ("word", "reading", "romaji", "pos")]
                 for word in row["supplementalWords"]
             }
             entries.update({key: word[:4] for key, word in row["dictionary"].items()})
             for target in row["targets"]:
-                if target["form"] not in text:
+                if "grammarId" in target or target["form"] not in text:
                     continue
                 key = target["wordId"]
                 surfaces[target["form"]].add((key, target["choices"][0], tuple(entries[key])))
@@ -172,9 +175,10 @@ def reuse_match(rows, words, supplemental, meanings, cue, rendered, renderer, gr
         return None
     if groups or expressions:
         entries = words | {w["id"]: w for w in row["supplementalWords"]}
-        if group_pronoun_problem(groups, row["targets"], entries, kana, romaji, spans):
+        lexical = [target for target in row["targets"] if "grammarId" not in target]
+        if group_pronoun_problem(groups, lexical, entries, kana, romaji, spans):
             return None
-        if validate_expressions(cue["japanese"], expressions, row["targets"], entries):
+        if validate_expressions(cue["japanese"], expressions, lexical, entries):
             return None
     return row
 
@@ -428,14 +432,19 @@ def draft_matches(source, translation, vocabulary, review, directory):
     supplemental = {}
     meanings = {}
     reused = []
+    question_format = review.get("questionFormat")
     for cue, tokens, english, key in cue_data:
         cue_id = cue["id"]
         written = cue["japanese"]
         rendered = cue_readings(renderer, written, cue["reading_source"])
         groups = list(group_pronouns(written, tokens, words))
         expressions = expression_spans(written, tokens)
+        matching = [
+            row for row in contexts.get(key, []) if row["questionFormat"] == question_format
+        ]
         exact = reuse_match(
-            contexts.get(key, []), words, supplemental, meanings, cue, rendered, renderer, groups,
+            matching,
+            words, supplemental, meanings, cue, rendered, renderer, groups,
             expressions,
         )
         if exact:

@@ -47,7 +47,7 @@ function createAnalysisReader(read, catalogue) {
   };
 }
 
-function phraseArchive(source, { cues, prepared, supplementalCards, coverage }) {
+function phraseArchive(source, { cues, prepared, supplementalCards, coverage, questionFormat }) {
   const rows = [...cues].map(([id, fields]) => {
     if (!prepared || !coverage?.[id]) return [id, ...fields];
     const { japanese, spans } = coverage[id];
@@ -60,7 +60,7 @@ function phraseArchive(source, { cues, prepared, supplementalCards, coverage }) 
     }
     return [id, kana, romaji, hints.sort((a, b) => a[1] - b[1]), translation, targets, japanese, spans];
   });
-  return { source, cues: rows, ...(prepared && {
+  return { source, cues: rows, questionFormat, ...(prepared && {
     wordIds: [...new Set(rows.flatMap(row => row[5].map(([id]) => id)))], supplementalCards,
   }) };
 }
@@ -76,6 +76,7 @@ export async function hasStoredPracticeReviews(sql) {
 
 export function currentStoredPractice(sql, videoId, source) {
   return sql`SELECT review.review_id, review.translation_id, review.vocabulary_revision,
+        review.practice->>'questionFormat' AS question_format,
         vocabulary.descriptor->>'sha256' AS active, review.practice->'prepared' = 'true'::jsonb
           AND review.practice->>'sourceRevision' = ${source}
           AND review.practice->>'translationId' = review.translation_id AS prepared
@@ -99,7 +100,8 @@ export function currentStoredPractice(sql, videoId, source) {
         review.review_id LIMIT 1`;
 }
 
-export function reviewedPracticeTitles(sql, stored, bundled = bundledReviewedSources) {
+export function reviewedPracticeTitles(sql, stored, bundled = bundledReviewedSources, typedOnly = false) {
+  if (typedOnly && !stored) return sql`SELECT video_id FROM selected WHERE false`;
   const bundledReview = sql`context.source_revision = ANY(${sql.array(bundled, 25)})`;
   return sql`SELECT selected.video_id
     FROM selected
@@ -109,6 +111,7 @@ export function reviewedPracticeTitles(sql, stored, bundled = bundledReviewedSou
       (${currentStoredPractice(sql, sql`selected.video_id`, sql`context.source_revision`)}) AS review ON true` : sql``}
     WHERE vocabulary.anchor = context.anchor
       AND (vocabulary.manifest_sha256 IS NULL OR vocabulary.manifest_sha256 = ${practiceVocabularySource(sql)})
+      ${typedOnly ? sql`AND review.question_format = 'typed-v1'` : sql``}
       AND ${stored ? sql`CASE WHEN review.review_id IS NOT NULL
         THEN review.prepared AND review.vocabulary_revision = review.active ELSE ${bundledReview} END` : bundledReview}`;
 }
@@ -124,7 +127,7 @@ export async function readReviewedPracticeTitles(sql, publication, ids) {
       SELECT unnest(${sql.array(ids, 25)}) AS video_id
       FROM yomiru_incremental_head WHERE singleton AND serving AND revision = ${publication}
     )
-    ${reviewedPracticeTitles(sql, stored)}`;
+    ${reviewedPracticeTitles(sql, stored, bundledReviewedSources, true)}`;
   return new Set(rows.map(row => row.video_id));
 }
 

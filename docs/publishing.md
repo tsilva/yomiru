@@ -220,9 +220,14 @@ stored cue sequences and review ID. Apply the current
 `web/db/episode-corpus-publisher.sql` as the database owner before deploying
 the reviewed publication path. The last script can update an existing
 publisher without replacing its login. A separate app reader role needs the
-existing corpus schema usage and `SELECT` access to `release_review` as well
-as the other corpus tables used by Practice. Use the existing executor for
+existing corpus schema usage and `SELECT` access to both `release_review`
+and `practice_question` alongside the source tables. Use the existing executor for
 subsequent releases.
+
+The corpus publisher indexes prepared English questions from the approved
+`typed-v1` review. This happens at staging time. Review serves those rows only
+when the source, paired translation, and vocabulary match the active title.
+Older subtitle tracks can still be played while their exercises await review.
 
 The release checks archived inputs, review identity, full English Practice
 coverage and choices, then replays every question with the quiz and mastery

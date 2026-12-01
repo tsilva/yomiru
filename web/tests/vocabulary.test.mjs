@@ -9,6 +9,7 @@ import { orderVocabularyByMastery, orderVocabularyByNextReview } from "../src/vo
 import { validateVocabularyAsset, validateVocabularyIndex } from "../lib/vocabulary.mjs";
 import { createHandler } from "../api/vocabulary.mjs";
 import { createSelectionHandler, readSelection } from "../api/vocabulary-selection.mjs";
+import { practicePageVersion } from "../src/practice-deck.mjs";
 import { writePublicationObject } from "../lib/admin-publication.mjs";
 import { fixture as libraryFixture } from "./library-fixture.mjs";
 import { storage } from "../lib/published-library.mjs";
@@ -47,6 +48,49 @@ test("episode Practice refuses an unreviewed exercise, even with a direct reques
     assert.equal(res.statusCode, 404);
     assert.match(res.body.error, /not supported/);
   }
+});
+
+test("reviewed subtitle pages share cache entries without sending mastery checks", async () => {
+  const publication = hash("current catalogue");
+  const titles = "tt1234567:1:3";
+  const phrase = { mode: "practice-page", order: "phrase", publication, titles, format: practicePageVersion };
+  const review = { mode: "practice-review", publication, cursor: titles };
+  const requests = [];
+  const handler = createSelectionHandler({ readPostgres: async selection => {
+    requests.push(selection);
+    return { valid: selection.publication === publication, revision: publication, phrases: [] };
+  } });
+  for (const query of [phrase, { ...phrase, cursor: "c00012" }, review]) {
+    const res = response();
+    await handler({ method: "GET", query }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.headers["X-Yomiru-Publication"], publication);
+    assert.equal(res.headers["Vercel-CDN-Cache-Control"], "public, s-maxage=900");
+  }
+  assert.deepEqual(requests.slice(0, 2).map(({ practice }) => practice), [
+    { after: null, checks: [], review: [] },
+    { after: [1, "c00012"], checks: [], review: [] },
+  ]);
+  assert.ok(requests.slice(0, 2).every(({ episodes, order }) => episodes.length === 1
+    && episodes[0].id === titles && order === "phrase"));
+  for (const query of [{ ...phrase, cursor: "bad" }, { ...phrase, titles: `${titles},tt1` },
+    { ...phrase, checks: "personal" }, { ...phrase, publication: undefined }]) {
+    const res = response();
+    await handler({ method: "GET", query }, res);
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.headers["Vercel-CDN-Cache-Control"], undefined);
+  }
+  assert.equal(requests.length, 3);
+  const stale = response();
+  await handler({ method: "GET", query: { ...phrase, publication: hash("old catalogue") } }, stale);
+  assert.equal(stale.statusCode, 409);
+  assert.equal(stale.headers["Vercel-CDN-Cache-Control"], undefined);
+  const personal = response();
+  await handler({ method: "POST", body: { mode: "practice-page", order: "phrase", scope: "titles",
+    publication, titles: [titles], practice: { checks: [["walk", "あるく", "walk"]] } } }, personal);
+  assert.equal(personal.statusCode, 200);
+  assert.equal(personal.headers["Cache-Control"], "no-store");
+  assert.equal(personal.headers["Vercel-CDN-Cache-Control"], undefined);
 });
 
 test("reviewed progress serves packed definitions only for the requested publication", async () => {

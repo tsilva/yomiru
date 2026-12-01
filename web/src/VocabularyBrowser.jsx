@@ -61,7 +61,7 @@ function WordMeanings({ meanings }) {
   </details>;
 }
 
-const VocabularyRow = memo(function VocabularyRow({ word, starred, onToggleStar, mastery, dueAt, now }) {
+const VocabularyRow = memo(function VocabularyRow({ word, starred, awaitingQuestion, onToggleStar, mastery, dueAt, now }) {
   const [shortMeaning, ...otherMeanings] = vocabularyMeanings(word);
   return <tr>
     <td className="vocabulary-browser__star-cell">
@@ -88,6 +88,7 @@ const VocabularyRow = memo(function VocabularyRow({ word, starred, onToggleStar,
     <td>
       {shortMeaning || <em>Meaning unavailable</em>}
       <WordMeanings meanings={otherMeanings} />
+      {awaitingQuestion && <small>Waiting for a reviewed subtitle</small>}
     </td>
     <td className="vocabulary-browser__category">{vocabularyCategory(word.pos)}</td>
     <td className="vocabulary-browser__subcategory">{verbType(word) ?? "—"}</td>
@@ -95,7 +96,10 @@ const VocabularyRow = memo(function VocabularyRow({ word, starred, onToggleStar,
   </tr>;
 });
 
-export function VocabularyBrowser({ loadDictionary, history, stars, onToggleStar, starError, columnSort, onColumnSort, onClose }) {
+export function VocabularyBrowser({
+  loadDictionary, history, stars, reviewedWords, onToggleStar, starError, columnSort, onColumnSort, onClose,
+}) {
+  const reviewedIds = useMemo(() => reviewedWords && new Set(reviewedWords.map(([id]) => id)), [reviewedWords]);
   const dialogRef = useRef(null);
   const headingRef = useRef(null);
   const resultsRef = useRef(null);
@@ -249,7 +253,9 @@ export function VocabularyBrowser({ loadDictionary, history, stars, onToggleStar
           </tr></thead>
           <tbody>{current?.words.map(word => {
             const dueAt = dates.get(word.id) ?? null;
-            return <VocabularyRow key={word.root} word={word} starred={stars.has(word.root)} onToggleStar={onToggleStar}
+            const starred = stars.has(word.root);
+            return <VocabularyRow key={word.root} word={word} starred={starred} onToggleStar={onToggleStar}
+              awaitingQuestion={starred && reviewedIds && !reviewedIds.has(word.id)}
               mastery={scores.get(word.id) ?? null} dueAt={dueAt} now={dueAt ? now : undefined} />;
           })}</tbody>
         </table>

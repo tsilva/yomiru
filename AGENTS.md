@@ -30,6 +30,20 @@ source-specific merged tracks in Stremio's subtitle picker. Never silently switc
 away from a chosen base source when its download fails. The add-on cannot wrap
 another add-on's currently selected track or access the player's internal state.
 
+## Neon compute
+
+Minimize Neon compute usage whenever changing a database-backed path. Prefer
+precomputing shared data at publication and serving it from a versioned cache
+or object storage. Give shared caches an explicit freshness policy and keep
+personalized requests out of them. Reuse shared data for browser-local work
+such as mastery checks.
+
+When Neon is needed, keep queries bounded, use indexes for hot lookups, and
+avoid repeated scans, unnecessary round trips, and routine requests that wake
+or keep compute active. Take practical improvements when they preserve
+correctness and freshness. Verify cache behavior or query plans when changing
+a hot path, and measure Neon active time or CU-hours before claiming savings.
+
 ## Hosted release versioning
 
 Use [yomiru_build-release](.codex/skills/yomiru_build-release/SKILL.md) to build,

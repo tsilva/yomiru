@@ -215,25 +215,31 @@ function japaneseQuestion(phrase, word, card, byId) {
 
 export function nextPhraseQuestion(phrases, cards, phraseIndex = 0, wordIndex = 0, preferJapanese = false, fallbackCards = []) {
   const byId = new Map(cards.map(card => [card.id, card]));
-  const episode = shufflePracticeItems(cards);
-  const fallback = shufflePracticeItems(fallbackCards);
+  let episode, fallback;
   for (let line = phraseIndex; line < phrases.length; line++) {
     const phrase = phrases[line];
     const excluded = phraseChoiceExclusions(phrase, byId);
-    const episodeOptions = episode.filter(card => !excluded.hasCard(card));
-    const fallbackOptions = fallback.filter(card => !excluded.hasCard(card));
     for (let word = line === phraseIndex ? wordIndex : 0; word < phrase.targets.length; word++) {
       const target = phrase.targets[word];
-      const [id, , , , , prepared] = target;
+      const [id, , , , , prepared, , questionType] = target;
       const card = byId.get(id);
       if (!card) continue;
       const safe = prepared?.filter((meaning, index) => !index || !excluded.hasMeaning(meaning));
+      if (questionType) {
+        if (safe?.length !== quizKeys.length) continue;
+        return { card, phrase, line, word, questionType, example: phraseExample(phrase, target),
+          choices: preparedQuizChoices(id, safe) };
+      }
       if (!isPracticePartOfSpeech(card.partOfSpeech)) {
         if (safe?.length !== quizKeys.length) continue;
         return { card, phrase, line, word, example: phraseExample(phrase, target),
           choices: preparedQuizChoices(id, safe) };
       }
-      const candidates = prioritizePhraseAlternatives(card, safe, episodeOptions, fallbackOptions);
+      episode ??= shufflePracticeItems(cards);
+      fallback ??= shufflePracticeItems(fallbackCards);
+      const candidates = prioritizePhraseAlternatives(card, safe,
+        episode.filter(candidate => !excluded.hasCard(candidate)),
+        fallback.filter(candidate => !excluded.hasCard(candidate)));
       const question = (preferJapanese && japaneseQuestion(phrase, word, card, byId))
         || englishQuestion(card, safe, candidates)
         || (!preferJapanese && japaneseQuestion(phrase, word, card, byId));

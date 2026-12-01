@@ -78,6 +78,35 @@ class EpisodeReviewTests(unittest.TestCase):
     def finish(self):
         return reviewer.finish(self.corpus, self.vocab, self.revision, self.review)
 
+    def type_questions(self):
+        practice = self.review["practice"]
+        practice["questionFormat"] = "typed-v1"
+        for target in practice["targets"]:
+            target["type"] = "word-meaning"
+            target["choices"].extend(["swam", "laughed"] if target["wordId"] == "run"
+                                     else ["rabbit", "bear"])
+        return practice
+
+    def test_typed_review_can_credit_a_word_and_a_grammar_pattern_on_the_same_span(self):
+        practice = self.type_questions()
+        verb = practice["targets"][1]
+        grammar = {**verb, "type": "verb-form", "grammarId": "grammar:past",
+                   "choices": ["ran", "will run", "did not run", "can run"]}
+        practice["targets"].append(grammar)
+        approved = self.finish()["practice"]
+        questions = approved["cues"][0][5]
+        self.assertEqual([(row[0], row[6], row[7]) for row in questions[-2:]], [
+            ("run", [2, 5], "word-meaning"), ("grammar:past", [2, 5], "verb-form"),
+        ])
+        self.assertEqual(approved["supplementalCards"][0][0], "grammar:past")
+        packet = list(reviewer.review_rows(
+            self.source, self.translation, self.vocab, approved, practice,
+        ))
+        self.assertEqual(packet[0]["questions"][-1]["type"], "verb-form")
+        grammar["choices"].pop()
+        with self.assertRaisesRegex(ValueError, "Invalid choices"):
+            self.finish()
+
     def test_reviewed_particle_uses_context_and_keeps_its_dictionary_identity(self):
         particle = next(word for word in self.vocab["words"] if word["id"] == "ga")
         particle.update(word="が", reading="が", romaji="ga",
@@ -183,8 +212,9 @@ class EpisodeReviewTests(unittest.TestCase):
         questions = self.finish()["practice"]["cues"][0][5]
         self.assertEqual([(q[0], q[6]) for q in questions], [(full["id"], [0, 3]), ("run", [3, 6])])
 
-    def test_legacy_stem_review_does_not_prefill_a_whole_expression(self):
-        practice = self.whole_expression_fixture()
+    def test_saved_stem_review_does_not_prefill_a_whole_expression(self):
+        self.whole_expression_fixture()
+        practice = self.type_questions()
         compiled = prepare(self.source, self.translation, self.vocab, practice)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
@@ -240,6 +270,10 @@ class EpisodeReviewTests(unittest.TestCase):
                      "meanings": {"eng": ["something"]}},
             "kind-of": {"word": "何か", "reading": "なんか", "pos": "副詞",
                         "meanings": {"eng": ["kind of"]}},
+            "then": {"word": "じゃあ", "reading": "じゃあ", "pos": "接続詞",
+                     "meanings": {"eng": ["well then"]}},
+            "bye": {"word": "じゃあ", "reading": "じゃあ", "pos": "感動詞",
+                    "meanings": {"eng": ["see you"]}},
         }
         self.assertEqual(list(duplicate_credits(words)), [])
 
@@ -466,6 +500,7 @@ class EpisodeReviewTests(unittest.TestCase):
                 self.assertEqual([row["wordId"] for row in preferred_matches(candidates)], expected)
 
     def test_saved_matches_prefill_a_new_pending_draft_and_respect_context(self):
+        self.type_questions()
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             memory = root / "matches"
@@ -497,6 +532,7 @@ class EpisodeReviewTests(unittest.TestCase):
             self.assertEqual(matches["reusedCues"], [])
 
     def test_conflicting_review_history_leaves_the_cue_pending(self):
+        self.type_questions()
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             memory = root / "matches"

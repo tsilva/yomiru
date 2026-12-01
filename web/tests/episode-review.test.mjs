@@ -108,6 +108,7 @@ test("activation requires the exact staged review and serves its reviewed Practi
   const { readPostgresPracticeProgress } = await import("../lib/postgres-practice-progress.mjs");
   const { createIncrementalStore } = await import("../lib/incremental-publication.mjs");
   const { readPhrasePracticePage, readPracticeReview } = await import("../lib/postgres-vocabulary.mjs");
+  const { readIndexedPracticeReview } = await import("../lib/indexed-practice-review.mjs");
   const connection = { host: process.env.YOMIRU_TEST_PG_SOCKET, max: 1, onnotice: () => {} };
   const manager = postgres({ ...connection, database: "postgres" });
   const database = `review_test_${process.pid}`;
@@ -145,8 +146,11 @@ test("activation requires the exact staged review and serves its reviewed Practi
       vocabulary: [{ id: videoId, descriptor,
         header: { anchor }, words: [{ id: word, count: 2 }] }], dictionary: vocabulary.words,
     };
+    const typedTarget = [...target, "word-meaning"];
+    const typedPractice = { ...practice, questionFormat: "typed-v1",
+      cues: practice.cues.map(cue => [...cue.slice(0, 5), [typedTarget]]) };
     const releaseReview = { version: 1, videoId, sourceRevision, translationId, reviewId,
-      vocabularyRevision, vocabularyDigest: vocabularyRevision, practice: { ...practice, anchor,
+      vocabularyRevision, vocabularyDigest: vocabularyRevision, practice: { ...typedPractice, anchor,
         version: 1, prepared: true, kind: "practice-cues", examples: [],
         coverage: Object.fromEntries(cueIds.map(id => [id, { japanese: "猫", spans: [[0, 1, word, "ready"]] }])) } };
     await sql`INSERT INTO yomiru_publication VALUES (${publication}, ${Buffer.from("baseline")})`;
@@ -185,11 +189,12 @@ test("activation requires the exact staged review and serves its reviewed Practi
     assert.equal(await readArchive(sql, { ...request, publication }, 1), null);
     assert.deepEqual(await readReviewedPracticeTitles(sql, publication, [videoId]), new Set());
     assert.deepEqual((await readPracticeReview(sql, reviewRequest, readArchive, [])).sources, []);
+    assert.deepEqual((await readIndexedPracticeReview(sql, { publication, targets: [{ id: word }] })).sources, []);
     const { revision } = await store.publishEpisode(episode, publication, { reviewId });
     assert.equal((await store.publishEpisode(episode, publication)).unchanged, true);
     const served = await readPhrasePracticePage(sql, { ...request, publication: revision,
       requireReviewed: true, practice: { after: null, checks: [] } }, readArchive);
-    assert.equal(await verifyLivePractice(videoId, revision, practice, source, async () => served), 2);
+    assert.equal(await verifyLivePractice(videoId, revision, typedPractice, source, async () => served), 2);
     const [published] = (await readPostgresCatalogue(sql, {})).page.rows;
     assert.equal(published.practiceSupported, true);
     assert.deepEqual(published.artwork, artwork);
@@ -201,13 +206,26 @@ test("activation requires the exact staged review and serves its reviewed Practi
     assert.deepEqual(progress.get("selection:"), served.reviewedWords);
     const review = await readPracticeReview(sql, { ...reviewRequest, publication: revision }, readArchive, []);
     assert.deepEqual(review.sources.map(({ id }) => id), [videoId]);
-    assert.deepEqual(review.sources[0].phrases.map(phrase => phrase.targets), [[target], [target]]);
+    assert.deepEqual(review.sources[0].phrases.map(phrase => phrase.targets), [[typedTarget], [typedTarget]]);
     assert.equal(review.next, null);
+    const indexed = await readIndexedPracticeReview(sql, { publication: revision, targets: [
+      { id: word, reading: "ねこ", meaning: "cat", answer: "cat", cue: `${sourceRevision}:${cueIds[0]}` },
+      { id: "grammar:past" },
+    ] });
+    assert.equal(indexed.valid, true);
+    assert.equal(indexed.sources.length, 1);
+    assert.equal(indexed.sources[0].phrases[0].cue, `${sourceRevision}:${cueIds[1]}`);
+    assert.deepEqual(indexed.sources[0].phrases[0].targets, [typedTarget]);
+    assert.deepEqual(indexed.sources[0].phrases[0].peeks, [[...peek, "名詞"]]);
+    assert.equal((await readIndexedPracticeReview(sql, { publication, targets: [{ id: word }] })).valid, false);
 
     await sql`UPDATE yomiru_incremental_vocabulary SET descriptor = jsonb_set(descriptor, '{sha256}',
       to_jsonb(${"6".repeat(64)}::text)) WHERE video_id = ${videoId}`;
     const { page: { rows: [stale] } } = await readPostgresCatalogue(sql, {});
     assert.equal(stale.practiceSupported, undefined);
+    assert.deepEqual((await readIndexedPracticeReview(sql, {
+      publication: revision, targets: [{ id: word }],
+    })).sources, []);
     assert.ok(stale.translations.some(({ code }) => code === "eng"));
     const staleProgress = scopesFor(await readPostgresPracticeProgress(sql, revision));
     assert.equal(staleProgress.has(`title:${videoId}`), false);

@@ -41,6 +41,8 @@ Use the [corpus-backed release command](publishing.md#incremental-episode-upload
 to generate the private review packet. It contains the original annotated
 Japanese, paired translation, resolved vocabulary, and an English Practice
 preview with the source coverage ledger. The initial decisions are pending.
+Use `question-rules.json` as authoring instructions. It lists the four
+question types and the fixed grammar target IDs.
 
 `review-packet.jsonl` puts each Japanese cue, its annotations, paired text,
 rendered readings, scored highlights, alternatives, credited entries, gloss
@@ -97,13 +99,16 @@ the compiled preview and confirm the decisions for this episode.
    Record `caption-ambiguity` with a short `note` when the captions support
    the paired meaning but leave a nuance open. Correct confirmed mistakes in
    a new paired revision, then generate a packet for that revision.
-2. For English, fill `practice.targets` with cue IDs, source code-point
-   `start` and `end`, exact `form`, credited `wordId`, and `choices` with the
-   answer first. Review skipped and excluded spans as well as targets. Give
-   independently meaningful particles a question with four reviewed English
-   choices. Use a plain-English description of the particle's function when it
-   has no direct English equivalent. Keep a whole idiom or inflected form where
-   the answer depends on it. Check consecutive and repeated occurrences together.
+2. For English, use `practice.questionFormat` set to `typed-v1`. Fill
+   `practice.targets` with cue IDs, source code-point `start` and `end`,
+   exact `form`, `type`, `wordId`, and four `choices` with the answer first.
+   For `word-meaning` and `expression-meaning`, the word ID receives mastery.
+   For `verb-form` and `grammar-function`, use the word ID to anchor the
+   source highlight and the canonical `grammarId` for mastery. Highlights may
+   overlap across questions. Vary only the form being tested in verb-form
+   choices and describe a particle's role in this sentence in plain English.
+   Review skipped and excluded spans alongside consecutive and repeated
+   occurrences. Omit questions with two defensible answers.
 3. Check the shown kana and rōmaji, including boundaries and short interjections.
    Verify each answer against the exact highlighted span and the neighboring
    cues. Keep adjacent punctuation in the line outside the highlight. Check

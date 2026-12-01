@@ -7,7 +7,13 @@ import sys
 from pathlib import Path
 
 from yomiru.practice_matching import draft_matches, remember
-from yomiru.reviewed_practice import coverage_counts, prepare, supplemental_words
+from yomiru.reviewed_practice import (
+    GRAMMAR,
+    QUESTION_FORMAT,
+    coverage_counts,
+    prepare,
+    supplemental_words,
+)
 from yomiru.subtitle_corpus import digest, encoded
 
 PACKET_VERSION = 1
@@ -18,6 +24,9 @@ def review_rows(source, translation, vocabulary, practice, edits):
     rows = {row[0]: row for row in practice["cues"]} if practice else {}
     words = {row["id"]: row for row in vocabulary["words"]}
     supplemental_words(words, edits)
+    grammar_entries = {
+        key: [label, kana, "文法", [label]] for key, (_, label, kana, _) in GRAMMAR.items()
+    }
     for cue in source["cues"]:
         cue_id = cue["id"]
         written = cue["japanese"]
@@ -31,20 +40,19 @@ def review_rows(source, translation, vocabulary, practice, edits):
         if cue_id in rows:
             _, kana, romaji, peeks, _, targets = rows[cue_id]
             questions = []
-            for word_id, hs, he, rs, re, choices, (start, end) in targets:
-                word = words[word_id]
+            for word_id, hs, he, rs, re, choices, (start, end), *kind in targets:
+                word = words.get(word_id)
+                entry = grammar_entries[word_id] if word is None else [
+                    word["word"], word["reading"], word["pos"], word["meanings"]["eng"],
+                ]
                 questions.append(
                     {
                         "span": [start, end],
                         "highlight": [written[start:end], kana[hs:he], romaji[rs:re]],
                         "choices": choices,
                         "wordId": word_id,
-                        "entry": [
-                            word["word"],
-                            word["reading"],
-                            word["pos"],
-                            word["meanings"]["eng"],
-                        ],
+                        "entry": entry,
+                        **({"type": kind[0]} if kind else {}),
                     }
                 )
             row.update(
@@ -156,7 +164,25 @@ def draft(corpus, vocabulary, revision, output, matches_directory=None):
         review["practice"] = {
             "sourceRevision": source["id"],
             "translationId": translation["id"],
+            "questionFormat": QUESTION_FORMAT,
             "targets": [],
+        }
+        files["question-rules"] = {
+            "questionFormat": QUESTION_FORMAT,
+            "types": {
+                "word-meaning": "Ask what the highlighted word means in this cue.",
+                "expression-meaning": "Ask what the complete expression means in this cue.",
+                "verb-form": "Keep the verb meaning fixed. Vary only the form being tested.",
+                "grammar-function": "Ask what the highlighted particle does in this cue.",
+            },
+            "grammar": GRAMMAR,
+            "instructions": [
+                "Check the English against the Japanese cue and its neighbors.",
+                "Review eligible words and expressions. Add clear grammar questions.",
+                "Highlights can overlap. Credit one word, expression or grammar ID per question.",
+                "Give four English choices. Put the correct answer first.",
+                "Omit any question with two valid choices or an ambiguous highlight.",
+            ],
         }
         files["practice-matches"] = draft_matches(
             source,

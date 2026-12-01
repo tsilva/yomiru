@@ -9,6 +9,12 @@ import { vocabularyCategory } from "./vocabulary-study.mjs";
 const correctFeedbackMs = 350;
 const incorrectFeedbackMs = 500;
 const tapVibrationMs = 35;
+const instructions = {
+  "word-meaning": "What does the highlighted word mean here?",
+  "expression-meaning": "What does the highlighted expression mean here?",
+  "verb-form": "What does the highlighted verb form tell you?",
+  "grammar-function": "What does the highlighted part do here?",
+};
 
 export function QuizAnswer({ index, locked, feedback, onPick, children }) {
   return <button type="button" className="practice__quiz-choice"
@@ -413,7 +419,8 @@ export function VocabularyQuiz({
   const englishTarget = teaching ? undefined : shown?.englishTarget;
   const japaneseChoices = Boolean(englishTarget);
   const replayingCue = subtitles.hasReplay(phrase?.cue);
-  const showTranslation = !reviewing && (!replayingCue || teaching || englishTarget);
+  const instruction = shown && instructions[shown.questionType];
+  const showTranslation = !instruction && !reviewing && (!replayingCue || teaching || englishTarget);
   const presented = shown ?? lastQuestion;
   const timeline = presented?.phrase;
   const assessed = shown && !teaching && !shown.chosen ? shown.id : null;
@@ -495,6 +502,7 @@ export function VocabularyQuiz({
       data-japanese-answers={japaneseChoices || undefined}
       ref={board} tabIndex={-1}>
       <div className="practice__quiz-prompt">
+        {instruction && !teaching && <p className="practice__quiz-instruction" id="practice-instruction">{instruction}</p>}
         <ContextPrompt key={shown.id} example={shown.example} cardId={shown.card.id}
           answer={shown.choices.find(choice => choice.id === shown.card.id)?.meaning}
           japanese={writtenPrompt(shown)}
@@ -513,7 +521,8 @@ export function VocabularyQuiz({
       </div>
       <div className="practice__quiz-response">
         {teaching ? <div className="practice__quiz-teaching">
-          <p id={newWordLabel}>New word</p>
+          <p id={newWordLabel}>{shown.questionType === "verb-form" || shown.questionType === "grammar-function"
+            ? "New grammar" : "New word"}</p>
           <button type="button" className="practice__quiz-choice practice__quiz-teach"
             aria-describedby={`${newWordLabel} practice-prompt`} aria-keyshortcuts={seeking ? undefined : quizKeys[0]}
             aria-disabled={seeking || undefined} onClick={teach}>
@@ -524,7 +533,8 @@ export function VocabularyQuiz({
           </button>
         </div> : <div className="practice__quiz-choices" role="group"
           aria-label={englishTarget ? "Choose the Japanese word" : "Choose the English meaning"}
-          aria-describedby={showTranslation ? "practice-prompt practice-translation" : "practice-prompt"}>
+          aria-describedby={instruction ? "practice-instruction practice-prompt"
+            : showTranslation ? "practice-prompt practice-translation" : "practice-prompt"}>
           {shown.choices.map((choice, index) => {
             const feedback = choice.id === shown.chosen ? shown.feedback : undefined;
             return <QuizAnswer key={index} index={index} locked={Boolean(shown.chosen || seeking)}

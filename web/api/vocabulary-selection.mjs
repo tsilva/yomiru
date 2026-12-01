@@ -18,7 +18,7 @@ import { combineVocabulary, summarizeVocabulary, vocabularyCsvRows, vocabularyCa
 import { sortVocabulary, sortVocabularyByColumn, vocabularyHistoryBatchSize, vocabularyHistoryIndexBatchSize,
   vocabularyPageSize, vocabularySortColumns } from "../src/vocabulary-study.mjs";
 import { isPracticePartOfSpeech, practiceCards } from "../src/vocabulary-practice.mjs";
-import { practiceCheckLimit, practiceFromCards, practicePageVersion, practiceReviewSize, sharedPracticeSelectionLimit }
+import { practiceCheckLimit, practiceFromCards, practicePageVersion, practiceReviewSize, sharedPracticeSelectionLimit, typedPracticeFormat }
   from "../src/practice-deck.mjs";
 
 const identifier = /^[A-Za-z0-9_.:-]{1,200}$/;
@@ -60,7 +60,18 @@ function* practiceChunks(words) {
   yield chunk + "]}";
 }
 
-export function readPublicVocabularyQuery({ mode, publication, titles, format, cursor } = {}) {
+export function readPublicVocabularyQuery(query = {}) {
+  const { mode, publication, titles, format, cursor, order } = query;
+  if (order === "phrase") {
+    if (mode !== "practice-page" || ![practicePageVersion, typedPracticeFormat].includes(format)
+      || typeof titles !== "string" || !identifier.test(titles)
+      || Object.keys(query).some(key => !["mode", "publication", "titles", "format", "cursor", "order"].includes(key))
+      || (cursor !== undefined && (typeof cursor !== "string" || !/^c[0-9]{5}$/.test(cursor)))) return null;
+    const selection = readSelection({ mode, scope: "titles", publication, titles: [titles], order,
+      practice: { after: cursor ? [1, cursor] : null } });
+    return selection && format === typedPracticeFormat ? { ...selection, questionFormat: format } : selection;
+  }
+  if (order !== undefined) return null;
   if (mode === "practice-review" && titles === undefined && format === undefined) {
     return typeof publication === "string" && hash.test(publication)
       && (cursor === undefined || (typeof cursor === "string" && reviewCursor.test(cursor)))
@@ -100,6 +111,17 @@ function readPractice(mode, value = {}) {
 
 export function readSelection(body) {
   const { episodes, titles, scope, publication, mode, language = "eng", order = "frequency", sort, page, cue, wordIds } = body ?? {};
+  if (mode === "indexed-practice-review") {
+    const { targets } = body;
+    const fields = ["id", "reading", "meaning", "answer", "titleId", "cue"];
+    if (!hash.test(typeof publication === "string" ? publication : "") || !Array.isArray(targets)
+      || !targets.length || targets.length > 64 || targets.some(target => !target || typeof target.id !== "string"
+        || !identifier.test(target.id) || Object.entries(target).some(([key, value]) => !fields.includes(key)
+          || typeof value !== "string" || value.length > 2048 || value.includes("\0"))
+        || (target.reading === undefined) !== (target.meaning === undefined))
+      || new Set(targets.map(target => target.id)).size !== targets.length) return null;
+    return { mode, publication, targets };
+  }
   if (mode === "conjugation-review") {
     return scope === "all" && titles === undefined && episodes === undefined
       && typeof publication === "string" && hash.test(publication)
@@ -165,8 +187,10 @@ export function createSelectionHandler({ readLibrary = readPublishedLibrary, sto
     if (store !== defaultStore || !databaseEnabled()) return undefined;
     const sql = database();
     const result = await readPostgresVocabulary(sql, request.order === "phrase"
-      ? { ...request, requireReviewed: true } : request);
-    if (["practice-review", "conjugation", "conjugation-review"].includes(request.mode) || result?.practiceUnsupported) {
+      ? { ...request, requireReviewed: true, questionFormat: typedPracticeFormat }
+      : request.mode === "practice-review" ? { ...request, questionFormat: typedPracticeFormat } : request);
+    if (["practice-review", "indexed-practice-review", "conjugation", "conjugation-review"].includes(request.mode)
+      || result?.practiceUnsupported) {
       return result;
     }
     let contextual = result;
@@ -262,8 +286,12 @@ export function createSelectionHandler({ readLibrary = readPublishedLibrary, sto
           await sendCsv(response, words, selection.sort);
           return;
         }
-        if (publicRead) response.setHeader("Vercel-CDN-Cache-Control",
-          sharedPractice ? "public, s-maxage=86400" : "public, s-maxage=15");
+        if (publicRead) {
+          // Reviewed pages can include dictionary corrections made outside a library publication.
+          const reviewed = selection.order === "phrase" || selection.mode === "practice-review";
+          response.setHeader("Vercel-CDN-Cache-Control",
+            `public, s-maxage=${reviewed ? 900 : sharedPractice ? 86400 : 15}`);
+        }
         if (selection.mode === "practice") {
           response.setHeader("Content-Type", "application/json; charset=utf-8");
           response.status(200);
@@ -272,7 +300,9 @@ export function createSelectionHandler({ readLibrary = readPublishedLibrary, sto
         }
         return response.status(200).json(body);
       }
-      if (selection.mode === "practice-review") return response.status(503).json({ error: "Review is unavailable." });
+      if (["practice-review", "indexed-practice-review"].includes(selection.mode)) {
+        return response.status(503).json({ error: "Review is unavailable." });
+      }
       if (["conjugation", "conjugation-review"].includes(selection.mode)) {
         return response.status(503).json({ error: "Verb Trainer is unavailable." });
       }

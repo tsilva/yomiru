@@ -47,7 +47,7 @@ def expression(entry, word, reading, pos, glosses, surfaces, *aliases, match_pos
 # written variants and inflections whose contextual answer belongs to the unit.
 EXPRESSIONS = (
     expression(1005900, "じゃあ", "じゃあ", "接続詞", ("then", "well then", "so"),
-               r"(?:じゃあ(?![ねな])|^んじゃ(?!ない))", "じゃ"),
+               r"(?:じゃあ(?![ねな])|^んじゃ(?!ない))", "じゃ", match_pos=True),
     expression(1008850, "と言えば", "といえば", "連語", ("speaking of", "when it comes to"),
                r"と(?:言|い)えば", "といえば"),
     expression(2206220, "と言うか", "というか", "接続詞", ("or rather", "I mean", "actually"),
