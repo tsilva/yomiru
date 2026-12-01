@@ -144,8 +144,8 @@ a crown from fifteen until the streak resets. The counter flashes gold every
 five answers in a row. With reduced motion, the fox stays still and still wears
 the crown for an active streak of fifteen or more.
 
-In regular Japanese-to-English questions, hover over a word with a dotted underline to
-highlight it in both scripts.
+In Review and regular Japanese-to-English episode Practice, hover over or
+focus a word with a dotted underline to highlight it in both scripts.
 Click or tap either spelling to open a tooltip by the matching rōmaji word.
 The top row uses middle dots between the dictionary kanji spelling, when
 available, and the cue's kana and rōmaji. Under the English gloss, the tooltip
@@ -153,8 +153,12 @@ shows the part of speech and, for verbs, the conjugation class when known.
 Your mastery percentage or “Not practiced” sits on the right. A particle
 shows its grammar label and any saved mastery.
 The quiz also offers lookups for names whose spelling and reading match JMdict.
-The highlighted Japanese quiz word stays locked. Peeking resets your combo, and
-a correct answer on that question leaves the combo at zero. When a line is
+The tested word and lookups that would reveal its answer stay locked.
+English distractors exclude words and glosses from the current subtitle.
+Review keeps the full translation hidden and uses another eligible occurrence
+when a prepared distractor conflicts with the line.
+In episode Practice, peeking resets your combo, and a correct answer on that
+question leaves the combo at zero. When a line is
 queued for replay, its Japanese-to-English questions hide the translation
 and disable word lookups through the end of the replay. English-to-Japanese
 questions still show the English prompt and have word lookups off.

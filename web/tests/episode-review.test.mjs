@@ -72,6 +72,15 @@ test("episode verification catches missing peeks in the compiled and served exer
     /Missing Practice word peek/);
 });
 
+test("episode verification catches a reviewed distractor that matches a word peek", () => {
+  const conflicting = structuredClone(practice);
+  const [cue, , , peeks] = conflicting.cues[0];
+  conflicting.cues[0] = [cue, "ねこといぬ", "Neko to inu", [...peeks, ["dog", 3, 5, 8, 11, "犬", "dog"]],
+    "A cat and a dog.", [target]];
+  conflicting.coverage[cue].japanese = "猫と犬";
+  assert.throws(() => verifyPreparedPractice(conflicting, vocabulary), /cannot be reproduced/);
+});
+
 test("live Practice replay reads the publication from the public response header", async t => {
   let page = 0;
   t.mock.method(globalThis, "fetch", async () => {

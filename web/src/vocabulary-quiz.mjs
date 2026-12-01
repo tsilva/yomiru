@@ -12,7 +12,7 @@ export function episodeStopAt(stops, time) {
   return time - before[0] <= after[0] - time ? before : after;
 }
 
-export function quizContextSpans(example, targetId) {
+export function quizContextSpans(example, targetId, answer) {
   const [, , , kanaStart, kanaEnd, romajiStart, romajiEnd, peeks] = example;
   const target = { kana: [kanaStart, kanaEnd], romaji: [romajiStart, romajiEnd] };
   const words = (peeks ?? []).map(([id, meaning, hs, he, rs, re, written, pos, verbGroup]) =>
@@ -21,11 +21,13 @@ export function quizContextSpans(example, targetId) {
   const overlaps = (a, b) => ["kana", "romaji"].some(script =>
     a[script][0] < b[script][1] && b[script][0] < a[script][1]);
   const blocked = [target, ...words.filter(word => word.id === targetId)];
+  const correct = answer && answerKey(englishKey(answer));
   const length = (word, script) => word[script][1] - word[script][0];
   words.sort((a, b) => length(b, "kana") - length(a, "kana")
     || length(b, "romaji") - length(a, "romaji"));
   const displayed = [target];
   for (const word of words) {
+    if (correct && answerKey(englishKey(word.meaning)) === correct) continue;
     if (!blocked.some(span => overlaps(span, word))) {
       displayed.push(word);
       blocked.push(word);
@@ -35,7 +37,28 @@ export function quizContextSpans(example, targetId) {
 }
 
 function answerKey(meaningKey) {
-  return meaningKey.replace(/^to /, "");
+  return meaningKey.replace(/^to /, "").replaceAll("’", "'");
+}
+
+export function phraseChoiceExclusions(phrase, cards) {
+  const ids = new Set();
+  const meanings = new Set();
+  function addMeaning(meaning) {
+    if (meaning) meanings.add(answerKey(englishKey(meaning)));
+  }
+  for (const [id, , , , , contextual] of phrase.targets) {
+    ids.add(id);
+    addMeaning(cards.get(id)?.meaning);
+    addMeaning(contextual?.[0]);
+  }
+  for (const [id, gloss] of phrase.peeks ?? []) {
+    ids.add(id);
+    addMeaning(gloss);
+  }
+  return {
+    hasMeaning: meaning => meanings.has(answerKey(englishKey(meaning))),
+    hasCard: card => ids.has(card.id) || meanings.has(answerKey(card.meaningKey)),
+  };
 }
 
 function sharesAnswer(keys, answers, hue) {
@@ -196,19 +219,23 @@ export function nextPhraseQuestion(phrases, cards, phraseIndex = 0, wordIndex = 
   const fallback = shufflePracticeItems(fallbackCards);
   for (let line = phraseIndex; line < phrases.length; line++) {
     const phrase = phrases[line];
+    const excluded = phraseChoiceExclusions(phrase, byId);
+    const episodeOptions = episode.filter(card => !excluded.hasCard(card));
+    const fallbackOptions = fallback.filter(card => !excluded.hasCard(card));
     for (let word = line === phraseIndex ? wordIndex : 0; word < phrase.targets.length; word++) {
       const target = phrase.targets[word];
       const [id, , , , , prepared] = target;
       const card = byId.get(id);
       if (!card) continue;
+      const safe = prepared?.filter((meaning, index) => !index || !excluded.hasMeaning(meaning));
       if (!isPracticePartOfSpeech(card.partOfSpeech)) {
-        if (prepared?.length !== quizKeys.length) continue;
+        if (safe?.length !== quizKeys.length) continue;
         return { card, phrase, line, word, example: phraseExample(phrase, target),
-          choices: preparedQuizChoices(id, prepared) };
+          choices: preparedQuizChoices(id, safe) };
       }
-      const candidates = prioritizePhraseAlternatives(card, prepared, episode, fallback);
+      const candidates = prioritizePhraseAlternatives(card, safe, episodeOptions, fallbackOptions);
       const question = (preferJapanese && japaneseQuestion(phrase, word, card, byId))
-        || englishQuestion(card, prepared, candidates)
+        || englishQuestion(card, safe, candidates)
         || (!preferJapanese && japaneseQuestion(phrase, word, card, byId));
       if (question) return { card, phrase, line, word, example: phraseExample(phrase, target), ...question };
     }

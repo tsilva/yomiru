@@ -490,10 +490,13 @@ Indicate when a verified English line is unavailable where shown.
 Skip words without an aligned reading or usable meaning and exclude cues from
 older Japanese source revisions.
 
-In normal Japanese-to-English Practice, let learners peek at the English
-dictionary meaning of other words when aligned readings and meanings are
-available. Disable word peeks during teaching, while the translation is
-hidden, and in English-to-Japanese Practice.
+In Review and in normal Japanese-to-English episode Practice, let learners
+peek at the English meaning of other words when aligned readings and meanings
+are available. Keep the full translation hidden in Review. Disable word peeks
+during teaching, during episode replay or delayed review within episode Practice,
+and in English-to-Japanese Practice. For English choices, exclude distractors
+that match a word or gloss in the current subtitle. Review uses another
+eligible occurrence when the prepared choices conflict with the subtitle.
 Show an aligned compound as a single peek even when its reading spans multiple
 tokens.
 Include proper names with a JMdict match for the spelling and reading. Hovering or
@@ -505,7 +508,8 @@ own row. Below it, show the part of speech and the dictionary conjugation
 class for verbs when available, alongside the word's personal mastery
 percentage or “Not practiced”. Show particle mastery once the learner has
 practised it.
-Keep the tested word unavailable for peeking throughout the line.
+Keep the tested word and any lookup that would give its answer unavailable
+throughout the line.
 Learners can still answer, and an assisted answer earns no combo increment.
 
 In both practice modes, let learners open a contextual chat from the toolbar

@@ -512,7 +512,7 @@ export async function readPhrasePracticePage(sql, request,
           '[]'::jsonb) AS "reviewedWords",` : sql``}
       ${checks.length ? practiceChecks(sql, checks, true) : sql`''`} AS checked,
       ${contextual ? practicePhraseDetails(sql, request, {
-        translations, timed, sourceWords, prepared, lookups: !review, supplemental,
+        translations, timed, sourceWords, prepared, supplemental,
       }) : sql`'[]'::jsonb`} AS phrases,
       ${practiceRows(sql, "options", request)} AS cards
       ${includeFallback ? sql`, ${practiceRows(sql, "fallback", request)} AS "fallbackCards"` : sql``}
@@ -557,8 +557,8 @@ export async function readPracticeReview(sql, request, readArchive = readArchive
   if (!archive?.wordIds) return result;
   const page = await readPhrasePracticePage(sql, selected, async () => archive);
   if (!page?.valid) return { valid: false };
-  const phrases = page.phrases.map(({ cue, kana, romaji, targets, japanese, japaneseTargets, time }) =>
-    ({ cue, kana, romaji, targets, japanese, japaneseTargets, ...(time != null && { time }) }));
+  const phrases = page.phrases.map(({ cue, kana, romaji, targets, peeks, japanese, japaneseTargets, time }) =>
+    ({ cue, kana, romaji, targets, peeks, japanese, japaneseTargets, ...(time != null && { time }) }));
   result.sources.push({ id, title, cards: page.cards, phrases });
   if (page.next) result.next = `${id}/${page.next[1]}`;
   return result;

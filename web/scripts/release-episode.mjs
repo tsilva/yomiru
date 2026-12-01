@@ -167,13 +167,25 @@ function verifyQuestions(phrases, cards) {
 }
 
 export function verifyPreparedPractice(practice, vocabulary) {
+  const supplemental = practice.supplementalCards ?? [];
+  const glosses = new Map(supplemental.map(([id, , , gloss]) => [id, gloss]));
+  for (const word of vocabulary.words) {
+    const gloss = word.meanings?.eng?.map(value => value.trim()).find(value => value.length > 0 && value.length <= 100);
+    if (gloss) glosses.set(word.id, gloss);
+  }
+  const resolvedPeeks = new Map();
   for (const [cue, , , peeks, , targets] of practice.cues) {
     verifyPeeks(cue, reviewedWordSpans(targets, practice.coverage[cue].spans), peeks);
+    resolvedPeeks.set(`${practice.sourceRevision}:${cue}`, peeks.flatMap(([id, hs, he, rs, re, written, reviewed]) => {
+      const meaning = reviewed ?? glosses.get(id);
+      return meaning ? [[id, meaning, hs, he, rs, re, written]] : [];
+    }));
   }
-  const cards = new Map((practice.supplementalCards ?? []).map(row => [row[0], toPracticeCard(row)]));
+  const cards = new Map(supplemental.map(row => [row[0], toPracticeCard(row)]));
   for (const card of practiceCards(vocabulary.words.filter(word => word.meanings?.eng?.length)
     .map(word => ({ ...word, meanings: word.meanings.eng })))) cards.set(card.id, card);
-  const questions = verifyQuestions(reviewedPhrases(practice), [...cards.values()]);
+  const phrases = reviewedPhrases(practice).map(phrase => ({ ...phrase, peeks: resolvedPeeks.get(phrase.cue) }));
+  const questions = verifyQuestions(phrases, [...cards.values()]);
   if (!questions) throw new Error("Reviewed episode has no playable questions");
   return questions;
 }

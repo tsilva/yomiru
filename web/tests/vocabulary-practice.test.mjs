@@ -261,6 +261,7 @@ test("the quiz finishes each phrase in word order and keeps every repeated occur
     quizWord("and", "と", "to", "and", 100, "助詞"),
     quizWord("bird", "とり", "tori", "bird", 1, "名詞"),
     quizWord("fish", "さかな", "sakana", "fish", 1, "名詞"),
+    quizWord("rabbit", "うさぎ", "usagi", "rabbit", 1, "名詞"),
   ]);
   const cat = ["cat", 0, 2, 0, 4];
   const phrases = [
@@ -324,6 +325,8 @@ test("teaching new words replays the whole subtitle once before the next cue or 
     quizWord("dog", "いぬ", "inu", "dog"),
     quizWord("bird", "とり", "tori", "bird"),
     quizWord("fish", "さかな", "sakana", "fish"),
+    quizWord("rabbit", "うさぎ", "usagi", "rabbit"),
+    quizWord("mouse", "ねずみ", "nezumi", "mouse"),
   ]);
   const cat = ["cat", 0, 2, 0, 4];
   const dog = ["dog", 3, 5, 8, 11];
@@ -372,23 +375,28 @@ test("teaching new words replays the whole subtitle once before the next cue or 
   assert.equal(remaining, undefined);
 });
 
-test("contextual questions preserve the prepared answer and choices in subtitle order", () => {
+test("contextual questions replace same-cue distractors and preserve the prepared answer", () => {
   const cards = practiceCards([
     quizWord("cat", "ねこ", "neko", "cat", 10, "名詞"),
     quizWord("dog", "いぬ", "inu", "dog", 10, "名詞"),
     quizWord("bird", "とり", "tori", "bird", 1, "名詞"),
     quizWord("fish", "さかな", "sakana", "fish", 1, "名詞"),
+    quizWord("rabbit", "うさぎ", "usagi", "rabbit", 1, "名詞"),
   ]);
-  const meanings = ["hound", "cat", "wolf", "fox"];
+  const meanings = ["hound", " CAT. ", "TO SLEEP!", "fox"];
   const dog = ["dog", 3, 5, 8, 11, meanings];
-  const line = phrase("c00001", "A cat and a hound.", [["cat", 0, 2, 0, 4], dog]);
-  const first = nextPhraseQuestion([line], cards);
+  const line = { cue: "c00001", kana: "ねこといぬがねる。", romaji: "Neko to inu ga neru.",
+    targets: [["cat", 0, 2, 0, 4], dog], peeks: [["sleep", "sleep", 6, 8, 15, 19]] };
+  const fallback = [{ ...cards.at(-1), id: "another-sleep", meaning: "to sleep", meaningKey: "to sleep" }];
+  const first = nextPhraseQuestion([line], cards, 0, 0, false, fallback);
   assert.equal(first.card.id, "cat");
-  const second = nextPhraseQuestion([line], cards, first.line, first.word + 1);
+  assert.deepEqual(new Set(first.choices.map(choice => choice.meaning)), new Set(["cat", "bird", "fish", "rabbit"]));
+  const second = nextPhraseQuestion([line], [cards[0], cards[1], cards[2]], first.line, first.word + 1, false,
+    [fallback[0], cards[3]]);
   assert.equal(second.word, 1);
   assert.equal(second.card.id, "dog");
   assert.equal(second.choices.find(choice => choice.id === "dog").meaning, "hound");
-  assert.deepEqual(new Set(second.choices.map(choice => choice.meaning)), new Set(meanings));
+  assert.deepEqual(new Set(second.choices.map(choice => choice.meaning)), new Set(["hound", "fox", "bird", "fish"]));
 });
 
 test("reverse questions keep the cue intact and use distinct Japanese choices for its reviewed translation", () => {
@@ -406,7 +414,7 @@ test("reverse questions keep the cue intact and use distinct Japanese choices fo
   ]);
   const cue = { ...phrase("c00001", "🐾 A cat and a HOUND saw a book. A hunting dog and another dog were there, too.", [
     ["cat", 0, 2, 0, 4, ["cat", "bat", "rat", "hamster"]],
-    ["dog", 3, 5, 8, 11, ["hound", "cat", "wolf", "fox"]],
+    ["dog", 3, 5, 8, 11, ["hound", "rabbit", "wolf", "fox"]],
     ["book", 6, 8, 15, 18, ["book"]],
     ["see", 9, 11, 21, 25, ["saw"]],
     ["synonym", 12, 17, 27, 34, ["hunting dog"]],

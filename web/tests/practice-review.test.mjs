@@ -100,6 +100,18 @@ test("review prefers a different same-meaning episode and preserves the inflecte
   assert.deepEqual(reviewQuestions([other], [{ ...practiced, reviewContext: { meaning: "I called" } }]), []);
 });
 
+test("review keeps usable word peeks and rejects a prepared distractor from the same subtitle", () => {
+  const safe = { ...phrase("safe", "I read"), peeks: [["book", "book", 0, 2, 0, 3, "本"]] };
+  const unsafe = { ...phrase("unsafe", "I read"), peeks: [["book", "book", 0, 2, 0, 3, "本"]] };
+  unsafe.targets[0][5][1] = "Book.";
+  const [question] = reviewQuestions([source("learned", safe), source("other", unsafe)], [
+    { ...learned, reviewContext: { titleId: "learned", cue: "safe", meaning: "I read" } },
+  ]);
+  assert.equal(question.phrase, safe);
+  assert.deepEqual(question.example[7], safe.peeks);
+  assert.deepEqual(reviewQuestions([source("other", unsafe)], [learned]), []);
+});
+
 test("legacy practice can review the canonical meaning and skips targets without four choices", () => {
   const unprepared = phrase("unreviewed", "read");
   unprepared.targets[0].pop();

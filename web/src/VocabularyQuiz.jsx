@@ -69,7 +69,7 @@ function ContextLine({ text, spans, script, renderWord, markTarget = true }) {
   return <>{pieces}{characters.slice(previousEnd).join("")}</>;
 }
 
-function ContextPrompt({ example, japanese, japaneseTarget, cardId, progress, asOf, onPeek, onAsk, markTarget, children }) {
+function ContextPrompt({ example, japanese, japaneseTarget, cardId, answer, progress, asOf, onPeek, onAsk, markTarget, children }) {
   const [, kana, romaji] = example;
   const [hover, setHover] = useState(null);
   const [focus, setFocus] = useState(null);
@@ -79,7 +79,7 @@ function ContextPrompt({ example, japanese, japaneseTarget, cardId, progress, as
   const tooltipRef = useRef(null);
   const tooltipId = useId();
   const highlighted = hover ?? focus ?? peek?.index;
-  const spans = quizContextSpans(example, cardId);
+  const spans = quizContextSpans(example, cardId, answer);
   const word = spans[peek?.index];
   const record = word && progress.get(word.id);
   const mastery = record
@@ -391,7 +391,7 @@ export function VocabularyQuiz({
     const current = game.current;
     if (!current.question || current.question.chosen || current.seeking) return false;
     current.question.peeked = true;
-    onComboOutcome("reset");
+    if (!reviewing) onComboOutcome("reset");
     return true;
   }
 
@@ -496,10 +496,12 @@ export function VocabularyQuiz({
       ref={board} tabIndex={-1}>
       <div className="practice__quiz-prompt">
         <ContextPrompt key={shown.id} example={shown.example} cardId={shown.card.id}
+          answer={shown.choices.find(choice => choice.id === shown.card.id)?.meaning}
           japanese={writtenPrompt(shown)}
           japaneseTarget={englishTarget ? undefined : phrase.japaneseTargets?.[shown.word]}
           markTarget={!englishTarget} progress={progress} asOf={asOf}
-          onPeek={showTranslation && !teaching && !englishTarget && !shown.delayedReview ? peekAtWord : undefined}
+          onPeek={(reviewing || showTranslation) && !teaching && !englishTarget && !shown.delayedReview
+            ? peekAtWord : undefined}
           onAsk={context ? openChat : undefined}>
           {showTranslation && <p id="practice-translation" className="practice__quiz-translation" lang="en">
             {englishTarget ? <ContextLine text={phrase.translation} spans={[{ english: englishTarget }]} script="english" />

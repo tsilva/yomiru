@@ -1,6 +1,6 @@
 import { practiceMembership, toPracticeCard } from "./practice-deck.mjs";
 import { nextPracticeReviewAt, wasIntroduced } from "./vocabulary-practice.mjs";
-import { phraseExample, preparedQuizChoices, quizKeys } from "./vocabulary-quiz.mjs";
+import { phraseChoiceExclusions, phraseExample, preparedQuizChoices, quizKeys } from "./vocabulary-quiz.mjs";
 
 function meaningKey(meaning) {
   return meaning.normalize("NFKC").toLowerCase().trim().replace(/^to\s+/u, "")
@@ -40,13 +40,15 @@ export function createPracticeReview(progress, starredIds = []) {
   const best = new Map();
   function addSources(sources) {
     for (const { id: titleId, title, cards, phrases } of sources) {
-      const byId = new Map(cards.filter(row => pending.has(row[0])).map(row => [row[0], toPracticeCard(row)]));
+      const byId = new Map(cards.map(row => [row[0], toPracticeCard(row)]));
       for (const phrase of phrases) {
+        const excluded = phraseChoiceExclusions(phrase, byId);
         for (const [word, target] of phrase.targets.entries()) {
           const [id, , , , , prepared] = target;
           const requested = pending.get(id);
           if (!requested || prepared?.length !== quizKeys.length
-            || new Set(prepared.map(meaningKey)).size !== quizKeys.length) continue;
+            || new Set(prepared.map(meaningKey)).size !== quizKeys.length
+            || prepared.slice(1).some(excluded.hasMeaning)) continue;
           if (requested.meaning && meaningKey(prepared[0]) !== requested.meaning) continue;
           const card = byId.get(id);
           const record = requested.word;

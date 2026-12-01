@@ -108,7 +108,8 @@ the compiled preview and confirm the decisions for this episode.
    Verify each answer against the exact highlighted span and the neighboring
    cues. Keep adjacent punctuation in the line outside the highlight. Check
    plausible alternatives in the same form and discard options that would also
-   fit. Confirm the vocabulary ID against the spelling and contextual sense.
+   fit or match a word or lookup gloss elsewhere in the subtitle. Confirm the
+   vocabulary ID against the spelling and contextual sense.
    When a tokenizer ID combines separate dictionary entries, use the entry
    that supplies the tested sense. Use verified `practice.readings` or
    `practice.segments` corrections

@@ -49,6 +49,15 @@ test("the longest safe peek gives way to the other component during a question i
   assert.deepEqual(hintIds("compound", 0, 5, 0, 10), ["cat"]);
 });
 
+test("a word lookup cannot reveal the contextual answer under a different word ID", () => {
+  const example = ["cue", "はしとちょっと", "Hashi to chotto", 2, 3, 6, 8, [
+    ["edge", "edge", 0, 2, 0, 5],
+    ["a-little", "a little", 3, 7, 9, 15],
+  ]];
+  assert.deepEqual(quizContextSpans(example, "target", " A little! ").map(span => span.id),
+    ["edge", undefined]);
+});
+
 test("original Practice highlights follow code-point spans and repeated occurrences", () => {
   const phrase = {
     source: { text: "𠮷！猫と猫。", tokens: [[2, 3, 0], [4, 5, 0]], ids: ["cat"] },
@@ -391,6 +400,8 @@ test("practice hydrates only selected sources and current glosses", {
     assert.equal(sources[0].phrases[0].time, 20_000);
     assert.deepEqual(sources[0].phrases[0].japaneseTargets, [[0, 8], [9, 13]]);
     assert.deepEqual(sources[0].phrases[0].targets, reviewedPage.phrases[0].targets);
+    assert.deepEqual(sources[0].phrases[0].peeks, reviewedPage.phrases[0].peeks);
+    assert.ok(sources[0].phrases[0].peeks.some(([id]) => id === "listen"));
     assert.equal(sources[0].phrases[0].translation, undefined);
     assert.deepEqual(new Set(sources[0].cards.map(([id]) => id)), new Set(["read", "listen"]));
     const fixtureArchive = await readReviewed(sql, { ...reviewRequest, episodes: [{ id: selection }] }, 1);
@@ -458,9 +469,10 @@ test("practice hydrates only selected sources and current glosses", {
       { id: "listen", written: "聞き返す", meaning: "ask again", kana: [9, 14], romaji: [19, 28], pos: "動詞" },
     ]);
     const supplemental = nextPhraseQuestion(reviewedPage.phrases, reviewedPage.cards.map(toPracticeCard),
-      question.line, question.word + 1);
+      question.line, question.word + 1, false, reviewedPage.fallbackCards.map(toPracticeCard));
     assert.equal(supplemental.card.id, "listen");
     assert.equal(supplemental.card.written, "聞き返す");
+    assert.ok(supplemental.choices.every(choice => choice.meaning !== "read"));
     assert.ok(!quizContextSpans(supplemental.example, supplemental.card.id).some(span => span.id === "listen"));
     const { word, event } = presentPracticeCard(question.card, undefined, "appearance", 1000);
     const progress = gradePracticeCard(word, event, {
