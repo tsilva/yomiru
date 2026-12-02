@@ -1,7 +1,8 @@
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { verbGroupLabels } from "./conjugation-guides.mjs";
 import { EpisodeTimeline } from "./EpisodeTimeline.jsx";
 import { PracticeChat } from "./PracticeChat.jsx";
+import { practiceFurigana } from "./practice-furigana.mjs";
 import { masteryAt, recallReviewDue } from "./vocabulary-practice.mjs";
 import { createSubtitlePractice, nextPhraseQuestion, quizChatQuestion, quizContextSpans, quizKeys } from "./vocabulary-quiz.mjs";
 import { vocabularyCategory } from "./vocabulary-study.mjs";
@@ -62,20 +63,22 @@ export function JapaneseReadings({ written, kana, romaji, showWritten = true }) 
   </>;
 }
 
-function ContextLine({ text, spans, script, renderWord, markTarget = true }) {
+function ContextLine({ text, spans, script, renderWord, renderText, markTarget = true }) {
   const characters = Array.from(text);
+  const part = renderText ?? ((start, end) => characters.slice(start, end).join(""));
   let previousEnd = 0;
-  const pieces = spans.map(({ id, [script]: [start, end] }, index) => {
-    const before = characters.slice(previousEnd, start).join("");
-    const word = characters.slice(start, end).join("");
+  const pieces = spans.map(({ id, index, [script]: [start, end] }, position) => {
+    const before = part(previousEnd, start);
+    const word = part(start, end);
     previousEnd = end;
-    const content = id ? renderWord(word, index, script) : markTarget ? <mark>{word}</mark> : word;
+    const content = id ? renderWord(word, index ?? position, script) : markTarget ? <mark>{word}</mark> : word;
     return <span key={start}>{before}{content}</span>;
   });
-  return <>{pieces}{characters.slice(previousEnd).join("")}</>;
+  return <>{pieces}{part(previousEnd, characters.length)}</>;
 }
 
-function ContextPrompt({ example, japanese, japaneseTarget, cardId, answer, progress, asOf, onPeek, onAsk, markTarget, children }) {
+function ContextPrompt({ example, japanese, japaneseTarget, phrase, cardId, answer, progress, asOf,
+  onPeek, onAsk, markTarget, children }) {
   const [, kana, romaji] = example;
   const [hover, setHover] = useState(null);
   const [focus, setFocus] = useState(null);
@@ -86,6 +89,14 @@ function ContextPrompt({ example, japanese, japaneseTarget, cardId, answer, prog
   const tooltipId = useId();
   const highlighted = hover ?? focus ?? peek?.index;
   const spans = quizContextSpans(example, cardId, answer);
+  const { targets, japaneseTargets, readingHints } = phrase;
+  const ruby = useMemo(() => japanese && (!markTarget || japaneseTarget)
+    ? practiceFurigana(japanese, kana, targets, japaneseTargets, readingHints) : null,
+  [japanese, kana, markTarget, japaneseTarget, targets, japaneseTargets, readingHints]);
+  const japaneseSpans = ruby && spans.flatMap((span, index) => {
+    const offsets = span.id ? ruby.span(span.kana) : japaneseTarget;
+    return offsets ? [{ ...span, index, japanese: offsets }] : [];
+  });
   const word = spans[peek?.index];
   const record = word && progress.get(word.id);
   const mastery = record
@@ -185,15 +196,25 @@ function ContextPrompt({ example, japanese, japaneseTarget, cardId, answer, prog
       }}>{text}</button>;
   }
 
+  function renderRuby(start, end) {
+    const characters = Array.from(japanese);
+    const pieces = [];
+    for (const { start: from, end: to, reading } of ruby.furigana) {
+      if (from < start || to > end) continue;
+      pieces.push(characters.slice(start, from).join(""),
+        <ruby key={from}>{characters.slice(from, to).join("")}<rt>{reading}</rt></ruby>);
+      start = to;
+    }
+    return <>{pieces}{characters.slice(start, end).join("")}</>;
+  }
+
   return <div className="practice__context" ref={promptRef}>
     <div className="practice__prompt" id="practice-prompt" data-context="true"
-      style={{ "--context-length": Array.from(kana).length }}>
+      style={{ "--context-length": Array.from(ruby ? japanese : kana).length }}>
       <div className="practice__japanese-readings" lang="ja">
-        {japanese && <span className="practice__original-japanese">
-          {japaneseTarget ? <ContextLine text={japanese} spans={[{ japanese: japaneseTarget }]} script="japanese" />
-            : japanese}
-        </span>}
-        <strong><ContextLine text={kana} spans={spans} script="kana" renderWord={renderWord} markTarget={markTarget} /></strong>
+        <strong>{ruby ? <ContextLine text={japanese} spans={japaneseSpans} script="japanese"
+          renderText={renderRuby} renderWord={renderWord} markTarget={markTarget} />
+          : <ContextLine text={kana} spans={spans} script="kana" renderWord={renderWord} markTarget={markTarget} />}</strong>
       </div>
       <span lang="ja-Latn"><ContextLine text={romaji} spans={spans} script="romaji" renderWord={renderWord} markTarget={markTarget} /></span>
     </div>
@@ -502,13 +523,12 @@ export function VocabularyQuiz({
       data-japanese-answers={japaneseChoices || undefined}
       ref={board} tabIndex={-1}>
       <div className="practice__quiz-prompt">
-        {instruction && !teaching && <p className="practice__quiz-instruction" id="practice-instruction">{instruction}</p>}
         <ContextPrompt key={shown.id} example={shown.example} cardId={shown.card.id}
           answer={shown.choices.find(choice => choice.id === shown.card.id)?.meaning}
-          japanese={writtenPrompt(shown)}
+          japanese={writtenPrompt(shown)} phrase={phrase}
           japaneseTarget={englishTarget ? undefined : phrase.japaneseTargets?.[shown.word]}
           markTarget={!englishTarget} progress={progress} asOf={asOf}
-          onPeek={(reviewing || showTranslation) && !teaching && !englishTarget && !shown.delayedReview
+          onPeek={(reviewing || !replayingCue) && !teaching && !englishTarget && !shown.delayedReview
             ? peekAtWord : undefined}
           onAsk={context ? openChat : undefined}>
           {showTranslation && <p id="practice-translation" className="practice__quiz-translation" lang="en">
@@ -520,6 +540,7 @@ export function VocabularyQuiz({
         </ContextPrompt>
       </div>
       <div className="practice__quiz-response">
+        {instruction && !teaching && <p className="practice__quiz-instruction" id="practice-instruction">{instruction}</p>}
         {teaching ? <div className="practice__quiz-teaching">
           <p id={newWordLabel}>{shown.questionType === "verb-form" || shown.questionType === "grammar-function"
             ? "New grammar" : "New word"}</p>

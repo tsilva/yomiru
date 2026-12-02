@@ -1,3 +1,5 @@
+import { practiceReadingHints } from "../src/practice-furigana.mjs";
+
 function groupByWord(rows) {
   const words = new Map();
   for (const [id, ...span] of rows) {
@@ -60,5 +62,7 @@ export function originalPracticeLine({ source, readingTokens, targets, ...phrase
     if (head && (start > head[0] || end < head[1])) return null;
     return valid(start, end) ? [start, end] : null;
   });
-  return { ...phrase, targets, japanese: source.text, japaneseTargets };
+  const readingHints = practiceReadingHints(source.text, source.readingSource);
+  return { ...phrase, targets, japanese: source.text, japaneseTargets,
+    ...(readingHints.length && { readingHints }) };
 }

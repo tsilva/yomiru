@@ -1,6 +1,7 @@
 import { currentStoredPractice } from "./archived-practice.mjs";
 import { practiceWordPeeks } from "./practice-context.mjs";
 import { resolvePhrasePeeks } from "./practice-phrases.mjs";
+import { practiceReadingHints } from "../src/practice-furigana.mjs";
 
 export async function readIndexedPracticeReview(sql, { publication, targets }) {
   const [result] = await sql`
@@ -40,7 +41,8 @@ export async function readIndexedPracticeReview(sql, { publication, targets }) {
             'targets', jsonb_build_array(candidate.target),
             'japaneseTargets', jsonb_build_array(candidate.target -> 6),
             'peeks', coalesce(${practiceWordPeeks(sql, sql`NULL::text`, sql`supplemental.cards`, true)} -> 0,
-              '[]'::jsonb))))
+              '[]'::jsonb)) || CASE WHEN timing.reading_source ~ '[(（]'
+                THEN jsonb_build_object('readingSource', timing.reading_source) ELSE '{}'::jsonb END))
       FROM requested
       CROSS JOIN LATERAL (
         SELECT q.*, active.title, packed.card
@@ -77,6 +79,10 @@ export async function readIndexedPracticeReview(sql, { publication, targets }) {
       ORDER BY requested.ordinal
     ) AS sources FROM head`;
   if (!result) return { valid: false };
-  for (const { phrases: [phrase] } of result.sources) phrase.peeks = resolvePhrasePeeks(phrase.peeks);
+  for (const source of result.sources) {
+    const [{ readingSource, ...phrase }] = source.phrases;
+    const readingHints = practiceReadingHints(phrase.japanese, readingSource);
+    source.phrases = [{ ...phrase, peeks: resolvePhrasePeeks(phrase.peeks), ...(readingHints.length && { readingHints }) }];
+  }
   return result;
 }

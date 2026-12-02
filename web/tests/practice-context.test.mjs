@@ -14,8 +14,31 @@ import { originalPracticeLine } from "../lib/practice-original.mjs";
 import { readLocalPracticePhrases } from "../lib/practice-phrases.mjs";
 import { episodePracticePhrases, packPracticeCard, practicePageSize, practicePageVersion, toPracticeCard } from "../src/practice-deck.mjs";
 import { createPracticeReview } from "../src/practice-review.mjs";
+import { practiceFurigana, practiceReadingHints } from "../src/practice-furigana.mjs";
 import { gradePracticeCard, masteryAt, practiceCards, presentPracticeCard } from "../src/vocabulary-practice.mjs";
 import { nextPhraseQuestion, quizContextSpans } from "../src/vocabulary-quiz.mjs";
+
+test("furigana uses annotated kanji boundaries and maps nearby lookup spans", () => {
+  const japanese = "♪ 木陰で鳥と休む";
+  const hints = practiceReadingHints(japanese, "（歌） ♪ 木(こ)陰(かげ)で鳥と休む");
+  assert.deepEqual(hints, [[2, 3, "こ"], [3, 4, "かげ"]]);
+  const result = practiceFurigana(japanese, "♪こかげでとりとやすむ",
+    [["shade", 1, 4], ["rest", 8, 11]], [[2, 4], [7, 9]], hints);
+  assert.deepEqual(result.furigana, [
+    { start: 2, end: 3, reading: "こ" }, { start: 3, end: 4, reading: "かげ" },
+    { start: 5, end: 6, reading: "とり" }, { start: 7, end: 8, reading: "やす" },
+  ]);
+  assert.deepEqual(result.span([1, 4]), [2, 4]);
+  assert.deepEqual(result.span([5, 7]), [5, 6]);
+});
+
+test("furigana keeps compound readings intact and leaves ambiguous boundaries unannotated", () => {
+  const compound = practiceFurigana("明日のこと", "あしたのこと", [], []);
+  assert.deepEqual(compound.furigana, [{ start: 0, end: 2, reading: "あした" }]);
+  assert.equal(compound.span([1, 2]), null);
+  const ambiguous = practiceFurigana("物の物", "もののもの", [], []);
+  assert.deepEqual(ambiguous.furigana, []);
+});
 
 test("episode practice repeats grammar on later cues while keeping highlights and vocabulary in order", () => {
   const target = (id, type) => [id, 0, 1, 0, 1, [], [0, 1], type];

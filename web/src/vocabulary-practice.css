@@ -721,6 +721,12 @@ p.practice__review-result { margin: 0; }
   max-width: 100%;
 }
 
+.practice__japanese-readings rt {
+  font-size: .44em;
+  font-weight: 550;
+  ruby-align: center;
+}
+
 .practice__original-japanese {
   color: #a9a6b0;
   font-size: .94em;
@@ -846,7 +852,7 @@ p.practice__review-result { margin: 0; }
 }
 
 .practice__quiz-instruction {
-  margin: 0 0 .75rem;
+  margin: 0 0 clamp(4px, 1svh, 10px);
   color: #ddd5e8;
   text-align: center;
 }

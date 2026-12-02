@@ -107,6 +107,8 @@ export function practicePhraseDetails(sql, request, {
       'targets', cue.targets, 'peeks', ${lookups ? sql`${practiceWordPeeks(sql, sql`NULL::text`, supplemental, true)}->0` : sql`NULL`},
       'readingTokens', cue.word_peeks, 'source', jsonb_build_object(
         'text', ${prepared ? sql`coalesce(cue.archive_japanese, ${corpusText})` : corpusText},
+        'readingSource', ${timed ? sql`CASE WHEN timing.reading_source ~ '[(（]' THEN timing.reading_source END`
+          : sql`NULL::text`},
         'tokens', ${prepared ? sql`coalesce(nullif(cue.archive_tokens, 'null'::jsonb), ${corpusTokens})` : corpusTokens},
         'ids', ${prepared ? sql`CASE WHEN cue.archive_japanese IS NULL THEN ${corpusIds} END` : corpusIds}),
       'translation', translated.text, 'rank', cue.rank

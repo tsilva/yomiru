@@ -440,9 +440,10 @@ grammar pattern. The four question types cover word meaning, expression
 meaning, verb form, and grammar function. Highlight spans may overlap, so a
 question about the meaning of an inflected verb can share a span with a
 question about its form. Keep the same choices on retry. On desktop, 1–4 select
-an answer directly. Keep the answer buttons at the bottom of the viewport and
-center the full prompt vertically between them and the header in every quiz
-mode. Highlights, mastery feedback and tooltips should leave the prompt in place.
+an answer directly. Keep the answer buttons at the bottom of the viewport.
+Put the question instruction immediately above the buttons and center the
+subtitle in the remaining space. Highlights, mastery feedback and tooltips
+should leave the subtitle in place.
 On mobile, entering Review requests fullscreen and portrait orientation when
 the browser permits them. Return to the previous display mode when leaving.
 Use a full-width exercise toolbar. Place Library on the left and the source
@@ -475,10 +476,11 @@ Practice includes up to one grammar question per cue and revisits a pattern
 in later subtitles. Review selects questions using its due-date schedule.
 Keep particles available for lookup when aligned.
 
-Use mixed kana as the main reading, with smaller rōmaji and the full published
-English translation below it. Show a small, gray original Japanese line close
-above the kana when the source spelling is available. For Japanese prompts,
-highlight the target in the kana, rōmaji and aligned original Japanese.
+Set the subtitle in its original Japanese spelling with furigana over the
+kanji and smaller rōmaji below. Use the reviewed reading for each aligned
+kanji or compound. Use mixed kana as the main line when the source spelling
+cannot be aligned to the question. Highlight the target in the main line and
+rōmaji.
 Show the translation during teaching and hide it during scored questions.
 Indicate when a verified English line is unavailable where shown.
 Skip words without an aligned reading or usable meaning and exclude cues from
@@ -496,8 +498,8 @@ eligible occurrence when the prepared choices conflict with the subtitle.
 Show an aligned compound as a single peek even when its reading spans multiple
 tokens.
 Include proper names with a JMdict match for the spelling and reading. Hovering or
-focusing a word highlights it in both kana and rōmaji. Activating either
-spelling opens a tooltip anchored to the rōmaji word and silently resets the
+focusing a word highlights it in the main Japanese line and rōmaji when aligned.
+Activating either opens a tooltip anchored to the rōmaji word and silently resets the
 combo. Show the dictionary kanji spelling when available and separate it from
 the phrase's kana and rōmaji with middle dots. Put the English gloss on its
 own row. Below it, show the part of speech and the dictionary conjugation

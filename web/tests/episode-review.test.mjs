@@ -129,7 +129,7 @@ test("activation requires the exact staged review and serves its reviewed Practi
       type: "series", videoIds: [videoId], sha256, path: `/library/${sha256}.ass`, bytes: document.length,
       source: { label: "Synthetic" } };
     const sourceDocument = { ...source, anchor, wordIds: [word], cues: source.cues.map(cue => ({ ...cue,
-      end: cue.start + 900, japanese: "猫", reading_source: "猫", tokens: [[0, 1, 0]] })) };
+      end: cue.start + 900, japanese: "猫", reading_source: "猫(ねこ)", tokens: [[0, 1, 0]] })) };
     const title = { videoId, sourceRevision, anchor };
     const packageWithoutReview = { version: 1, publication: stagedRevision, titles: [title], sources: [sourceDocument],
       translations: [{ id: translationId, sourceRevision, provenance: "paired", generation, language: "eng",
@@ -207,6 +207,7 @@ test("activation requires the exact staged review and serves its reviewed Practi
     const review = await readPracticeReview(sql, { ...reviewRequest, publication: revision }, readArchive, []);
     assert.deepEqual(review.sources.map(({ id }) => id), [videoId]);
     assert.deepEqual(review.sources[0].phrases.map(phrase => phrase.targets), [[typedTarget], [typedTarget]]);
+    assert.deepEqual(review.sources[0].phrases[0].readingHints, [[0, 1, "ねこ"]]);
     assert.equal(review.next, null);
     const indexed = await readIndexedPracticeReview(sql, { publication: revision, targets: [
       { id: word, reading: "ねこ", meaning: "cat", answer: "cat", cue: `${sourceRevision}:${cueIds[0]}` },
@@ -216,6 +217,7 @@ test("activation requires the exact staged review and serves its reviewed Practi
     assert.equal(indexed.sources.length, 1);
     assert.equal(indexed.sources[0].phrases[0].cue, `${sourceRevision}:${cueIds[1]}`);
     assert.deepEqual(indexed.sources[0].phrases[0].targets, [typedTarget]);
+    assert.deepEqual(indexed.sources[0].phrases[0].readingHints, [[0, 1, "ねこ"]]);
     assert.deepEqual(indexed.sources[0].phrases[0].peeks, [[...peek, "名詞"]]);
     assert.equal((await readIndexedPracticeReview(sql, { publication, targets: [{ id: word }] })).valid, false);
 

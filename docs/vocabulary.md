@@ -96,9 +96,10 @@ subtitles or Home and End to jump to the first or last one. Your mastery and
 pending retries stay intact as you move around the episode.
 
 The Yomiru fox reveals a pair of subtitles while practice loads. With reduced
-motion enabled, the fox and subtitles stay still. Read the large mixed kana
-and rōmaji. When source spelling is available, it appears above the kana.
-Choose from four reviewed English options. The English subtitle appears
+motion enabled, the fox and subtitles stay still. Read the original
+Japanese subtitle with furigana above the kanji and rōmaji below. When source
+alignment is unavailable, the main line uses mixed kana. The question appears
+above four reviewed English choices. The English subtitle appears
 during teaching. Follow each cue’s questions before moving to the next cue.
 
 Two questions can share the same highlight. A meaning question on 分かりません

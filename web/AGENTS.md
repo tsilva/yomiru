@@ -172,9 +172,10 @@ quiz, keep answers at the bottom of the viewport and center the subtitle prompt
 in the space above them in every quiz mode. Highlights, feedback and tooltips
 should leave the prompt in place. Show multiple answer choices on every question,
 including delayed reviews. Show four choices in episode Practice, prefer related
-distractors, and randomize the direction on each new question. Use kana as the
-largest reading. Place the small gray
-original Japanese line close above it, with rōmaji and English below. Give answer buttons a
+distractors, and randomize the direction on each new question. Use original
+Japanese as the largest reading, with aligned furigana above the kanji and
+rōmaji below. Use kana as the main line when an aligned source highlight is
+unavailable. Give answer buttons a
 shallow raised edge and a quick press and release. Compact the controls and
 spacing before reducing text size on short screens. Keep all lines readable
 and answer controls at least 44 CSS pixels tall.
@@ -187,11 +188,11 @@ Skip targets without an aligned contextual example. On a miss, mark only the
 chosen tile red and retry the same word. A correct answer advances to the next
 eligible word or, at the end of the phrase, to the next subtitle.
 Highlight the target in violet with an underline in the question language.
-Apply Japanese highlights to kana, rōmaji and aligned original Japanese. Keep
+Apply Japanese highlights to the main reading and rōmaji. Keep
 the full subtitles visible in episode Practice and use the Verb Trainer card
 format for Japanese choices, using four distinct forms from the current subtitle.
 Use Japanese-to-English when the subtitle lacks enough plausible Japanese
-distractors. Omit the helper question. In Japanese-to-English
+distractors. Place the question instruction just above the choices. In Japanese-to-English
 questions, use dotted underlines for words that support peeking. In
 English-to-Japanese questions, render the Japanese lines as plain text.
 Hover or focus highlights the matching word in both lines. Click or tap either
