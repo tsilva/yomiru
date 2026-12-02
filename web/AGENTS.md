@@ -197,10 +197,11 @@ questions, use dotted underlines for words that support peeking. In
 English-to-Japanese questions, render the Japanese lines as plain text.
 Hover or focus highlights the matching word in both lines. Click or tap either
 spelling to open a tooltip anchored to the matching rōmaji word and reset the
-combo silently. Use a compact three-row tooltip. Separate kanji spelling, kana
-and rōmaji with middle dots. Put the English gloss on the second row and the
-part of speech on the bottom left, with the conjugation class inline for
-verbs when known. Align mastery to the right and show it for practised particles.
+combo silently. Share the word card between the lookup tooltip and mastery
+notification. Align furigana over the kanji and mastery at the right of the
+heading. Place the gloss and mastery bar above the part of speech and rōmaji.
+In the lookup, add the conjugation class inline for verbs when known, show
+mastery for practised particles and place the Ask action below the metadata.
 Let prompts and answer labels wrap without their own scroll areas. Let the whole
 Practice screen scroll if the contents still exceed an extremely small viewport
 or the learner enlarges the text.

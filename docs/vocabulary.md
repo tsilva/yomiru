@@ -125,8 +125,9 @@ Words you previously saw or missed can still get a teaching card. Practice
 remembers when you tap a word's meaning or answer it correctly.
 
 A first-try correct answer briefly shows the credited vocabulary entry's
-dictionary spelling, kana, English meaning and current mastery. Conjugation
-questions show the verb form that earned the score and its label. Whenever an
+dictionary spelling with furigana above the kanji, English meaning, part of
+speech, rōmaji and current mastery. Conjugation questions show the verb form
+that earned the score and its label. Whenever an
 answer changes saved mastery, the notification shows both percentages and
 animates the bar between them when motion is enabled.
 
@@ -148,11 +149,12 @@ the crown for an active streak of fifteen or more.
 In Review and regular Japanese-to-English episode Practice, hover over or
 focus a word with a dotted underline to highlight it in both scripts.
 Click or tap either spelling to open a tooltip by the matching rōmaji word.
-The top row uses middle dots between the dictionary kanji spelling, when
-available, and the cue's kana and rōmaji. Under the English gloss, the tooltip
-shows the part of speech and, for verbs, the conjugation class when known.
-Your mastery percentage or “Not practiced” sits on the right. A particle
-shows its grammar label and any saved mastery.
+The tooltip uses the same layout as the after-answer card, with the cue's
+reading above the kanji and rōmaji beside the part of speech below the mastery
+bar. For verbs, the tooltip includes the conjugation class when known.
+Your mastery percentage or “Not practiced” sits beside the word. A particle
+shows its grammar label and any saved mastery. Use **Ask about this word**
+in the tooltip to open the contextual chat.
 The quiz also offers lookups for names whose spelling and reading match JMdict.
 The tested word and lookups that would reveal its answer stay locked.
 English distractors exclude words and glosses from the current subtitle.

@@ -1,12 +1,11 @@
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { verbGroupLabels } from "./conjugation-guides.mjs";
 import { EpisodeTimeline } from "./EpisodeTimeline.jsx";
 import { PracticeChat } from "./PracticeChat.jsx";
+import { PracticeWordCard, renderPracticeRuby } from "./PracticeWordCard.jsx";
 import { isPracticeGrammar } from "./practice-deck.mjs";
 import { practiceFurigana } from "./practice-furigana.mjs";
 import { masteryAt, recallReviewDue } from "./vocabulary-practice.mjs";
 import { createSubtitlePractice, quizChatQuestion, quizContextSpans, quizKeys } from "./vocabulary-quiz.mjs";
-import { vocabularyCategory } from "./vocabulary-study.mjs";
 
 const correctFeedbackMs = 350;
 const incorrectFeedbackMs = 500;
@@ -100,30 +99,10 @@ function ContextPrompt({ example, japanese, japaneseTarget, phrase, cardId, answ
   });
   const word = spans[peek?.index];
   const record = word && progress.get(word.id);
-  const mastery = record
-    ? `Mastery ${(masteryAt(record, asOf) / 100).toLocaleString(undefined, { style: "percent" })}`
-    : word?.pos === "助詞" ? null : "Not practiced";
+  const mastery = record ? masteryAt(record, asOf) : undefined;
   const kanaReading = word && Array.from(kana).slice(...word.kana).join("");
+  const romajiReading = word && Array.from(romaji).slice(...word.romaji).join("");
   const written = word?.written !== kanaReading && /\p{Script=Han}/u.test(word?.written ?? "") ? word.written : null;
-  const category = word?.pos && vocabularyCategory(word.pos);
-  const verbClass = word?.pos === "動詞" && verbGroupLabels[word.verbGroup];
-  const details = word && <>
-    <span className="practice__peek-readings">
-      <strong lang="ja">{written || kanaReading}</strong>{" "}
-      {written && <span className="practice__peek-reading">
-        <span aria-hidden="true">·</span>{" "}<span lang="ja">{kanaReading}</span>
-      </span>}{" "}
-      <span className="practice__peek-reading">
-        <span aria-hidden="true">·</span>{" "}
-        <span lang="ja-Latn">{Array.from(romaji).slice(...word.romaji).join("")}</span>
-      </span>
-    </span>{" "}
-    <span lang="en">{word.meaning}</span>{" "}
-    {(category || mastery) && <small className="practice__peek-meta" lang="en">
-      {category && <span>{category}{verbClass && ` · ${verbClass}`}</span>}{" "}
-      {mastery && <span>{mastery}</span>}
-    </small>}
-  </>;
 
   useLayoutEffect(() => {
     if (!peek) return;
@@ -132,6 +111,7 @@ function ContextPrompt({ example, japanese, japaneseTarget, phrase, cardId, answ
     const responseArea = readingArea.nextElementSibling;
     const tooltip = tooltipRef.current;
     const romajiAnchor = romajiAnchorRef.current;
+    if (!tooltip || !romajiAnchor) return;
     function position() {
       const bounds = prompt.getBoundingClientRect();
       const region = readingArea.getBoundingClientRect();
@@ -197,38 +177,32 @@ function ContextPrompt({ example, japanese, japaneseTarget, phrase, cardId, answ
       }}>{text}</button>;
   }
 
-  function renderRuby(start, end) {
-    const characters = Array.from(japanese);
-    const pieces = [];
-    for (const { start: from, end: to, reading } of ruby.furigana) {
-      if (from < start || to > end) continue;
-      pieces.push(characters.slice(start, from).join(""),
-        <ruby key={from}>{characters.slice(from, to).join("")}<rt>{reading}</rt></ruby>);
-      start = to;
-    }
-    return <>{pieces}{characters.slice(start, end).join("")}</>;
-  }
+  const japaneseCharacters = ruby ? Array.from(japanese) : [];
 
   return <div className="practice__context" ref={promptRef}>
     <div className="practice__prompt" id="practice-prompt" data-context="true"
       style={{ "--context-length": Array.from(ruby ? japanese : kana).length }}>
       <div className="practice__japanese-readings" lang="ja">
         <strong>{ruby ? <ContextLine text={japanese} spans={japaneseSpans} script="japanese"
-          renderText={renderRuby} renderWord={renderWord} markTarget={markTarget} />
+          renderText={(start, end) => renderPracticeRuby(japaneseCharacters, ruby.furigana, start, end)}
+          renderWord={renderWord} markTarget={markTarget} />
           : <ContextLine text={kana} spans={spans} script="kana" renderWord={renderWord} markTarget={markTarget} />}</strong>
       </div>
       <span lang="ja-Latn"><ContextLine text={romaji} spans={spans} script="romaji" renderWord={renderWord} markTarget={markTarget} /></span>
     </div>
     {children}
-    {peek && <div className="practice__peek-tooltip" id={tooltipId} ref={tooltipRef}
-      role={onAsk ? "group" : "tooltip"} aria-label={onAsk ? "Word lookup" : undefined}>
-      {details}
+    {word && <PracticeWordCard className="practice__peek-tooltip" id={tooltipId} ref={tooltipRef}
+      role={onAsk ? "group" : "tooltip"} aria-label={onAsk ? "Word lookup" : undefined}
+      written={written} kana={kanaReading} romaji={romajiReading} meaning={word.meaning}
+      pos={word.pos} verbGroup={word.verbGroup} mastery={mastery} showUnpracticed={word.pos !== "助詞"}>
       {onAsk && <button type="button" className="practice-chat__word" onClick={() => {
         onAsk({ surface: word.written || kanaReading, reading: kanaReading, meaning: word.meaning });
         setPeek(null);
       }}>Ask about this word</button>}
-    </div>}
-    <span className="practice__announcement" role="status">{details}</span>
+    </PracticeWordCard>}
+    <span className="practice__announcement" role="status">
+      {word && <><span lang="ja">{kanaReading}</span>{" "}<span lang="en">{word.meaning}</span></>}
+    </span>
   </div>;
 }
 

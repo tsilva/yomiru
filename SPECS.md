@@ -504,12 +504,13 @@ tokens.
 Include proper names with a JMdict match for the spelling and reading. Hovering or
 focusing a word highlights it in the main Japanese line and rōmaji when aligned.
 Activating either opens a tooltip anchored to the rōmaji word and silently resets the
-combo. Show the dictionary kanji spelling when available and separate it from
-the phrase's kana and rōmaji with middle dots. Put the English gloss on its
-own row. Below it, show the part of speech and the dictionary conjugation
-class for verbs when available, alongside the word's personal mastery
-percentage or “Not practiced”. Show particle mastery once the learner has
-practised it.
+combo. Use the same card layout for word lookups and mastery notifications.
+Show dictionary spelling with the aligned reading above the kanji, the English
+gloss, the mastery bar when a score is available, and a row with the part of
+speech and rōmaji. In the lookup, use the phrase's reading and include the
+dictionary conjugation class for verbs when available. Put the current score
+or “Not practiced” beside the spelling. Show particle mastery once the learner
+has practised it.
 Keep the tested word and any lookup that would give its answer unavailable
 throughout the line.
 Learners can still answer, and an assisted answer earns no combo increment.
@@ -601,10 +602,10 @@ Count a word as mastered once it reaches the final delayed-review stage
 with its current reading and meaning. Decay the score with time away
 and weaken decay after successful delayed reviews. A missed review can
 shorten the review interval while preserving prior evidence.
-After a first-try correct answer, show a temporary notification with the
-credited vocabulary entry's dictionary spelling, kana, English gloss and
-current mastery. For any saved mastery change, show both scores and animate the bar from
-the previous score to the new score. Respect reduced motion. Count consecutive
+After a first-try correct answer, show the credited entry in a temporary mastery
+notification using the shared word card. For any saved mastery change, show both
+scores and animate the bar from the previous score to the new score. Keep the
+Ask about this word action in the lookup only. Respect reduced motion. Count consecutive
 first-try successes in the regular quiz in the combo.
 Pulse the combo number on a success and flash it gold with three sparks at
 multiples of five. Place the Yomiru logo fox beside the counter, with its

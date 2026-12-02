@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
+import { toRomaji } from "wanakana";
 import { PracticeComboFox } from "./PracticeComboFox.jsx";
+import { PracticeWordCard } from "./PracticeWordCard.jsx";
 import { masteryAt } from "./vocabulary-practice.mjs";
 
 export function usePracticeFeedback() {
@@ -49,20 +51,9 @@ function MasteryCredit({ credit: { id, card, from, to }, onDismiss }) {
     return () => clearTimeout(timer);
   }, [id, onDismiss]);
 
-  const written = card.written ?? card.kana;
-  const changed = from !== to;
-  const percent = value => value.toLocaleString(undefined, { maximumFractionDigits: 1 }) + "%";
-  return <div className="practice__credit">
-    <div className="practice__credit-title">
-      <span lang="ja"><strong>{written}</strong>{written !== card.kana && <small>{card.kana}</small>}</span>
-      <span className="practice__credit-score">{changed && `${percent(from)} → `}{percent(to)}</span>
-    </div>
-    {card.meaning && <span className="practice__credit-meaning" lang="en">{card.meaning}</span>}
-    <div className="practice__credit-track" data-changed={changed || undefined}
-      role="progressbar" aria-label={`Mastery for ${written}`}
-      aria-valuenow={Math.round(to)} aria-valuemin={0} aria-valuemax={100}
-      style={{ "--credit-from": `${from}%`, "--credit-to": `${to}%` }}><span /></div>
-  </div>;
+  return <PracticeWordCard className="practice__credit" written={card.written} kana={card.kana}
+    romaji={card.romaji || toRomaji(card.kana)} meaning={card.meaning} pos={card.partOfSpeech}
+    verbGroup={card.verbGroup} from={from} mastery={to} />;
 }
 
 export function PracticeMasteryCredits({ credits, dismissCredit }) {

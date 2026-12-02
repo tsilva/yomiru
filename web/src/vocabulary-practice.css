@@ -137,29 +137,54 @@ body:has(.practice[open]) { overflow: hidden; }
   pointer-events: none;
 }
 
-.practice__credit {
+.practice__word-card {
+  --word-card-border: #665184;
+  --word-card-background: #261d35;
   display: grid;
+  box-sizing: border-box;
   gap: 5px;
+  width: clamp(11rem, 19vw, 14rem);
+  max-width: 100%;
+  min-width: 0;
   padding: 9px 12px 10px;
-  border: 1px solid #665184;
+  border: 1px solid var(--word-card-border);
   border-radius: 12px;
-  background: #261d35;
+  background: var(--word-card-background);
+  color: #faf9ff;
   box-shadow: 0 6px 18px #09070d80;
   font-size: .9rem;
-  flex: 0 1 auto;
-  width: max-content;
-  min-width: 0;
-  max-width: 264px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
-.practice__credit-title { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.practice__credit-title > :first-child { overflow-wrap: anywhere; }
-.practice__credit-title strong { font-size: 1.1rem; }
-.practice__credit-title small { margin-inline-start: 6px; color: #d9c8f1; }
-.practice__credit-score { color: #d8baff; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.practice__credit-meaning { color: #f2e8fc; overflow-wrap: anywhere; }
-.practice__credit-track { height: 6px; overflow: hidden; border-radius: 6px; background: #49365e; }
-.practice__credit-track > span {
+.practice__credit {
+  flex: 0 1 auto;
+}
+
+.practice__word-card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 8px;
+}
+.practice__word-card-title strong { min-width: 0; font-size: 1.1rem; line-height: 1.75; }
+.practice__word-card-title ruby { ruby-align: center; }
+.practice__word-card-title rt { color: #d8baff; font-size: .48em; font-weight: 550; line-height: 1; }
+.practice__word-card-score { margin-inline-start: auto; color: #d8baff; font-variant-numeric: tabular-nums; }
+.practice__word-card-reading { color: #d9c8f1; font-size: .85em; }
+.practice__word-card-meaning { color: #f2e8fc; }
+.practice__word-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  justify-content: space-between;
+  color: #cbb4ff;
+  font-size: .9em;
+}
+.practice__word-card-meta [lang="ja-Latn"] { margin-inline-start: auto; }
+.practice__word-card-track { height: 6px; overflow: hidden; border-radius: 6px; background: #49365e; }
+.practice__word-card-track > span {
   display: block;
   height: 100%;
   width: var(--credit-to);
@@ -168,7 +193,7 @@ body:has(.practice[open]) { overflow: hidden; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .practice__credit-track[data-changed] > span { animation: practice-credit-gain 650ms ease-out both; }
+  .practice__word-card-track[data-changed] > span { animation: practice-credit-gain 650ms ease-out both; }
   @keyframes practice-credit-gain {
     from { width: var(--credit-from); }
     to { width: var(--credit-to); }
@@ -177,7 +202,6 @@ body:has(.practice[open]) { overflow: hidden; }
 
 @media (max-width: 640px), (max-height: 520px) {
   .practice__credit:not(:last-child) { display: none; }
-  .practice__credit { max-width: 236px; }
 }
 
 .practice__content > p, .practice__game > :is(.practice__board, p) {
@@ -789,47 +813,8 @@ p.practice__review-result { margin: 0; }
 .practice__peek-tooltip {
   position: absolute;
   z-index: 1;
-  display: grid;
-  gap: .15em;
   top: var(--peek-top, calc(100% + 9px));
   left: var(--peek-left, 0px);
-  box-sizing: border-box;
-  width: max-content;
-  max-width: min(100%, 30rem);
-  padding: 7px 11px;
-  border: 1px solid #51415f;
-  border-radius: 8px;
-  background: #251d33;
-  color: #faf9ff;
-  box-shadow: 0 5px 18px #0006;
-  font-size: clamp(.9rem, 1.4vw, 1.12rem);
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
-.practice__peek-readings {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: .5em;
-  color: #dfd3f4;
-}
-
-.practice__peek-readings strong { color: #faf9ff; }
-.practice__peek-reading {
-  display: inline-flex;
-  gap: .35em;
-  min-width: 0;
-}
-
-.practice__peek-reading > [aria-hidden] { color: #cbb4ff; }
-
-.practice__peek-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .15em 1em;
-  justify-content: space-between;
-  color: #cbb4ff;
 }
 
 .practice__peek-tooltip::before {
@@ -840,9 +825,9 @@ p.practice__review-result { margin: 0; }
   width: 8px;
   height: 8px;
   transform: translateX(-50%) rotate(45deg);
-  border-top: 1px solid #51415f;
-  border-left: 1px solid #51415f;
-  background: #251d33;
+  border-top: 1px solid var(--word-card-border);
+  border-left: 1px solid var(--word-card-border);
+  background: var(--word-card-background);
 }
 
 .practice__peek-tooltip[data-above]::before {
