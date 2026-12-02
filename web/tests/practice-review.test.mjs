@@ -52,6 +52,26 @@ test("review prioritizes starred due words, then other due words, then up to fiv
   assert.equal(nextPracticeReviewAt(progress.get("future")), 2 * day);
 });
 
+test("review defers a grammar cue that would spoil a later meaning without changing due dates", () => {
+  const now = day;
+  const cue = { cue: "source:c00001" };
+  const grammar = { card: { id: "grammar:object-wo" }, phrase: cue, questionType: "grammar-function" };
+  const meaning = { card: read, phrase: cue, questionType: "word-meaning" };
+  const independent = { card: listen, phrase: { cue: "source:c00002" }, questionType: "word-meaning" };
+  const queue = [meaning, grammar, independent];
+  const base = new Map([
+    [grammar.card.id, { ...learned, id: grammar.card.id, dueAt: 1 }],
+    [listen.id, { ...learned, id: listen.id, dueAt: 2 }],
+    [read.id, { ...learned, dueAt: 3 }],
+  ]);
+  const stars = new Set();
+  assert.deepEqual(orderPracticeReview(queue, base, stars, now), [independent, meaning]);
+  assert.equal(base.get(grammar.card.id).dueAt, 1);
+  assert.deepEqual(orderPracticeReview(queue, base, new Set([read.id]), now), [meaning, grammar, independent]);
+  base.set(read.id, { ...learned, dueAt: now + day });
+  assert.deepEqual(orderPracticeReview(queue, base, stars, now), [grammar, independent]);
+});
+
 test("starred words with no history can only use complete reviewed subtitle questions", () => {
   const unprepared = phrase("unreviewed", "read");
   unprepared.targets[0].pop();

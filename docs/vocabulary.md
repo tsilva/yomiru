@@ -106,15 +106,20 @@ Two questions can share the same highlight. A meaning question on 分かりま�
 credits 分かる. A separate form question credits the shared negative pattern,
 which you can also practice with other verbs. A question on a complete
 expression credits that expression. Episode Practice mixes in up to one grammar
-question per cue and reinforces a pattern with later examples. Review follows
-its due-date schedule.
+question per cue and reinforces a pattern with later examples. Finish the
+meaning questions, including any teaching replay, before seeing the grammar
+question for that line. If you scrub back afterwards, Practice goes straight to
+the grammar question for that cue. Review follows its due-date order and
+leaves a grammar question for another round if it would give away a meaning
+question from the same cue.
 
 When Practice introduces a word, **New word** appears above one button with its
 meaning in the subtitle. On desktop, the button is numbered `1`. Click or tap
 the meaning, or press `1`, to continue through the line. At the end of a line
 that introduced a word, Practice jumps back to the first word and quizzes the
-whole line. Answer each quiz question correctly to move to the next subtitle.
-Acknowledging the new word queues the replay.
+line before introducing grammar. A new grammar pattern is quizzed directly
+after its teaching card. Answer each quiz question correctly to move to the next
+subtitle.
 Only quiz answers contribute to mastery and combo.
 Words you previously saw or missed can still get a teaching card. Practice
 remembers when you tap a word's meaning or answer it correctly.

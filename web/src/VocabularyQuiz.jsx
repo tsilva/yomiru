@@ -2,9 +2,10 @@ import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, use
 import { verbGroupLabels } from "./conjugation-guides.mjs";
 import { EpisodeTimeline } from "./EpisodeTimeline.jsx";
 import { PracticeChat } from "./PracticeChat.jsx";
+import { isPracticeGrammar } from "./practice-deck.mjs";
 import { practiceFurigana } from "./practice-furigana.mjs";
 import { masteryAt, recallReviewDue } from "./vocabulary-practice.mjs";
-import { createSubtitlePractice, nextPhraseQuestion, quizChatQuestion, quizContextSpans, quizKeys } from "./vocabulary-quiz.mjs";
+import { createSubtitlePractice, quizChatQuestion, quizContextSpans, quizKeys } from "./vocabulary-quiz.mjs";
 import { vocabularyCategory } from "./vocabulary-study.mjs";
 
 const correctFeedbackMs = 350;
@@ -266,6 +267,7 @@ export function VocabularyQuiz({
 
   function show(next, replay = false) {
     const current = game.current;
+    if (!reviewing && isPracticeGrammar(next?.questionType)) subtitles.showGrammar(next);
     const now = Date.now();
     const occurrence = !reviewing && next ? JSON.stringify([next.phrase.cue, next.word]) : null;
     const retry = occurrence && current.triedOccurrences.get(occurrence);
@@ -291,7 +293,7 @@ export function VocabularyQuiz({
   }
 
   function showNextPhrase(line = 0) {
-    show(nextPhraseQuestion(deck.phrases, deck.cards, line, 0, Math.random() < .5, deck.fallbackCards));
+    show(subtitles.next(deck, line, 0, Math.random() < .5));
   }
 
   function advanceSubtitle(shown) {
@@ -304,13 +306,13 @@ export function VocabularyQuiz({
     const shown = current.question;
     if (!shown?.teaching || current.seeking) return;
     saveTeaching(shown.card);
-    if (reviewing) {
+    if (!reviewing) subtitles.teach(shown);
+    if (reviewing || isPracticeGrammar(shown.questionType)) {
       current.question = { ...shown, teaching: false };
       setQuestion(current.question);
       board.current?.focus({ preventScroll: true });
       return;
     }
-    subtitles.teach(shown);
     advanceSubtitle(shown);
   }
 
@@ -542,8 +544,7 @@ export function VocabularyQuiz({
       <div className="practice__quiz-response">
         {instruction && !teaching && <p className="practice__quiz-instruction" id="practice-instruction">{instruction}</p>}
         {teaching ? <div className="practice__quiz-teaching">
-          <p id={newWordLabel}>{shown.questionType === "verb-form" || shown.questionType === "grammar-function"
-            ? "New grammar" : "New word"}</p>
+          <p id={newWordLabel}>{isPracticeGrammar(shown.questionType) ? "New grammar" : "New word"}</p>
           <button type="button" className="practice__quiz-choice practice__quiz-teach"
             aria-describedby={`${newWordLabel} practice-prompt`} aria-keyshortcuts={seeking ? undefined : quizKeys[0]}
             aria-disabled={seeking || undefined} onClick={teach}>

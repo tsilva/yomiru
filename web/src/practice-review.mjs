@@ -1,4 +1,4 @@
-import { practiceMembership, toPracticeCard } from "./practice-deck.mjs";
+import { isPracticeGrammar, practiceMembership, toPracticeCard } from "./practice-deck.mjs";
 import { nextPracticeReviewAt, wasIntroduced } from "./vocabulary-practice.mjs";
 import { nextPhraseQuestion, phraseChoiceExclusions, phraseExample, preparedQuizChoices, quizKeys } from "./vocabulary-quiz.mjs";
 
@@ -51,7 +51,12 @@ export function orderPracticeReview(questions, progress, starredIds, now = Date.
   }
   due.sort((a, b) => Number(b.starred) - Number(a.starred) || a.dueAt - b.dueAt || a.lastSeenAt - b.lastSeenAt);
   const newWords = [...starredIds].filter(id => availableNew.has(id)).slice(0, newStarredLimit);
-  return [...due.map(({ question }) => question), ...newWords.map(id => availableNew.get(id))];
+  const queue = [...due.map(({ question }) => question), ...newWords.map(id => availableNew.get(id))];
+  const lastMeaning = new Map(queue.flatMap(({ phrase, questionType }, index) =>
+    phrase?.cue && !isPracticeGrammar(questionType) ? [[phrase.cue, index]] : []));
+  // Leave the grammar target due for a later round when its choices would spoil a queued meaning.
+  return queue.filter(({ phrase, questionType }, index) =>
+    !isPracticeGrammar(questionType) || (lastMeaning.get(phrase?.cue) ?? -1) < index);
 }
 
 export function createPracticeReview(progress, starredIds = []) {

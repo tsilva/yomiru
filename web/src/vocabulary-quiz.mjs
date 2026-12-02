@@ -1,4 +1,5 @@
 import { colorHue } from "./practice-distractors.mjs";
+import { isPracticeGrammar } from "./practice-deck.mjs";
 import { englishKey, hiraganaKey, isPracticePartOfSpeech, shufflePracticeItems,
   wasTaughtOrRecalled } from "./vocabulary-practice.mjs";
 
@@ -213,7 +214,8 @@ function japaneseQuestion(phrase, word, card, byId) {
   return choices.length === quizKeys.length ? { englishTarget, choices: shufflePracticeItems(choices) } : null;
 }
 
-export function nextPhraseQuestion(phrases, cards, phraseIndex = 0, wordIndex = 0, preferJapanese = false, fallbackCards = []) {
+export function nextPhraseQuestion(phrases, cards, phraseIndex = 0, wordIndex = 0, preferJapanese = false,
+  fallbackCards = [], skip) {
   const byId = new Map(cards.map(card => [card.id, card]));
   let episode, fallback;
   for (let line = phraseIndex; line < phrases.length; line++) {
@@ -221,6 +223,7 @@ export function nextPhraseQuestion(phrases, cards, phraseIndex = 0, wordIndex = 
     const excluded = phraseChoiceExclusions(phrase, byId);
     for (let word = line === phraseIndex ? wordIndex : 0; word < phrase.targets.length; word++) {
       const target = phrase.targets[word];
+      if (skip?.(phrase, target)) continue;
       const [id, , , , , prepared, , questionType] = target;
       const card = byId.get(id);
       if (!card) continue;
@@ -251,25 +254,38 @@ export function nextPhraseQuestion(phrases, cards, phraseIndex = 0, wordIndex = 
 export function createSubtitlePractice() {
   const taught = new Set();
   const replays = new Map();
+  const grammarShown = new Set();
+  const skip = ({ cue }, target) => grammarShown.has(cue) && !isPracticeGrammar(target[7]);
+  function next({ phrases, cards, fallbackCards }, line, word, preferJapanese) {
+    return nextPhraseQuestion(phrases, cards, line, word, preferJapanese, fallbackCards, skip);
+  }
   return {
+    next,
     isNewWord(card, record) {
       return !taught.has(card.id) && !wasTaughtOrRecalled(card, record);
     },
-    teach({ card, phrase }) {
+    teach({ card, phrase, questionType }) {
       taught.add(card.id);
-      replays.set(phrase.cue, "pending");
+      if (!isPracticeGrammar(questionType)) replays.set(phrase.cue, "pending");
+    },
+    showGrammar({ phrase }) {
+      // Form answers and particle explanations can give away meanings elsewhere in the cue.
+      grammarShown.add(phrase.cue);
     },
     hasReplay(cue) {
       return replays.has(cue);
     },
-    advance({ phrases, cards, fallbackCards }, { phrase: { cue }, line, word }, preferJapanese) {
-      const question = nextPhraseQuestion(phrases, cards, line, word + 1, preferJapanese, fallbackCards);
-      if (question?.phrase.cue === cue) return { question };
-      if (replays.get(cue) === "pending") {
-        replays.set(cue, "in progress");
-        return { question: nextPhraseQuestion(phrases, cards, line, 0, preferJapanese, fallbackCards), replay: true };
+    advance(deck, { phrase: { cue }, line, word }, preferJapanese) {
+      const question = next(deck, line, word + 1, preferJapanese);
+      const finishesMeanings = question?.phrase.cue !== cue || isPracticeGrammar(question.questionType);
+      if (finishesMeanings && replays.get(cue) === "pending") {
+        const replay = next(deck, line, 0, preferJapanese);
+        if (replay?.phrase.cue === cue && !isPracticeGrammar(replay.questionType)) {
+          replays.set(cue, "in progress");
+          return { question: replay, replay: true };
+        }
       }
-      replays.delete(cue);
+      if (finishesMeanings) replays.delete(cue);
       return { question };
     },
   };

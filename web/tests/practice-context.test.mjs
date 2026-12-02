@@ -47,11 +47,12 @@ test("episode practice repeats grammar on later cues while keeping highlights an
   const verb = target("run", "word-meaning");
   const closed = target("grammar:past", "verb-form");
   const phrase = (cue, targets) => ({ cue, targets, japaneseTargets: targets.map((_, i) => [i, i + 1]) });
-  const phrases = [phrase("first", [past, topic, verb]), phrase("middle", [verb]), phrase("later", [closed])];
+  const phrases = [phrase("first", [past, topic, verb]), phrase("middle", [topic, verb]), phrase("later", [closed])];
   const eligible = episodePracticePhrases(phrases);
   assert.deepEqual(eligible, [
-    { ...phrases[0], targets: [past, verb], japaneseTargets: [[0, 1], [2, 3]] },
-    phrases[1], phrases[2],
+    { ...phrases[0], targets: [verb, past], japaneseTargets: [[2, 3], [0, 1]] },
+    { ...phrases[1], targets: [verb, topic], japaneseTargets: [[1, 2], [0, 1]] },
+    phrases[2],
   ]);
   assert.deepEqual(episodePracticePhrases(phrases.slice(1)), eligible.slice(1));
   assert.deepEqual(phrases[0].targets, [past, topic, verb]);

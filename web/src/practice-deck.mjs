@@ -8,15 +8,17 @@ export const practiceEligibility = "no-particles";
 export const practicePageVersion = "context-v2";
 export const typedPracticeFormat = "typed-v1";
 export const sharedPracticeSelectionLimit = 4;
+export const isPracticeGrammar = type => type === "verb-form" || type === "grammar-function";
 
 export function episodePracticePhrases(phrases) {
-  const isGrammar = target => target[7] === "verb-form" || target[7] === "grammar-function";
   return phrases.map(phrase => {
-    const first = phrase.targets.findIndex(isGrammar);
-    if (first < 0 || !phrase.targets.slice(first + 1).some(isGrammar)) return phrase;
-    const keep = (_, index) => index === first || !isGrammar(phrase.targets[index]);
-    return { ...phrase, targets: phrase.targets.filter(keep),
-      japaneseTargets: phrase.japaneseTargets?.filter(keep) };
+    const first = phrase.targets.findIndex(target => isPracticeGrammar(target[7]));
+    if (first < 0) return phrase;
+    if (first === phrase.targets.length - 1) return phrase;
+    const order = phrase.targets.flatMap((target, index) => isPracticeGrammar(target[7]) ? [] : [index]);
+    order.push(first);
+    return { ...phrase, targets: order.map(index => phrase.targets[index]),
+      japaneseTargets: phrase.japaneseTargets && order.map(index => phrase.japaneseTargets[index]) };
   });
 }
 

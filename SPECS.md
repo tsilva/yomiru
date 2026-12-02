@@ -473,7 +473,11 @@ episodes. An expression question credits the complete expression. A word
 question credits the dictionary entry whose meaning was tested. Space grammar
 examples throughout the episode where the subtitles support them. Episode
 Practice includes up to one grammar question per cue and revisits a pattern
-in later subtitles. Review selects questions using its due-date schedule.
+in later subtitles. Finish meaning questions and any teaching replay for the
+cue before showing its grammar question. Skip meaning questions when the
+learner revisits that cue after seeing its grammar question in the same
+session. Review keeps its due-date order and defers a grammar question if it
+would precede a meaning question from the same cue in the round.
 Keep particles available for lookup when aligned.
 
 Set the subtitle in its original Japanese spelling with furigana over the

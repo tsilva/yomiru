@@ -3,7 +3,7 @@ import test from "node:test";
 import { gradePracticeCard, markPracticeTaught, masteryAt, nextPracticeCards, practiceCards, presentPracticeCard,
   recallReviewDue, selectionPracticeStats, upgradePracticeProgress } from "../src/vocabulary-practice.mjs";
 import { createSubtitlePractice, episodeStopAt, nextPhraseQuestion, quizChatQuestion } from "../src/vocabulary-quiz.mjs";
-import { deckPracticeStats, toPracticeCard } from "../src/practice-deck.mjs";
+import { deckPracticeStats, episodePracticePhrases, toPracticeCard } from "../src/practice-deck.mjs";
 import { reviewedVocabularyProgress, vocabularyProgressForWords } from "../src/library-mastery.mjs";
 
 const day = 86_400_000;
@@ -317,6 +317,41 @@ test("unanswered and missed legacy appearances still get the teaching card", () 
   const reopened = createSubtitlePractice();
   assert.equal(reopened.isNewWord(card, presentPracticeCard(card, taught, "later-appearance", day).word), false);
   assert.equal(reopened.isNewWord(card, { ...taught, readingKey: "changed" }), true);
+});
+
+test("grammar waits for meaning replay and cannot spoil a meaning question on seek", () => {
+  const cards = practiceCards([
+    quizWord("walk", "あるく", "aruku", "to walk"),
+    quizWord("yesterday", "きのう", "kinou", "yesterday"),
+    quizWord("grammar:past", "た", "ta", "past"),
+  ]);
+  const time = ["yesterday", 0, 3, 0, 5, ["yesterday", "today", "tomorrow", "now"], [0, 2], "word-meaning"];
+  const meaning = ["walk", 3, 7, 6, 12, ["walked", "ran", "danced", "swam"], [2, 6], "word-meaning"];
+  const form = ["grammar:past", 3, 7, 6, 12, ["did walk", "will walk", "can't walk", "must walk"], [2, 6], "verb-form"];
+  const firstLine = { cue: "c00001", kana: "きのうあるいた", romaji: "Kinou aruita", targets: [time, form, meaning] };
+  const nextLine = { ...firstLine, cue: "c00002", targets: [meaning] };
+  const deck = { cards, phrases: episodePracticePhrases([firstLine, nextLine]) };
+  const session = createSubtitlePractice();
+  const first = session.next(deck);
+  assert.equal(first.card.id, "yesterday");
+  const verb = session.advance(deck, first).question;
+  assert.equal(verb.card.id, "walk");
+  session.teach(verb);
+
+  const replay = session.advance(deck, verb);
+  assert.equal(replay.replay, true);
+  const verbAgain = session.advance(deck, replay.question).question;
+  assert.equal(verbAgain.card.id, "walk");
+  const grammar = session.advance(deck, verbAgain).question;
+  assert.equal(grammar.questionType, "verb-form");
+  assert.equal(session.hasReplay(firstLine.cue), false);
+
+  session.showGrammar(grammar);
+  session.teach(grammar);
+  assert.equal(session.hasReplay(firstLine.cue), false);
+  assert.equal(session.advance(deck, grammar).question.phrase.cue, nextLine.cue);
+  assert.equal(session.next(deck).questionType, "verb-form");
+  assert.equal(session.next(deck, 1).card.id, "walk");
 });
 
 test("teaching new words replays the whole subtitle once before the next cue or page", () => {
