@@ -507,6 +507,10 @@ main commit passes CI. Keep Vercel's Require Separate Values setting enabled.
 Use `yomiru-production` for the Infisical vault, `yomiru` for the R2
 bucket and `yomiru-neon` for the Neon project.
 
+Yomiru verifies the Neon certificate and hostname and prefers
+`X25519MLKEM768` for key exchange, with `X25519` as a fallback. A Node.js
+runtime without the hybrid group keeps its default verified TLS settings.
+
 | Production fields | Classification |
 | --- | --- |
 | `DATABASE_URL`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Secrets |

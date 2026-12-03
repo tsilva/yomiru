@@ -1,17 +1,31 @@
+import { createSecureContext } from "node:tls";
 import postgres from "postgres";
 import { r2Origin } from "./storage-config.mjs";
 import { episodeSearchText } from "./browse.mjs";
 import { createIncrementalStore } from "./incremental-publication.mjs";
 
 let client;
+
+function verifiedNeonTls() {
+  const ecdhCurve = "X25519MLKEM768:X25519";
+  try {
+    createSecureContext({ ecdhCurve });
+  } catch (error) {
+    if (error.code !== "ERR_CRYPTO_OPERATION_FAILED" || error.message !== "Failed to set ECDH curve") throw error;
+    return "verify-full";
+  }
+  return { rejectUnauthorized: true, ecdhCurve };
+}
+
 export function database() {
   r2Origin();
   if (client) return client;
   const url = process.env.DATABASE_URL;
   const host = new URL(url).hostname;
-  const pooled = host.endsWith(".neon.tech") && host.split(".")[0].endsWith("-pooler");
+  const neon = host.endsWith(".neon.tech");
+  const pooled = neon && host.split(".")[0].endsWith("-pooler");
   return client = postgres(url, {
-    ssl: "verify-full",
+    ssl: neon ? verifiedNeonTls() : "verify-full",
     prepare: false,
     max: pooled ? 8 : 2,
     connect_timeout: 5,
