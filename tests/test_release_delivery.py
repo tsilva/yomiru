@@ -32,13 +32,16 @@ class ReleaseDeliveryTests(unittest.TestCase):
     def test_reuse_checks_match_the_pinned_workflows_and_sync_job(self):
         workflow = script.parents[1] / "workflows" / release.WORKFLOW
         source = workflow.read_text(encoding="utf-8")
-        for path, _ in release.TRUSTED_WORKFLOWS:
-            self.assertIn(f"uses: {path}\n", source)
-        self.assertIn(f"name: {release.SYNC_JOB.removesuffix(' / deliver')}\n", source)
+        scanner = next(path for path, _ in release.TRUSTED_WORKFLOWS
+                       if "/secret-scanning.yml@" in path)
+        self.assertIn(f"uses: {scanner}\n", source)
+        self.assertIn(f"uses: {release.SYNC_ENTRY_POINT}\n", source)
+        self.assertIn(f"name: {release.SYNC_JOB.removesuffix(' / sync / deliver')}\n", source)
 
     def test_reuse_requires_successful_pinned_jobs_and_a_settings_fetch_after_dispatch(self):
         trusted = [{"path": path, "sha": sha} for path, sha in release.TRUSTED_WORKFLOWS]
-        automatic = run("workflow_run", id=2, referenced_workflows=trusted)
+        entry_point = {"path": release.SYNC_ENTRY_POINT, "sha": "3" * 40}
+        automatic = run("workflow_run", id=2, referenced_workflows=[*trusted, entry_point])
         dispatch = run("workflow_dispatch")
         step = {"name": release.SYNC_STEP, "conclusion": "success",
                 "started_at": "2026-11-23T12:00:01Z"}
@@ -54,7 +57,10 @@ class ReleaseDeliveryTests(unittest.TestCase):
         self.assertEqual(release.find_reusable_sync(read, dispatch), 2)
         for entry in (
             {"head_sha": "2" * 40}, {"conclusion": "failure"}, {"head_repository": {"id": 0}},
-            {"referenced_workflows": trusted[:-1]}, {"event": "workflow_dispatch"},
+            {"referenced_workflows": trusted},
+            {"referenced_workflows": [*trusted, {**entry_point, "sha": "main"}]},
+            {"referenced_workflows": [*trusted[:-1], entry_point]},
+            {"event": "workflow_dispatch"},
         ):
             with self.subTest(entry=entry), patch.dict(automatic, entry):
                 self.assertIsNone(release.find_reusable_sync(read, dispatch))
