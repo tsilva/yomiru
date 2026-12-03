@@ -1,3 +1,4 @@
+import { sentryVitePlugin } from "@sentry/vite-plugin";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import postgres from "postgres";
@@ -131,20 +132,35 @@ const browseApi = {
   },
 };
 
-export default defineConfig({
-  build: {
-    outDir: "dist/client",
-  },
-  optimizeDeps: {
-    include: ["react", "react-dom/client"],
-  },
-  server: {
-    host: "0.0.0.0",
-    allowedHosts: ["terminal.local"],
-    proxy: usePublicCatalogue ? publicCatalogueProxy : undefined,
-    warmup: {
-      clientFiles: ["./src/main.jsx"],
+export default defineConfig(({ command }) => {
+  const { REQUIRE_SOURCE_MAPS, SENTRY_AUTH_TOKEN, VITE_VERCEL_GIT_COMMIT_SHA } = process.env;
+  const uploadSourceMaps = command === "build" && REQUIRE_SOURCE_MAPS === "true";
+  if (uploadSourceMaps && (!SENTRY_AUTH_TOKEN || !process.env.VITE_SENTRY_DSN || !VITE_VERCEL_GIT_COMMIT_SHA)) {
+    throw new Error("Missing Sentry build token, public DSN, or release commit");
+  }
+  const sourceMaps = uploadSourceMaps && sentryVitePlugin({
+    authToken: SENTRY_AUTH_TOKEN,
+    org: "tsilva",
+    project: "yomiru",
+    release: { name: VITE_VERCEL_GIT_COMMIT_SHA, setCommits: false },
+    sourcemaps: { filesToDeleteAfterUpload: ["dist/client/**/*.map"] },
+  });
+  return {
+    build: {
+      outDir: "dist/client",
+      sourcemap: uploadSourceMaps ? "hidden" : false,
     },
-  },
-  plugins: [bundledCatalogue, browseApi, react()],
+    optimizeDeps: {
+      include: ["react", "react-dom/client"],
+    },
+    server: {
+      host: "0.0.0.0",
+      allowedHosts: ["terminal.local"],
+      proxy: usePublicCatalogue ? publicCatalogueProxy : undefined,
+      warmup: {
+        clientFiles: ["./src/main.jsx"],
+      },
+    },
+    plugins: [bundledCatalogue, browseApi, react(), sourceMaps],
+  };
 });

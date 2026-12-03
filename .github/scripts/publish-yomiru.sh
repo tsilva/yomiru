@@ -14,6 +14,8 @@ fail() { printf '%s\n' "$*" >&2; exit 1; }
    "$sha" == "${GITHUB_SHA:-}" && "$(git rev-parse HEAD)" == "$sha" ]] ||
   fail 'Dispatch this workflow as the owner with the exact approved main commit.'
 [[ -n "${VERCEL_TOKEN:-}" ]] || fail 'Missing the GitHub Production VERCEL_TOKEN.'
+sentry_build_token="${SENTRY_AUTH_TOKEN:-}"
+unset SENTRY_AUTH_TOKEN
 
 verify_main() {
   local current_sha
@@ -67,7 +69,13 @@ build_artifact() (
   export VERCEL_ENV=production VERCEL_TARGET_ENV=production
   unset VERCEL_TOKEN GH_TOKEN
 
-  vercel build --prod --non-interactive
+  [[ -n "$sentry_build_token" ]] || fail 'Missing the GitHub Production SENTRY_AUTH_TOKEN.'
+  REQUIRE_SOURCE_MAPS=true SENTRY_AUTH_TOKEN="$sentry_build_token" \
+    vercel build --prod --non-interactive 2>&1 | awk '
+      { print }
+      /Successfully uploaded source maps to Sentry/ { uploaded=1 }
+      END { if (!uploaded) { print "Sentry source-map upload was not confirmed" > "/dev/stderr"; exit 1 } }
+    '
   local output=.vercel/output
   if [[ ! -s "$output/config.json" || ! -s "$output/static/index.html" ||
         ! -s "$output/functions/api/library.func/.vc-config.json" ||

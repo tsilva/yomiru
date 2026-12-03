@@ -120,6 +120,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           YOMIRU_RELEASE_SHA: ${{ inputs.release_sha }}
           YOMIRU_RELEASE_TOOLS: ${{ runner.temp }}/vercel-cli
         run: bash .github/scripts/publish-yomiru.sh

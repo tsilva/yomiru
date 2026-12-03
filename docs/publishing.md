@@ -335,6 +335,11 @@ Update the tracked inputs when moving code into the Stremio request path.
 Website-only changes keep the whole manifest.
 Add-on changes, including mixed releases, require a newer committed version.
 Website deployments use the commit and deployment ID as release identifiers.
+
+The website build uploads browser source maps to `tsilva/yomiru` under the
+exact release commit. GitHub Production supplies `SENTRY_AUTH_TOKEN` to the
+website build command, and the uploader removes maps from the public artifact.
+A confirmed upload is required before staging a new website build.
 Subtitle library publications use the library revision.
 
 To preview classification without deploying, run
