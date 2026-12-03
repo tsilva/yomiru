@@ -1,3 +1,4 @@
+import tls from "node:tls";
 import { browseEpisodes, browsePage, browseSelection, pageSize, BrowseError } from "../lib/browse.mjs";
 import { readPublishedLibrary } from "../lib/published-library.mjs";
 import { database, servingPublicationStore } from "../lib/database.mjs";
@@ -6,6 +7,39 @@ import { databaseEnabled } from "../lib/storage-config.mjs";
 import { reportServerError } from "../lib/sentry-server.mjs";
 
 const defaultStore = () => databaseEnabled() ? servingPublicationStore() : null;
+
+// Observe one full handshake on the existing pool, without changing its TLS options.
+function observeNeonTls() {
+  let hostname;
+  try {
+    hostname = new URL(process.env.DATABASE_URL).hostname;
+  } catch {
+    return;
+  }
+  if (!hostname.endsWith(".neon.tech")) return;
+
+  const connect = tls.connect;
+  let observed = false;
+  tls.connect = function observeConnect(...args) {
+    const socket = Reflect.apply(connect, this, args);
+    const options = args[0];
+    if (!observed && options?.socket && options.servername === hostname) {
+      socket.once("secureConnect", () => {
+        if (observed || socket.isSessionReused()) return;
+        const group = socket.getEphemeralKeyInfo()?.name;
+        if (typeof group !== "string" || !/^[a-zA-Z0-9_-]{1,48}$/.test(group)) return;
+        observed = true;
+        if (tls.connect === observeConnect) tls.connect = connect;
+        const hostnameVerified = socket.authorized
+          && tls.checkServerIdentity(hostname, socket.getPeerCertificate()) === undefined;
+        console.info(`yomiru_neon_tls group=${group} hostnameVerified=${hostnameVerified}`);
+      });
+    }
+    return socket;
+  };
+}
+
+observeNeonTls();
 
 function describeBrowseRows(rows, catalogue) {
   return rows.map(row => {
