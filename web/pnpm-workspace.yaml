@@ -1,2 +1,4 @@
 minimumReleaseAge: 10080
 blockExoticSubdeps: true
+overrides:
+  '@sentry/bundler-plugins>glob': 14.0.6
