@@ -46,18 +46,14 @@ ADDON_INPUTS = (
     "web/lib/subtitle-cleanup.mjs", "web/lib/vocabulary.mjs", "web/src/library-episodes.mjs",
     "web/src/library-movies.mjs",
 )
-SYNC_ENTRY_POINT = "tsilva/.github/.github/workflows/production-runtime-sync.yml@main"
-# These exact revisions qualify for reusing a sync. A new hub pin will use the
-# standard fresh scan and sync until its earlier runs can be reused safely.
-WORKFLOW_PINS = {
-    "secret-scanning.yml": "0d0ba90f60d8f3affcb5d61941e9729367db4702",
-    WORKFLOW: "1a7fd79ff9cb8c0a1b7c0d6583930db85162116e",
-}
-TRUSTED_WORKFLOWS = {
-    (f"tsilva/.github/.github/workflows/{name}@{pin}", pin)
-    for name, pin in WORKFLOW_PINS.items()
-}
-SCAN_JOB = "Check committed secrets before Production sync / Scan committed secrets"
+HUB_REPO = "tsilva/.github"
+HUB_WORKFLOWS = f"{HUB_REPO}/.github/workflows"
+LOCAL_SCANNER = ".github/workflows/secret-scanning.yml"
+SCAN_ENTRY_POINT = f"{HUB_WORKFLOWS}/secret-scanning.yml@main"
+SYNC_ENTRY_POINT = f"{HUB_WORKFLOWS}/production-runtime-sync.yml@main"
+TRUSTED_SYNC_SHA = "1a7fd79ff9cb8c0a1b7c0d6583930db85162116e"
+TRUSTED_SYNC = (f"{HUB_WORKFLOWS}/{WORKFLOW}@{TRUSTED_SYNC_SHA}", TRUSTED_SYNC_SHA)
+SCAN_JOB = "Check committed secrets before Production sync / scan / Scan committed secrets"
 SYNC_JOB = "Sync Yomiru configuration to Production / sync / deliver"
 SYNC_STEP = "Fetch the caller's allowlisted secrets and sync Production"
 PUBLISH_JOB = "Stage, verify, and publish the approved release"
@@ -129,12 +125,21 @@ def find_reusable_sync(read, dispatch):
             or dispatch["triggering_actor"]["id"] != OWNER_ID or dispatch["run_attempt"] != 1):
         return None
     approved_at = datetime.fromisoformat(dispatch["created_at"])
-    for automatic in list_runs(read, WORKFLOW, sha, "workflow_run"):
+    automatic_runs = [run for run in list_runs(read, WORKFLOW, sha, "workflow_run")
+                      if run["conclusion"] == "success"]
+    if not automatic_runs:
+        return None
+    scanner_branch = read(f"repos/{HUB_REPO}/branches/main")
+    scanner_sha = scanner_branch["commit"]["sha"]
+    if not scanner_branch["protected"] or not SHA.fullmatch(scanner_sha):
+        return None
+    required = {(f"{REPO}/{LOCAL_SCANNER}@{sha}", sha),
+                (SCAN_ENTRY_POINT, scanner_sha), TRUSTED_SYNC}
+    for automatic in automatic_runs:
         pinned = {(ref["path"], ref["sha"]) for ref in automatic.get("referenced_workflows") or []}
         resolved_sync = any(path == SYNC_ENTRY_POINT and isinstance(revision, str)
                             and SHA.fullmatch(revision) for path, revision in pinned)
-        if (automatic["conclusion"] != "success" or not resolved_sync
-                or not TRUSTED_WORKFLOWS <= pinned):
+        if not resolved_sync or not required <= pinned:
             continue
         jobs = run_jobs(read, automatic)
         step = sync_step(jobs)

@@ -357,12 +357,13 @@ approved commit in `release_sha`. Leave it empty for configuration sync only.
 The workflow checks the detected release kind against the public manifest before
 staging and again before promotion. It stops if it cannot verify the source
 commit of the live deployment.
-The runtime sync entry point is `production-runtime-sync.yml@main`. Its
-trusted job runs at the full commit SHA approved by Infisical. For a release,
-GitHub can reuse a successful automatic scan and sync for that SHA when the
-settings fetch started after the owner dispatched the release and the run
-recorded the reviewed scanner and trusted sync revisions. A new shared pin
-takes the standard fresh scan and sync path until it qualifies for reuse.
+The repository's Secret scanning workflow calls the shared scanner on protected
+`main`. Production delivery uses the same scanner. The runtime sync entry point
+is `production-runtime-sync.yml@main`, and its trusted job runs at the full
+commit SHA approved by Infisical. A release can reuse a successful automatic
+scan and sync for the candidate commit if the settings fetch started after the
+owner dispatched the release and the run used the current shared scanner
+revision and the approved sync pin. Otherwise, it runs a fresh scan and sync.
 The publish job uses the
 existing project-scoped `VERCEL_TOKEN` in GitHub's Production environment to
 verify the linked project and read public browser build settings. GitHub Actions
