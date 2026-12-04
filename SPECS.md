@@ -463,9 +463,14 @@ compact the controls to fit the full subtitle and four answers together. Keep
 all readings legible and let long text wrap. If the contents still exceed the
 viewport at an extreme size or text zoom, let the whole screen scroll. Lock the
 choices during feedback. Play a short chime and show green feedback on a correct
-answer, then advance. On a miss, mark just the selected answer red and retry the
-same word without revealing the correct answer. Use the first attempt at each
-occurrence for mastery and combo credit.
+answer, then advance. In episode Practice, a miss marks the selected answer
+red and the correct answer green for 1.5 seconds before advancing. Revisit the
+missed question at its original subtitle after two new quiz questions, with
+two new questions between retries while there is new material. Resume the
+forward position after each retry and finish with any unresolved misses.
+Keep each missed question in the session until it is answered correctly.
+Review keeps its immediate retry. Use the first attempt at each occurrence
+for mastery and combo credit.
 Use shared grammar IDs for past, negative, past negative, ongoing action and
 ability, and for quotation と, direct object を, possessive の, topic は, and
 additive も. Each form or function builds its own mastery across verbs and
@@ -596,8 +601,7 @@ review. Base the review's mastery credit on the actual time since the learner
 was last quizzed on the word across episodes. In episode Practice, a due word's
 first question doubles as its delayed review. Keep subtitle order, show the
 choices immediately, and disable word lookups for that question. Grade the first
-selection and let learners retry
-a miss before advancing.
+selection and schedule any miss with the other episode Practice retries.
 Count a word as mastered once it reaches the final delayed-review stage
 with its current reading and meaning. Decay the score with time away
 and weaken decay after successful delayed reviews. A missed review can

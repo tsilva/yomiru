@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { gradePracticeCard, markPracticeTaught, masteryAt, nextPracticeCards, practiceCards, presentPracticeCard,
   recallReviewDue, selectionPracticeStats, upgradePracticeProgress } from "../src/vocabulary-practice.mjs";
-import { createSubtitlePractice, episodeStopAt, nextPhraseQuestion, quizChatQuestion } from "../src/vocabulary-quiz.mjs";
+import { createSubtitlePractice, episodeStopAt, nextPhraseQuestion, quizChatQuestion, subtitleOccurrence } from "../src/vocabulary-quiz.mjs";
 import { deckPracticeStats, episodePracticePhrases, toPracticeCard } from "../src/practice-deck.mjs";
 import { reviewedVocabularyProgress, vocabularyProgressForWords } from "../src/library-mastery.mjs";
 
@@ -319,6 +319,49 @@ test("unanswered and missed legacy appearances still get the teaching card", () 
   assert.equal(reopened.isNewWord(card, { ...taught, readingKey: "changed" }), true);
 });
 
+test("subtitle misses wait for two new questions between retries and clear on success", () => {
+  const { retries } = createSubtitlePractice();
+  const first = { occurrence: '["cue-1",0]', choices: ["air", "water"], missedChoices: [0] };
+  const second = { ...first, occurrence: '["cue-1",1]' };
+
+  retries.record(first, false, 1);
+  retries.record(second, false, 2);
+  assert.equal(retries.hasAttempted(first.occurrence), true);
+  assert.deepEqual(retries.pending(first.occurrence), first);
+  assert.equal(retries.next(2, false), undefined);
+  assert.deepEqual(retries.next(3, false), first);
+
+  retries.record({ ...first, choices: ["water", "air"], missedChoices: [0, 1] }, false, 3);
+  assert.equal(retries.next(4, false), undefined);
+  assert.deepEqual(retries.next(5, false), second);
+
+  retries.record(second, true, 5);
+  assert.equal(retries.pending(second.occurrence), undefined);
+  assert.equal(retries.next(6, false), undefined);
+  const retry = retries.next(7, false);
+  assert.deepEqual(retry, { ...first, missedChoices: [0, 1] });
+  retries.record(retry, true, 7);
+  assert.equal(retries.next(7, true), undefined);
+  assert.equal(retries.hasAttempted(first.occurrence), true);
+});
+
+test("subtitle retries rotate through remaining misses when forward questions are exhausted", () => {
+  const { retries } = createSubtitlePractice();
+  const first = { occurrence: "first", missedChoices: [0] };
+  const last = { occurrence: "last", missedChoices: [1] };
+  retries.record(first, false, 1);
+  retries.record(last, false, 2);
+  assert.equal(retries.next(2, false), undefined);
+  assert.deepEqual(retries.next(2, true), first);
+
+  retries.record(first, false, 2);
+  assert.deepEqual(retries.next(2, true), last);
+  retries.record(last, true, 2);
+  assert.deepEqual(retries.next(2, true), first);
+  retries.record(first, true, 2);
+  assert.equal(retries.next(2, true), undefined);
+});
+
 test("grammar waits for meaning replay and cannot spoil a meaning question on seek", () => {
   const cards = practiceCards([
     quizWord("walk", "あるく", "aruku", "to walk"),
@@ -408,6 +451,18 @@ test("teaching new words replays the whole subtitle once before the next cue or 
     remaining = lastSession.advance(lastPage, remaining).question;
   }
   assert.equal(remaining, undefined);
+
+  const mixedSession = createSubtitlePractice();
+  const missed = { ...first, occurrence: subtitleOccurrence(line, first.word), missedChoices: [0] };
+  mixedSession.retries.record(missed, false, 1);
+  mixedSession.teach(second);
+  mixedSession.teach(third);
+  const mixedReplay = mixedSession.advance(deck, third);
+  assert.equal(mixedReplay.replay, true);
+  assert.equal(mixedReplay.question.word, 1);
+  assert.equal(mixedSession.retries.next(2, false), undefined);
+  assert.equal(mixedSession.next(deck, 0, 0, false, true).word, first.word);
+  assert.deepEqual(mixedSession.retries.next(3, false), missed);
 });
 
 test("contextual questions replace same-cue distractors and preserve the prepared answer", () => {

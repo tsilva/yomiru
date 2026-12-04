@@ -184,9 +184,10 @@ Label it `1` and omit the arrow icon.
 Quiz reviewed particles with four contextual English choices and count their
 mastery. Highlight one eligible word occurrence at a time in the order it
 appears in the phrase.
-Skip targets without an aligned contextual example. On a miss, mark only the
-chosen tile red and retry the same word. A correct answer advances to the next
-eligible word or, at the end of the phrase, to the next subtitle.
+Skip targets without an aligned contextual example. In episode Practice, show
+the chosen tile in red and the correct tile in green for 1.5 seconds on a miss,
+then advance. Revisit misses at their original subtitles between new questions
+and resume forward progress afterwards. Review lets learners retry in place.
 Highlight the target in violet with an underline in the question language.
 Apply Japanese highlights to the main reading and rōmaji. Keep
 the full subtitles visible in episode Practice and use the Verb Trainer card

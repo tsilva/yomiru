@@ -5,10 +5,11 @@ import { PracticeWordCard, renderPracticeRuby } from "./PracticeWordCard.jsx";
 import { isPracticeGrammar } from "./practice-deck.mjs";
 import { practiceFurigana } from "./practice-furigana.mjs";
 import { masteryAt, recallReviewDue } from "./vocabulary-practice.mjs";
-import { createSubtitlePractice, quizChatQuestion, quizContextSpans, quizKeys } from "./vocabulary-quiz.mjs";
+import { createSubtitlePractice, quizChatQuestion, quizContextSpans, quizKeys, subtitleOccurrence } from "./vocabulary-quiz.mjs";
 
 const correctFeedbackMs = 350;
 const incorrectFeedbackMs = 500;
+const subtitleIncorrectFeedbackMs = 1500;
 const tapVibrationMs = 35;
 const instructions = {
   "word-meaning": "What does the highlighted word mean here?",
@@ -17,10 +18,10 @@ const instructions = {
   "grammar-function": "What does the highlighted part do here?",
 };
 
-export function QuizAnswer({ index, locked, feedback, onPick, children }) {
+export function QuizAnswer({ index, locked, feedback, selected = Boolean(feedback), onPick, children }) {
   return <button type="button" className="practice__quiz-choice"
     aria-keyshortcuts={locked ? undefined : quizKeys[index]} aria-disabled={locked || undefined}
-    data-quiz-feedback={feedback} data-chosen={feedback ? "true" : undefined}
+    data-quiz-feedback={feedback} data-chosen={selected ? "true" : undefined}
     onClick={({ nativeEvent }) => {
       const touch = nativeEvent.pointerType === "touch" || nativeEvent.sourceCapabilities?.firesTouchEvents === true;
       onPick(index, touch);
@@ -229,9 +230,9 @@ export function VocabularyQuiz({
   const chatButton = useRef(null);
   const newWordLabel = useId();
   const [subtitles] = useState(createSubtitlePractice);
-  // Keep pending retries and first-attempt credit when returning to a subtitle.
+  const { retries } = subtitles;
   const game = useRef({ page: null, question: null, turn: 0, lastPlayed: new Map(), timer: null, seeking: false,
-    triedOccurrences: new Map(), pendingQuestions: [], previousPhrase: null, lastPhrase: null });
+    seekingPage: false, pendingQuestions: [], previousPhrase: null, lastPhrase: null });
   const board = useRef(null);
   const repeatButton = useRef(null);
   const focused = useRef(false);
@@ -239,20 +240,20 @@ export function VocabularyQuiz({
   const page = reviewing ? deck?.reviewQuestions : deck?.phrases;
   const questionId = question?.id;
 
-  function show(next, replay = false) {
+  function show(next, replay = false, resume) {
     const current = game.current;
     if (!reviewing && isPracticeGrammar(next?.questionType)) subtitles.showGrammar(next);
     const now = Date.now();
-    const occurrence = !reviewing && next ? JSON.stringify([next.phrase.cue, next.word]) : null;
-    const retry = occurrence && current.triedOccurrences.get(occurrence);
+    const occurrence = !reviewing && next ? subtitleOccurrence(next.phrase, next.word) : null;
+    const retry = retries.pending(occurrence);
     const record = next && progress.get(next.card.id);
-    const teaching = next && (!reviewing || next.introducing) && subtitles.isNewWord(next.card, record);
+    const teaching = next && !retry && (!reviewing || next.introducing) && subtitles.isNewWord(next.card, record);
     const delayedReview = next && !reviewing && !current.lastPlayed.has(next.card.id)
       && recallReviewDue(next.card, record, now);
-    current.question = retry ? { ...retry, line: next.line }
-      : next ? { ...next, occurrence, id: crypto.randomUUID(), missedChoices: [], peeked: false,
-        delayedReview, teaching, replay } : null;
-    setAnnouncement(replay ? "Let’s practice this line again." : "");
+    current.question = next ? { ...(retry ?? next), line: next.line, occurrence, id: crypto.randomUUID(),
+      missedChoices: retry?.missedChoices ?? [], peeked: false, chatAssisted: false,
+      delayedReview, teaching, replay, resume, retry: Boolean(retry) } : null;
+    setAnnouncement(retry ? "Try this question again." : replay ? "Let’s practice this line again." : "");
     setSeekError("");
     setQuestion(current.question);
     setChatSelection(null);
@@ -260,19 +261,21 @@ export function VocabularyQuiz({
       if (current.lastPhrase && current.lastPhrase.cue !== next.phrase?.cue) current.previousPhrase = current.lastPhrase;
       current.lastPhrase = next.phrase;
       setLastQuestion(current.question);
-      if (!current.triedOccurrences.has(occurrence)) {
+      if (!retries.hasAttempted(occurrence)) {
         saveAppearances([current.question], now);
       }
     }
   }
 
-  function showNextPhrase(line = 0) {
-    show(subtitles.next(deck, line, 0, Math.random() < .5));
+  function continueSubtitle(forward) {
+    const exhausted = !forward.question && !deck.next;
+    const retry = (forward.question || exhausted) && retries.next(game.current.turn, exhausted);
+    if (retry) show(retry, false, forward);
+    else show(forward.question, forward.replay);
   }
 
   function advanceSubtitle(shown) {
-    const { question: next, replay } = subtitles.advance(deck, shown, Math.random() < .5);
-    show(next, replay);
+    continueSubtitle(shown.resume ?? subtitles.advance(deck, shown, Math.random() < .5));
   }
 
   function teach() {
@@ -296,15 +299,17 @@ export function VocabularyQuiz({
     const line = page.findIndex(phrase => phrase.cue.endsWith(`:${cue}`));
     if (line >= 0) {
       setCompleted(false);
-      showNextPhrase(line);
+      show(subtitles.next(deck, line, 0, Math.random() < .5, true));
       return;
     }
     current.seeking = true;
+    current.seekingPage = true;
     setSeeking(true);
     setSeekError("");
     try {
       await practice.seek(after);
     } catch {
+      current.seekingPage = false;
       setSeekError("Couldn’t jump to that subtitle. Try scrubbing again.");
     } finally {
       current.seeking = false;
@@ -321,7 +326,12 @@ export function VocabularyQuiz({
       current.lastPlayed.clear();
       current.pendingQuestions = page.slice(1);
       show(page[0]);
-    } else showNextPhrase();
+    } else {
+      const next = subtitles.next(deck, 0, 0, Math.random() < .5, current.seekingPage);
+      if (current.seekingPage && next) show(next);
+      else continueSubtitle({ question: next });
+      current.seekingPage = false;
+    }
   });
   useEffect(() => { openPage(); }, [page]);
 
@@ -355,7 +365,7 @@ export function VocabularyQuiz({
 
     const { card, choices } = shown;
     const correct = choice.id === card.id;
-    const firstAttempt = !shown.missedChoices.length && !current.triedOccurrences.has(shown.occurrence);
+    const firstAttempt = !shown.missedChoices.length && !retries.hasAttempted(shown.occurrence);
     if (firstAttempt && !shown.chatAssisted) {
       const lastTurn = current.lastPlayed.get(card.id) ?? -Infinity;
       const review = reviewing ? !shown.introducing : shown.delayedReview;
@@ -364,7 +374,7 @@ export function VocabularyQuiz({
     }
     if (firstAttempt) current.turn++;
     const missedChoices = correct || shown.missedChoices.includes(index) ? shown.missedChoices : [...shown.missedChoices, index];
-    if (shown.occurrence) current.triedOccurrences.set(shown.occurrence, correct ? null : { ...shown, missedChoices });
+    if (shown.occurrence) retries.record({ ...shown, missedChoices }, correct, current.turn);
     if (touch) navigator.vibrate?.(tapVibrationMs);
     if (!reviewing && !correct) onComboOutcome("miss");
     if (!reviewing && correct && !shown.peeked && !shown.chatAssisted && firstAttempt) onComboOutcome("correct");
@@ -373,21 +383,22 @@ export function VocabularyQuiz({
       setCompletedAnswers(previous => [...previous, { ...answered, number: previous.length + 1 }]);
       playSuccessSound();
     }
-    setAnnouncement(correct ? "Correct." : "Incorrect. Try again.");
+    const correctChoice = choices.find(option => option.id === card.id);
+    setAnnouncement(correct ? "Correct." : reviewing ? "Incorrect. Try again."
+      : `Incorrect. Correct answer: ${correctChoice.meaning ?? correctChoice.kana}.`);
     current.question = { ...shown, chosen: choice.id, feedback: correct ? "correct" : "incorrect",
       missedChoices };
     setQuestion(current.question);
     current.timer = setTimeout(() => {
       current.timer = null;
-      if (correct) {
-        if (reviewing) show(current.pendingQuestions.shift());
-        else advanceSubtitle(shown);
-      } else {
+      if (!reviewing) advanceSubtitle(shown);
+      else if (correct) show(current.pendingQuestions.shift());
+      else {
         current.question = { ...current.question, chosen: null, feedback: null };
         setAnnouncement("");
         setQuestion(current.question);
       }
-    }, correct ? correctFeedbackMs : incorrectFeedbackMs);
+    }, correct ? correctFeedbackMs : reviewing ? incorrectFeedbackMs : subtitleIncorrectFeedbackMs);
   }
 
   function peekAtWord() {
@@ -421,7 +432,8 @@ export function VocabularyQuiz({
   const presented = shown ?? lastQuestion;
   const timeline = presented?.phrase;
   const assessed = shown && !teaching && !shown.chosen ? shown.id : null;
-  const activeQuestion = shown && !teaching && shown.feedback !== "correct" ? makeChatQuestion(shown) : undefined;
+  const activeQuestion = shown && !teaching && (reviewing ? shown.feedback !== "correct" : !shown.chosen)
+    ? makeChatQuestion(shown) : undefined;
   const previousPhrase = !reviewing && game.current.previousPhrase;
   const previous = Boolean(chatSelection?.previous && previousPhrase);
   const context = previous ? chatContext(previousPhrase) : chatContext(timeline, chatSelection?.word);
@@ -465,7 +477,7 @@ export function VocabularyQuiz({
 
   function markChatAssisted(questionId) {
     const current = game.current.question;
-    if (!current || current.id !== questionId || current.chatAssisted || current.feedback === "correct") return;
+    if (!current || current.id !== questionId || current.chatAssisted || (reviewing ? current.feedback === "correct" : current.chosen)) return;
     current.chatAssisted = true;
     if (!reviewing && !current.peeked) onComboOutcome("reset");
   }
@@ -516,7 +528,9 @@ export function VocabularyQuiz({
         </ContextPrompt>
       </div>
       <div className="practice__quiz-response">
-        {instruction && !teaching && <p className="practice__quiz-instruction" id="practice-instruction">{instruction}</p>}
+        {(instruction || shown.retry) && !teaching && <p className="practice__quiz-instruction" id="practice-instruction">
+          {shown.retry && <span className="practice__quiz-replay">Try this question again.{" "}</span>}{instruction}
+        </p>}
         {teaching ? <div className="practice__quiz-teaching">
           <p id={newWordLabel}>{isPracticeGrammar(shown.questionType) ? "New grammar" : "New word"}</p>
           <button type="button" className="practice__quiz-choice practice__quiz-teach"
@@ -529,12 +543,14 @@ export function VocabularyQuiz({
           </button>
         </div> : <div className="practice__quiz-choices" role="group"
           aria-label={englishTarget ? "Choose the Japanese word" : "Choose the English meaning"}
-          aria-describedby={instruction ? "practice-instruction practice-prompt"
+          aria-describedby={instruction || shown.retry ? "practice-instruction practice-prompt"
             : showTranslation ? "practice-prompt practice-translation" : "practice-prompt"}>
           {shown.choices.map((choice, index) => {
-            const feedback = choice.id === shown.chosen ? shown.feedback : undefined;
+            const selected = choice.id === shown.chosen;
+            const reveal = !reviewing && shown.feedback === "incorrect" && choice.id === shown.card.id;
+            const feedback = selected ? shown.feedback : reveal ? "correct" : undefined;
             return <QuizAnswer key={index} index={index} locked={Boolean(shown.chosen || seeking)}
-              feedback={feedback} onPick={answer}>
+              selected={selected} feedback={feedback} onPick={answer}>
               {japaneseChoices ? <span className="practice__conjugation-reading">
                 <JapaneseReadings {...choice} showWritten={Boolean(choice.written && choice.written !== choice.kana)} />
               </span> : <span lang="en">{choice.meaning}</span>}

@@ -223,7 +223,7 @@ export function nextPhraseQuestion(phrases, cards, phraseIndex = 0, wordIndex = 
     const excluded = phraseChoiceExclusions(phrase, byId);
     for (let word = line === phraseIndex ? wordIndex : 0; word < phrase.targets.length; word++) {
       const target = phrase.targets[word];
-      if (skip?.(phrase, target)) continue;
+      if (skip?.(phrase, target, word)) continue;
       const [id, , , , , prepared, , questionType] = target;
       const card = byId.get(id);
       if (!card) continue;
@@ -251,16 +251,51 @@ export function nextPhraseQuestion(phrases, cards, phraseIndex = 0, wordIndex = 
   }
 }
 
+const reviewInterval = 2;
+
+export function subtitleOccurrence(phrase, word) {
+  return JSON.stringify([phrase.cue, word]);
+}
+
+function createSubtitleRetries() {
+  const attempted = new Set();
+  const missed = new Map();
+  let lastRetry = -Infinity;
+
+  return {
+    hasAttempted: occurrence => attempted.has(occurrence),
+    pending: occurrence => missed.get(occurrence)?.question,
+    record(question, correct, turn) {
+      const { occurrence, missedChoices } = question;
+      const previous = missed.get(occurrence)?.question;
+      attempted.add(occurrence);
+      missed.delete(occurrence);
+      if (previous) lastRetry = turn;
+      if (!correct) {
+        missed.set(occurrence, { question: { ...(previous ?? question), missedChoices }, turn });
+      }
+    },
+    next(turn, exhausted) {
+      for (const miss of missed.values()) {
+        if (exhausted || turn - Math.max(lastRetry, miss.turn) >= reviewInterval) return miss.question;
+      }
+    },
+  };
+}
+
 export function createSubtitlePractice() {
   const taught = new Set();
   const replays = new Map();
   const grammarShown = new Set();
-  const skip = ({ cue }, target) => grammarShown.has(cue) && !isPracticeGrammar(target[7]);
-  function next({ phrases, cards, fallbackCards }, line, word, preferJapanese) {
+  const retries = createSubtitleRetries();
+  function next({ phrases, cards, fallbackCards }, line, word, preferJapanese, includeMisses = false) {
+    const skip = (phrase, target, index) => (grammarShown.has(phrase.cue) && !isPracticeGrammar(target[7]))
+      || (!includeMisses && Boolean(retries.pending(subtitleOccurrence(phrase, index))));
     return nextPhraseQuestion(phrases, cards, line, word, preferJapanese, fallbackCards, skip);
   }
   return {
     next,
+    retries,
     isNewWord(card, record) {
       return !taught.has(card.id) && !wasTaughtOrRecalled(card, record);
     },
@@ -291,7 +326,6 @@ export function createSubtitlePractice() {
   };
 }
 
-const reviewInterval = 2;
 export function episodeQuestionFor(card, cards, exposed = () => false) {
   const example = card?.examples?.find(example => !exposed(example));
   if (!example) return undefined;

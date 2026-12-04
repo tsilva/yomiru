@@ -118,8 +118,8 @@ meaning in the subtitle. On desktop, the button is numbered `1`. Click or tap
 the meaning, or press `1`, to continue through the line. At the end of a line
 that introduced a word, Practice jumps back to the first word and quizzes the
 line before introducing grammar. A new grammar pattern is quizzed directly
-after its teaching card. Answer each quiz question correctly to move to the next
-subtitle.
+after its teaching card. Practice moves through the subtitle timeline while
+scheduling missed questions for later.
 Only quiz answers contribute to mastery and combo.
 Words you previously saw or missed can still get a teaching card. Practice
 remembers when you tap a word's meaning or answer it correctly.
@@ -138,8 +138,12 @@ grid on narrow screens. Short screens use tighter spacing and can scroll if
 needed. Use **Library** to leave practice.
 
 A correct answer turns the chosen tile green and plays a brief chime. A miss
-turns only the chosen tile red, resets the combo and lets you try the same
-word again. Only the first attempt can earn initial mastery credit. First-try correct answers
+resets the combo, shows your choice in red and the correct answer in green
+for 1.5 seconds, then advances. After two new questions, Practice can rewind
+to a missed question. After the retry, Practice resumes where you left off.
+If you miss the question again, it comes back later. At the end, Practice
+revisits any remaining misses until you answer each one correctly.
+Only the first attempt can earn initial mastery credit. First-try correct answers
 without a dictionary peek add to your combo. The fox breathes between answers,
 winks on regular successes, does a double hop at five, dances at ten and wears
 a crown from fifteen until the streak resets. The counter flashes gold every
