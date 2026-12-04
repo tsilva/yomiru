@@ -1,9 +1,9 @@
 import importlib.util
 import io
 import json
-import subprocess
-import shutil
 import os
+import shutil
+import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -32,12 +32,13 @@ def run(event, **changes):
 
 
 class ReleaseDeliveryTests(unittest.TestCase):
-    def test_reuse_checks_match_the_pinned_workflows_and_sync_job(self):
+    def test_reuse_checks_match_the_shared_scanner_and_sync_job(self):
         workflow = script.parents[1] / "workflows" / release.WORKFLOW
         source = workflow.read_text(encoding="utf-8")
-        scanner = next(path for path, _ in release.TRUSTED_WORKFLOWS
-                       if "/secret-scanning.yml@" in path)
-        self.assertIn(f"uses: {scanner}\n", source)
+        scanner = workflow.parents[1].parent / release.LOCAL_SCANNER
+        self.assertIn(f"uses: ./{release.LOCAL_SCANNER}\n", source)
+        self.assertIn(f"uses: {release.SCAN_ENTRY_POINT}\n", scanner.read_text(encoding="utf-8"))
+        self.assertIn(f"name: {release.SCAN_JOB.split(' / ', 1)[0]}\n", source)
         self.assertIn(f"uses: {release.SYNC_ENTRY_POINT}\n", source)
         self.assertIn(f"name: {release.SYNC_JOB.removesuffix(' / sync / deliver')}\n", source)
 
@@ -52,8 +53,7 @@ class ReleaseDeliveryTests(unittest.TestCase):
                      "prebuiltRun": "42", "prebuiltRunAttempt": "1"},
         }
         with tempfile.TemporaryDirectory() as temp:
-            manifest = Path(temp, "yomiru-web-42-2", "public", "manifest.json")
-            manifest.parent.mkdir(parents=True)
+            manifest = Path(temp, "fixture-manifest.json")
             manifest.write_text(json.dumps(MANIFEST), encoding="utf-8")
             env = {
                 "PATH": os.environ["PATH"], "RUNNER_TEMP": temp,
@@ -95,8 +95,15 @@ class ReleaseDeliveryTests(unittest.TestCase):
                         self.assertEqual(result.returncode, 1, result.stderr)
                         self.assertIn("missing verified prebuilt provenance", result.stderr)
 
-    def test_reuse_requires_successful_pinned_jobs_and_a_settings_fetch_after_dispatch(self):
-        trusted = [{"path": path, "sha": sha} for path, sha in release.TRUSTED_WORKFLOWS]
+    def test_reuse_requires_the_current_shared_scanner_and_a_settings_fetch_after_dispatch(self):
+        scanner_sha = "4" * 40
+        scanner_branch = {"protected": True, "commit": {"sha": scanner_sha}}
+        sync_path, sync_sha = release.TRUSTED_SYNC
+        trusted = [
+            {"path": f"{release.REPO}/{release.LOCAL_SCANNER}@{SHA}", "sha": SHA},
+            {"path": release.SCAN_ENTRY_POINT, "sha": scanner_sha},
+            {"path": sync_path, "sha": sync_sha},
+        ]
         entry_point = {"path": release.SYNC_ENTRY_POINT, "sha": "3" * 40}
         automatic = run("workflow_run", id=2, referenced_workflows=[*trusted, entry_point])
         dispatch = run("workflow_dispatch")
@@ -108,6 +115,8 @@ class ReleaseDeliveryTests(unittest.TestCase):
         def read(path):
             if "/workflows/" in path:
                 return {"workflow_runs": [automatic]}
+            if path == f"repos/{release.HUB_REPO}/branches/main":
+                return scanner_branch
             self.assertTrue(path.endswith("/runs/2/attempts/1/jobs"))
             return {"jobs": jobs}
 
@@ -116,12 +125,18 @@ class ReleaseDeliveryTests(unittest.TestCase):
             {"head_sha": "2" * 40}, {"conclusion": "failure"}, {"head_repository": {"id": 0}},
             {"referenced_workflows": trusted},
             {"referenced_workflows": [*trusted, {**entry_point, "sha": "main"}]},
+            {"referenced_workflows": [*trusted[1:], entry_point]},
+            {"referenced_workflows": [trusted[0], *trusted[2:], entry_point]},
             {"referenced_workflows": [*trusted[:-1], entry_point]},
             {"event": "workflow_dispatch"},
         ):
             with self.subTest(entry=entry), patch.dict(automatic, entry):
                 self.assertIsNone(release.find_reusable_sync(read, dispatch))
         with patch.dict(dispatch, {"run_attempt": 2}):
+            self.assertIsNone(release.find_reusable_sync(read, dispatch))
+        with patch.dict(scanner_branch, {"protected": False}):
+            self.assertIsNone(release.find_reusable_sync(read, dispatch))
+        with patch.dict(scanner_branch["commit"], {"sha": "5" * 40}):
             self.assertIsNone(release.find_reusable_sync(read, dispatch))
         with patch.dict(step, {"started_at": "2026-11-23T11:59:59Z"}):
             self.assertIsNone(release.find_reusable_sync(read, dispatch))
