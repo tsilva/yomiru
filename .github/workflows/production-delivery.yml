@@ -179,7 +179,9 @@ jobs:
           printf 'deployment=%s\n' "$id" >> "$GITHUB_OUTPUT"
   upload:
     needs: stage
-    if: needs.stage.outputs.already-live == 'false'
+    if: >-
+      !cancelled() && needs.stage.result == 'success' &&
+      needs.stage.outputs.already-live == 'false'
     permissions:
       contents: read
       actions: read
@@ -191,11 +193,7 @@ jobs:
   publish:
     name: Stage, verify, and publish the approved release
     needs: [stage, upload]
-    if: >-
-      !cancelled() && needs.stage.result == 'success' &&
-      ((needs.stage.outputs.already-live == 'true' && needs.upload.result == 'skipped') ||
-       (needs.stage.outputs.already-live == 'false' && needs.upload.result == 'success' &&
-        needs.stage.outputs.sentry-artifact != ''))
+    if: ${{ !cancelled() && needs.stage.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: Production
@@ -225,9 +223,17 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           DEPLOYMENT_ID: ${{ needs.stage.outputs.deployment }}
           ALREADY_LIVE: ${{ needs.stage.outputs.already-live }}
+          SENTRY_UPLOAD_RESULT: ${{ needs.upload.result }}
+          SENTRY_ARTIFACT_ID: ${{ needs.stage.outputs.sentry-artifact }}
         run: |
           source .github/scripts/publish-yomiru.sh
           verify_main
-          uploaded=""
-          if [[ "$ALREADY_LIVE" == false ]]; then uploaded="$DEPLOYMENT_ID"; fi
+          case "$ALREADY_LIVE:$SENTRY_UPLOAD_RESULT" in
+            true:skipped) uploaded='' ;;
+            false:success)
+              [[ -n "$SENTRY_ARTIFACT_ID" ]] || fail 'The shared upload has no source-map artifact.'
+              uploaded="$DEPLOYMENT_ID"
+              ;;
+            *) fail 'This release did not complete the shared Sentry upload.' ;;
+          esac
           promote_release "$DEPLOYMENT_ID" "$ALREADY_LIVE" "$uploaded"
