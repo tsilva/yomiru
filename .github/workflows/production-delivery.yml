@@ -140,6 +140,11 @@ jobs:
           prepare_artifact
           vercel build --prod --non-interactive
           verify_artifact
+          # Vercel packages dependency maps with its private Functions. Only
+          # the Vite browser output participates in this Sentry handoff.
+          test ! -L .vercel/output/functions
+          find .vercel/output/functions -name '*.map' \
+            \( -type f -o -type l \) -delete
       - name: Seal browser source maps
         if: steps.prepare.outputs.already_live == 'false'
         uses: tsilva/.github/.github/actions/production-delivery@06fa755dada20369912fb9d391a4d3055f4d1ac2

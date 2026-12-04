@@ -370,7 +370,8 @@ verify the linked project and read public browser build settings. GitHub Actions
 runs `vercel build --prod` on the committed `web` tree. The job checks
 `.vercel/output` for the site, the approved manifest, and the library and subtitle
 functions. The shared Sentry handoff adds Debug IDs, seals the browser source
-maps and removes them from the deployment. The trusted uploader must confirm
+maps and removes them from the deployment. The build also strips source-map
+sidecars packaged with private Vercel Functions. The trusted uploader must confirm
 that Sentry processed the maps for the exact commit before promotion. The
 release job checks the staged deployment, run attempt and public Stremio
 manifest. A retry of an already-live commit verifies that deployment. Otherwise
