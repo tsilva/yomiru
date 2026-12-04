@@ -85,7 +85,11 @@ class ReleaseDeliveryTests(unittest.TestCase):
                             verify_public_release() { printf 'verified %s\n' "$1"; }
                             promote_release dpl_fixture false "$2"
                             """, "test", str(script.with_name("publish-yomiru.sh")), uploaded],
-                        env={**env, "FIXTURE": json.dumps(deployment), "FIXTURE_MANIFEST": str(manifest)},
+                        env={
+                            **env,
+                            "FIXTURE": json.dumps(deployment),
+                            "FIXTURE_MANIFEST": str(manifest),
+                        },
                         capture_output=True, text=True, timeout=5,
                     )
                     if succeeds:
