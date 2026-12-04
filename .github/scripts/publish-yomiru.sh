@@ -15,6 +15,15 @@ fail() { printf '%s\n' "$*" >&2; exit 1; }
   fail 'Dispatch this workflow as the owner with the exact approved main commit.'
 [[ -n "${VERCEL_TOKEN:-}" ]] || fail 'Missing the GitHub Production VERCEL_TOKEN.'
 
+[[ "${GITHUB_RUN_ID:-}" =~ ^[1-9][0-9]{0,17}$ &&
+   "${GITHUB_RUN_ATTEMPT:-}" =~ ^[1-9][0-9]{0,2}$ ]] || fail 'Missing the GitHub workflow run or attempt.'
+archive="${RUNNER_TEMP:?}/yomiru-web-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+manifest="$archive/public/manifest.json"
+
+load_release_version() {
+  version="$(jq -er 'select(.id == "community.yomiru.published") | .version | strings' "$manifest")"
+}
+
 verify_main() {
   local current_sha
   current_sha="$(gh api repos/tsilva/yomiru/git/ref/heads/main --jq .object.sha)"
@@ -42,8 +51,7 @@ public_build_setting() {
     '
 }
 
-build_artifact() (
-  cd "$archive"
+prepare_artifact() {
   mkdir .vercel
   vercel_json "/v9/projects/$project?teamId=$team" |
     jq -e --arg project "$project" --arg team "$team" '
@@ -66,8 +74,9 @@ build_artifact() (
   export VITE_GA_MEASUREMENT_ID VITE_SENTRY_DSN VITE_VERCEL_GIT_COMMIT_SHA="$sha"
   export VERCEL_ENV=production VERCEL_TARGET_ENV=production
   unset VERCEL_TOKEN GH_TOKEN
+}
 
-  vercel build --prod --non-interactive
+verify_artifact() {
   local output=.vercel/output
   if [[ ! -s "$output/config.json" || ! -s "$output/static/index.html" ||
         ! -s "$output/functions/api/library.func/.vc-config.json" ||
@@ -75,7 +84,7 @@ build_artifact() (
      ! cmp -s "$manifest" "$output/static/manifest.json"; then
     fail 'The prebuilt output is missing the site, Vercel Functions, or the approved manifest.'
   fi
-)
+}
 
 deployment_is() {
   jq -e --arg id "$1" --arg project "$project" --arg sha "$sha" --arg version "$version" '
@@ -129,63 +138,80 @@ verify_public_release() {
   fail 'The release is not confirmed on the public domain. Inspect the deployment before retrying.'
 }
 
-verify_main
-archive="$(mktemp -d "$RUNNER_TEMP/yomiru-web.XXXXXXXX")"
-trap 'rm -rf -- "$archive"' EXIT
-git archive --format=tar "$sha:web" | tar -xf - -C "$archive"
-manifest="$archive/public/manifest.json"
-version="$(jq -er 'select(.id == "community.yomiru.published") | .version | strings' "$manifest")"
-current_id="$(live_deployment)" || fail 'Cannot verify the current Vercel production domain.'
-current_release="$(live_release "$current_id")" || fail 'Cannot verify the live release metadata.'
-if deployment_is "$current_id" <<< "$current_release"; then
-  printf '## Release classification\n\nAlready deployed. This retry verifies the existing release.\n\n' \
-    >> "$GITHUB_STEP_SUMMARY"
-  verify_public_release "$current_id"
-  exit 0
-fi
-check_release "$current_release"
 
-# Use deployment metadata to find a prebuilt candidate on reruns, then verify its artifact type below.
-deployments="$(vercel_json "/v6/deployments?teamId=$team&projectId=$project&target=production&limit=20&meta-yomiruReleaseCommit=$sha")" ||
-  fail 'Cannot check for an existing deployment before submitting.'
-id="$(jq -r --arg sha "$sha" --arg version "$version" '
-  [.deployments[] | select(.meta.yomiruReleaseCommit == $sha and .meta.yomiruReleaseVersion == $version
-     and .meta.yomiruBuildMode == "prebuilt"
-     and (.readyState | IN("QUEUED", "INITIALIZING", "BUILDING", "READY")))]
-    | first | .uid // ""
-' <<< "$deployments")"
-if [[ -z "$id" ]]; then
-  build_artifact
+# jq binds $sha through --arg.
+# shellcheck disable=SC2016
+release_provenance='
+  def release_provenance:
+    .meta.yomiruBuildMode == "prebuilt" and .meta.prebuiltCommit == $sha
+    and (.meta.prebuiltRun | strings | test("^[1-9][0-9]{0,17}$"))
+    and (.meta.prebuiltRunAttempt | strings | test("^[1-9][0-9]{0,2}$"));
+'
+
+prepare_release() {
+  local current_id current_release
   verify_main
-  result="$(cd "$archive" && vercel deploy --prebuilt --prod --skip-domain --archive=tgz --yes --non-interactive \
-    --meta "yomiruReleaseCommit=$sha" --meta "yomiruReleaseVersion=$version" --meta yomiruBuildMode=prebuilt)"
-  id="$(jq -er 'select(.status == "ok") | .deployment.id' <<< "$result")"
-fi
-[[ "$id" =~ ^dpl_[A-Za-z0-9]+$ ]] || fail 'Vercel did not return a recognized deployment ID.'
-printf 'Vercel deployment %s for %s\n' "$id" "$sha"
-
-for _ in {1..45}; do
-  deployment="$(vercel_json "/v13/deployments/$id?teamId=$team")" || fail 'Cannot read the staged deployment.'
-  deployment_is "$id" <<< "$deployment" || fail 'The staged deployment does not match the approved release.'
-  state="$(jq -r .readyState <<< "$deployment")"
-  case "$state" in
-    READY)
-      jq -e '.prebuilt == true' <<< "$deployment" >/dev/null || fail 'The staged deployment is missing its prebuilt flag.'
-      break ;;
-    QUEUED|INITIALIZING|BUILDING) sleep 10 ;;
-    ERROR|CANCELED) fail "Vercel build stopped in state $state." ;;
-    *) fail 'Vercel returned an unknown build state.' ;;
-  esac
-done
-[[ "$state" == READY ]] || fail 'Timed out waiting for the staged build.'
-
-current_id="$(live_deployment)" || fail 'Cannot verify the current Vercel production domain.'
-if [[ "$current_id" != "$id" ]]; then
+  mkdir "$archive"
+  git archive --format=tar "$sha:web" | tar -xf - -C "$archive"
+  load_release_version
+  current_id="$(live_deployment)" || fail 'Cannot verify the current Vercel production domain.'
   current_release="$(live_release "$current_id")" || fail 'Cannot verify the live release metadata.'
+  if deployment_is "$current_id" <<< "$current_release"; then
+    jq -e '.prebuilt == true' <<< "$current_release" >/dev/null || fail 'The live deployment is missing its prebuilt flag.'
+    printf '## Release classification\n\nAlready deployed. This retry verifies the existing release.\n\n' \
+      >> "$GITHUB_STEP_SUMMARY"
+    printf 'deployment=%s\nalready_live=true\n' "$current_id" >> "$GITHUB_OUTPUT"
+    return
+  fi
   check_release "$current_release"
-  verify_main
-  [[ "$(live_deployment)" == "$current_id" ]] || fail 'The live deployment changed before promotion.'
-  vercel api "/v10/projects/$project/promote/$id?teamId=$team" --method POST >/dev/null
-fi
 
-verify_public_release "$id"
+  # A staged candidate can only be promoted with the upload from this attempt.
+  printf 'already_live=false\n' >> "$GITHUB_OUTPUT"
+}
+
+promote_release() {
+  local id="$1" already_live="$2" uploaded="$3" deployment state current_id current_release
+  [[ "$id" =~ ^dpl_[A-Za-z0-9]+$ ]] || fail 'Vercel did not return a recognized deployment ID.'
+  mkdir -p "$archive/public"
+  git show "$sha:web/public/manifest.json" > "$manifest"
+  load_release_version
+  printf 'Vercel deployment %s for %s\n' "$id" "$sha"
+
+  if [[ "$already_live" == true ]]; then
+    [[ "$(live_deployment)" == "$id" ]] || fail 'The live deployment changed during release verification.'
+    deployment="$(live_release "$id")" || fail 'Cannot verify the live release metadata.'
+    deployment_is "$id" <<< "$deployment" || fail 'The live deployment does not match the approved release.'
+    jq -e '.prebuilt == true' <<< "$deployment" >/dev/null || fail 'The live deployment is missing its prebuilt flag.'
+    verify_public_release "$id"
+    return
+  fi
+
+  for _ in {1..45}; do
+    deployment="$(vercel_json "/v13/deployments/$id?teamId=$team")" || fail 'Cannot read the staged deployment.'
+    deployment_is "$id" <<< "$deployment" || fail 'The staged deployment does not match the approved release.'
+    state="$(jq -r .readyState <<< "$deployment")"
+    case "$state" in
+      READY)
+        jq -e --arg sha "$sha" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+          --arg uploaded "$uploaded" --arg id "$id" "$release_provenance"'
+            .prebuilt == true and release_provenance and $uploaded == $id
+            and .meta.prebuiltRun == $run and .meta.prebuiltRunAttempt == $attempt
+          ' <<< "$deployment" >/dev/null || fail 'The staged deployment is missing verified prebuilt provenance.'
+        break ;;
+      QUEUED|INITIALIZING|BUILDING) sleep 10 ;;
+      ERROR|CANCELED) fail "Vercel build stopped in state $state." ;;
+      *) fail 'Vercel returned an unknown build state.' ;;
+    esac
+  done
+  [[ "$state" == READY ]] || fail 'Timed out waiting for the staged build.'
+
+  current_id="$(live_deployment)" || fail 'Cannot verify the current Vercel production domain.'
+  if [[ "$current_id" != "$id" ]]; then
+    current_release="$(live_release "$current_id")" || fail 'Cannot verify the live release metadata.'
+    check_release "$current_release"
+    verify_main
+    [[ "$(live_deployment)" == "$current_id" ]] || fail 'The live deployment changed before promotion.'
+    vercel api "/v10/projects/$project/promote/$id?teamId=$team" --method POST >/dev/null
+  fi
+  verify_public_release "$id"
+}

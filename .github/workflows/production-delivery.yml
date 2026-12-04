@@ -75,8 +75,8 @@ jobs:
     secrets:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
 
-  publish:
-    name: Stage, verify, and publish the approved release
+  stage:
+    name: Build and stage the approved release
     needs: [reuse, sync]
     if: >-
       !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
@@ -87,9 +87,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: Production
+    env:
+      YOMIRU_RELEASE_SHA: ${{ inputs.release_sha }}
     permissions:
       contents: read
       actions: read
+    outputs:
+      already-live: ${{ steps.prepare.outputs.already_live }}
+      deployment: ${{ steps.deploy.outputs.deployment || steps.prepare.outputs.deployment }}
+      sentry-artifact: ${{ steps.sentry-artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -114,10 +120,109 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/vercel-cli" --no-save --ignore-scripts --min-release-age=7 \
             vercel@65.4.0 rollup@4.62.2 yaml@2.9.1
           echo "$RUNNER_TEMP/vercel-cli/node_modules/.bin" >> "$GITHUB_PATH"
-      - name: Build and publish the committed web tree
+          echo "YOMIRU_RELEASE_TOOLS=$RUNNER_TEMP/vercel-cli" >> "$GITHUB_ENV"
+      - name: Prepare the committed release
+        id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          YOMIRU_RELEASE_SHA: ${{ inputs.release_sha }}
-          YOMIRU_RELEASE_TOOLS: ${{ runner.temp }}/vercel-cli
-        run: bash .github/scripts/publish-yomiru.sh
+        run: |
+          source .github/scripts/publish-yomiru.sh
+          prepare_release
+      - name: Build the committed web tree
+        if: steps.prepare.outputs.already_live == 'false'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          SENTRY_MAP_HANDOFF: 'true'
+        run: |
+          source .github/scripts/publish-yomiru.sh
+          cd "$archive"
+          prepare_artifact
+          vercel build --prod --non-interactive
+          verify_artifact
+      - name: Seal browser source maps
+        if: steps.prepare.outputs.already_live == 'false'
+        uses: tsilva/.github/.github/actions/production-delivery@06fa755dada20369912fb9d391a4d3055f4d1ac2
+        with:
+          output-directory: ${{ runner.temp }}/yomiru-web-${{ github.run_id }}-${{ github.run_attempt }}/.vercel/output
+          inject-debug-ids: 'true'
+      - name: Publish only the encrypted source-map file
+        if: steps.prepare.outputs.already_live == 'false'
+        id: sentry-artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/sentry-maps-${{ github.run_id }}-${{ github.run_attempt }}.age
+          archive: false
+          if-no-files-found: error
+          retention-days: 1
+      - name: Stage the prebuilt release
+        if: steps.prepare.outputs.already_live == 'false'
+        id: deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          source .github/scripts/publish-yomiru.sh
+          load_release_version
+          verify_main
+          result="$(cd "$archive" && vercel deploy --prebuilt --prod --skip-domain --archive=tgz --yes --non-interactive \
+            --meta "yomiruReleaseCommit=$sha" --meta "yomiruReleaseVersion=$version" --meta yomiruBuildMode=prebuilt \
+            --meta "prebuiltCommit=$sha" --meta "prebuiltRun=$GITHUB_RUN_ID" \
+            --meta "prebuiltRunAttempt=$GITHUB_RUN_ATTEMPT")"
+          id="$(jq -er 'select(.status == "ok") | .deployment.id' <<< "$result")"
+          [[ "$id" =~ ^dpl_[A-Za-z0-9]+$ ]] || fail 'Vercel did not return a recognized deployment ID.'
+          printf 'deployment=%s\n' "$id" >> "$GITHUB_OUTPUT"
+  upload:
+    needs: stage
+    if: needs.stage.outputs.already-live == 'false'
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: tsilva/.github/.github/workflows/production-sentry-upload.yml@06fa755dada20369912fb9d391a4d3055f4d1ac2
+    with:
+      artifact_id: ${{ needs.stage.outputs.sentry-artifact }}
+
+  publish:
+    name: Stage, verify, and publish the approved release
+    needs: [stage, upload]
+    if: >-
+      !cancelled() && needs.stage.result == 'success' &&
+      ((needs.stage.outputs.already-live == 'true' && needs.upload.result == 'skipped') ||
+       (needs.stage.outputs.already-live == 'false' && needs.upload.result == 'success' &&
+        needs.stage.outputs.sentry-artifact != ''))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: Production
+    env:
+      YOMIRU_RELEASE_SHA: ${{ inputs.release_sha }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Install the pinned verification tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/vercel-cli" --no-save --ignore-scripts --min-release-age=7 \
+            vercel@65.4.0 rollup@4.62.2 yaml@2.9.1
+          echo "$RUNNER_TEMP/vercel-cli/node_modules/.bin" >> "$GITHUB_PATH"
+          echo "YOMIRU_RELEASE_TOOLS=$RUNNER_TEMP/vercel-cli" >> "$GITHUB_ENV"
+      - name: Verify and publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          DEPLOYMENT_ID: ${{ needs.stage.outputs.deployment }}
+          ALREADY_LIVE: ${{ needs.stage.outputs.already-live }}
+        run: |
+          source .github/scripts/publish-yomiru.sh
+          verify_main
+          uploaded=""
+          if [[ "$ALREADY_LIVE" == false ]]; then uploaded="$DEPLOYMENT_ID"; fi
+          promote_release "$DEPLOYMENT_ID" "$ALREADY_LIVE" "$uploaded"

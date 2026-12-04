@@ -1,6 +1,9 @@
 import importlib.util
 import io
 import json
+import subprocess
+import shutil
+import os
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -37,6 +40,60 @@ class ReleaseDeliveryTests(unittest.TestCase):
         self.assertIn(f"uses: {scanner}\n", source)
         self.assertIn(f"uses: {release.SYNC_ENTRY_POINT}\n", source)
         self.assertIn(f"name: {release.SYNC_JOB.removesuffix(' / sync / deliver')}\n", source)
+
+    @unittest.skipUnless(shutil.which("bash") and shutil.which("jq"), "requires Bash and jq")
+    def test_promotion_checks_the_originating_upload_attempt(self):
+        project = "prj_XOoHoudrOS7bHy5wrqPSGJivsKXM"
+        deployment = {
+            "id": "dpl_fixture", "projectId": project, "target": "production",
+            "readyState": "READY", "prebuilt": True,
+            "meta": {"yomiruReleaseCommit": SHA, "yomiruReleaseVersion": MANIFEST["version"],
+                     "yomiruBuildMode": "prebuilt", "prebuiltCommit": SHA,
+                     "prebuiltRun": "42", "prebuiltRunAttempt": "1"},
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp, "yomiru-web-42-2", "public", "manifest.json")
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text(json.dumps(MANIFEST), encoding="utf-8")
+            env = {
+                "PATH": os.environ["PATH"], "RUNNER_TEMP": temp,
+                "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REF": "refs/heads/main",
+                "GITHUB_REPOSITORY_ID": str(release.REPO_ID),
+                "GITHUB_ACTOR_ID": str(release.OWNER_ID), "GITHUB_TRIGGERING_ACTOR": "tsilva",
+                "GITHUB_RUN_ID": "42", "GITHUB_RUN_ATTEMPT": "2",
+                "GITHUB_SHA": SHA, "YOMIRU_RELEASE_SHA": SHA, "VERCEL_TOKEN": "fixture",
+            }
+            for name, run_id, attempt, uploaded, succeeds in (
+                ("reused from another run", "41", "1", "", False),
+                ("new upload", "42", "2", "dpl_fixture", True),
+                ("wrong attempt on new upload", "42", "1", "dpl_fixture", False),
+                ("wrong deployment from upload", "42", "2", "dpl_other", False),
+            ):
+                with self.subTest(name=name):
+                    deployment["meta"].update(prebuiltRun=run_id, prebuiltRunAttempt=attempt)
+                    result = subprocess.run(
+                        ["bash", "-c", """
+                            git() {
+                                case "$1" in
+                                  rev-parse) printf '%s\n' "$GITHUB_SHA" ;;
+                                  show) cat "$FIXTURE_MANIFEST" ;;
+                                esac
+                            }
+                            source "$1"
+                            vercel_json() { printf '%s\n' "$FIXTURE"; }
+                            live_deployment() { printf '%s\n' dpl_fixture; }
+                            verify_public_release() { printf 'verified %s\n' "$1"; }
+                            promote_release dpl_fixture false "$2"
+                            """, "test", str(script.with_name("publish-yomiru.sh")), uploaded],
+                        env={**env, "FIXTURE": json.dumps(deployment), "FIXTURE_MANIFEST": str(manifest)},
+                        capture_output=True, text=True, timeout=5,
+                    )
+                    if succeeds:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertIn("verified dpl_fixture", result.stdout)
+                    else:
+                        self.assertEqual(result.returncode, 1, result.stderr)
+                        self.assertIn("missing verified prebuilt provenance", result.stderr)
 
     def test_reuse_requires_successful_pinned_jobs_and_a_settings_fetch_after_dispatch(self):
         trusted = [{"path": path, "sha": sha} for path, sha in release.TRUSTED_WORKFLOWS]

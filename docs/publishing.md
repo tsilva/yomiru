@@ -368,9 +368,12 @@ existing project-scoped `VERCEL_TOKEN` in GitHub's Production environment to
 verify the linked project and read public browser build settings. GitHub Actions
 runs `vercel build --prod` on the committed `web` tree. The job checks
 `.vercel/output` for the site, the approved manifest, and the library and subtitle
-functions. It then stages the prebuilt artifact and verifies the exact deployment
-is ready before promoting it to the public domain. Retries can reuse a matching
-staged prebuilt deployment.
+functions. The shared Sentry handoff adds Debug IDs, seals the browser source
+maps and removes them from the deployment. The trusted uploader must confirm
+that Sentry processed the maps for the exact commit before promotion. The
+release job checks the staged deployment, run attempt and public Stremio
+manifest. A retry of an already-live commit verifies that deployment. Otherwise
+the retry builds and uploads a new candidate for its own attempt.
 
 Web CI and Production delivery share a pnpm package-store cache keyed by
 `web/pnpm-lock.yaml`. Each new deployment builds its artifact from the approved

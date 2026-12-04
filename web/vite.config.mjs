@@ -134,6 +134,7 @@ const browseApi = {
 export default defineConfig({
   build: {
     outDir: "dist/client",
+    sourcemap: process.env.SENTRY_MAP_HANDOFF === "true",
   },
   optimizeDeps: {
     include: ["react", "react-dom/client"],
