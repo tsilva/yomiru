@@ -27,28 +27,9 @@ jobs:
       - run: uv run --locked ruff check .
 
   web:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: tsilva/.github/.github/actions/setup-node-pnpm@aa93a1f3e7d45cc53bdbe13d0c818c5f379c0306
-        with:
-          node-version: "24"
-          working-directory: "web"
-          cache-dependency-path: "web/pnpm-lock.yaml"
-      - run: pnpm run build
-      - name: Test with disposable PostgreSQL
-        run: |
-          pg_bin="$(pg_config --bindir)"
-          test_dir="$(mktemp -d /tmp/yomiru-ci.XXXXXXXX)"
-          trap '"$pg_bin/pg_ctl" -D "$test_dir/data" -m fast -w stop >/dev/null 2>&1 || true; rm -r "$test_dir"' EXIT
-          mkdir "$test_dir/socket"
-          "$pg_bin/initdb" -D "$test_dir/data" --auth=trust --no-locale --encoding=UTF8 >/dev/null
-          "$pg_bin/pg_ctl" -D "$test_dir/data" -l "$test_dir/server.log" \
-            -o "-k $test_dir/socket -c listen_addresses=''" -w start
-          YOMIRU_TEST_PG_SOCKET="$test_dir/socket" node --test tests/*.test.mjs
+    uses: tsilva/.github/.github/workflows/node-pnpm-ci.yml@0838d117e99dd59e0b4c6cf1764ddbb949bb0415
+    with:
+      node-version: '24'
+      working-directory: web
+      cache-dependency-path: web/pnpm-lock.yaml
+      timeout-minutes: 15

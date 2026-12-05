@@ -1,0 +1,19 @@
+name: Run repository checks
+description: Run the repository-specific CI commands.
+runs:
+  using: composite
+  steps:
+  - run: pnpm run build
+    name: pnpm run build
+    shell: bash -e {0}
+    working-directory: web
+  - name: Test with disposable PostgreSQL
+    run: "pg_bin=\"$(pg_config --bindir)\"\ntest_dir=\"$(mktemp -d /tmp/yomiru-ci.XXXXXXXX)\"\
+      \ntrap '\"$pg_bin/pg_ctl\" -D \"$test_dir/data\" -m fast -w stop >/dev/null\
+      \ 2>&1 || true; rm -r \"$test_dir\"' EXIT\nmkdir \"$test_dir/socket\"\n\"$pg_bin/initdb\"\
+      \ -D \"$test_dir/data\" --auth=trust --no-locale --encoding=UTF8 >/dev/null\n\
+      \"$pg_bin/pg_ctl\" -D \"$test_dir/data\" -l \"$test_dir/server.log\" \\\n  -o\
+      \ \"-k $test_dir/socket -c listen_addresses=''\" -w start\nYOMIRU_TEST_PG_SOCKET=\"\
+      $test_dir/socket\" node --test tests/*.test.mjs\n"
+    shell: bash -e {0}
+    working-directory: web
