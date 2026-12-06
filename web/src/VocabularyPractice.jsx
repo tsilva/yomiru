@@ -182,7 +182,10 @@ export function VocabularyPractice({ loadDeck, loadReview, onClose, error, onRet
   }
 
   // Keep the last coherent board while the next vocabulary revision loads.
-  return <dialog className="practice" ref={dialog} aria-labelledby="practice-title" onClose={onClose}
+  return <dialog className="practice" ref={dialog} aria-labelledby="practice-title"
+    onClose={event => {
+      if (event.target === event.currentTarget) onClose(event);
+    }}
     onKeyDown={event => { if (event.key === "Escape") event.preventDefault(); }}>
     <h2 className="sr-only" id="practice-title" ref={heading} tabIndex={-1}>{screenName}</h2>
     <div className="practice__content" data-game="quiz" data-reviewing={reviewing || undefined}>
