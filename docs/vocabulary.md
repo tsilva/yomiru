@@ -98,9 +98,17 @@ pending retries stay intact as you move around the episode.
 The Yomiru fox reveals a pair of subtitles while practice loads. With reduced
 motion enabled, the fox and subtitles stay still. Read the original
 Japanese subtitle with furigana above the kanji and rōmaji below. When source
-alignment is unavailable, the main line uses mixed kana. The question appears
-above four reviewed English choices. The English subtitle appears
+alignment is unavailable, the main line uses mixed kana. In Multiple choice,
+the question appears above four reviewed English choices. The English subtitle appears
 during teaching. Follow each cue’s questions before moving to the next cue.
+
+Use the **Answer mode** menu beneath the timeline to switch between formats
+during episode Practice. In **Recall the meaning**, think of the answer before
+selecting **Show choices**. In **Recall the Japanese**, fill in the blank aloud
+or in your head using the English clue. Select **Show answer**, then **I remembered**
+or **I missed it**. A miss goes into the existing retry queue. Grammar questions
+in this mode use **Show choices**. These modes use the episode’s existing
+reviewed questions and keep the subtitle order.
 
 Two questions can share the same highlight. A meaning question on 分かりません
 credits 分かる. A separate form question credits the shared negative pattern,

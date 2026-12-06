@@ -338,8 +338,17 @@ exclusions to the affected occurrences only. Phrase search across subtitle lines
 Offer two practice modes. **Practice subtitles** opens a title's reviewed
 subtitle exercise in subtitle order. **Review** builds a personal queue across
 reviewed titles. Both modes use the subtitle quiz, with the subtitle line as
-context and four distinct choices with one valid answer. Keep Word Drill and
+context and a prepared answer. Multiple choice uses four distinct choices with
+one valid answer. Keep Word Drill and
 Verb Trainer archived, including saved practice history.
+
+In Practice subtitles, offer **Recall the meaning**, which shows the highlighted
+Japanese before revealing the English choices, and **Recall the Japanese**, which
+blanks the target in the subtitle and its readings and gives its contextual English
+meaning as a clue. Let the learner reveal the Japanese and score their recall.
+Use the meaning recall flow for grammar questions and targets without a usable
+Japanese reading. Both formats reuse the approved questions and follow subtitle
+order with the existing retry schedule.
 
 Use question cards in Ask for Practice subtitles and Review.
 Number completed questions in order and give the current question the next

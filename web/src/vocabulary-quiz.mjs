@@ -148,6 +148,18 @@ function spanText(characters, [start, end] = []) {
   return characters.slice(start, end).join("").trim();
 }
 
+export function japaneseRecallTarget({ questionType, phrase, word, example }) {
+  if (questionType !== "word-meaning" && questionType !== "expression-meaning") return null;
+  const meaning = phrase.targets[word][5]?.[0];
+  const kana = spanText(Array.from(example[1]), example.slice(3, 5));
+  const romaji = spanText(Array.from(example[2]), example.slice(5, 7));
+  if (!meaning || !kana || !romaji) return null;
+
+  const writtenSpan = phrase.japaneseTargets?.[word];
+  const written = spanText(Array.from(phrase.japanese ?? ""), writtenSpan ?? undefined);
+  return { meaning, kana, written, writtenSpan: written ? writtenSpan : undefined };
+}
+
 export function quizChatQuestion({ id, choices, conjugation, englishTarget, example, phrase, word }, written) {
   const toKana = Boolean(conjugation || englishTarget);
   const line = englishTarget ? phrase.translation : example?.[1];

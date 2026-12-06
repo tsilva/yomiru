@@ -5,7 +5,8 @@ import { PracticeWordCard, renderPracticeRuby } from "./PracticeWordCard.jsx";
 import { isPracticeGrammar } from "./practice-deck.mjs";
 import { practiceFurigana } from "./practice-furigana.mjs";
 import { masteryAt, recallReviewDue } from "./vocabulary-practice.mjs";
-import { createSubtitlePractice, quizChatQuestion, quizContextSpans, quizKeys, subtitleOccurrence } from "./vocabulary-quiz.mjs";
+import { createSubtitlePractice, japaneseRecallTarget, quizChatQuestion,
+  quizContextSpans, quizKeys, subtitleOccurrence } from "./vocabulary-quiz.mjs";
 
 const correctFeedbackMs = 350;
 const incorrectFeedbackMs = 500;
@@ -64,14 +65,17 @@ export function JapaneseReadings({ written, kana, romaji, showWritten = true }) 
   </>;
 }
 
-function ContextLine({ text, spans, script, renderWord, renderText, markTarget = true }) {
+function ContextLine({ text, spans, script, renderWord, renderText, markTarget = true, hideTarget = false }) {
   const characters = Array.from(text);
   const part = renderText ?? ((start, end) => characters.slice(start, end).join(""));
   let previousEnd = 0;
   const pieces = spans.map(({ id, index, [script]: [start, end] }, position) => {
     const before = part(previousEnd, start);
-    const word = part(start, end);
     previousEnd = end;
+    if (hideTarget && !id) return <span key={start}>{before}<mark className="practice__recall-blank">
+      <span aria-hidden="true">＿＿</span><span className="sr-only" lang="en">blank</span>
+    </mark></span>;
+    const word = part(start, end);
     const content = id ? renderWord(word, index ?? position, script) : markTarget ? <mark>{word}</mark> : word;
     return <span key={start}>{before}{content}</span>;
   });
@@ -79,7 +83,7 @@ function ContextLine({ text, spans, script, renderWord, renderText, markTarget =
 }
 
 function ContextPrompt({ example, japanese, japaneseTarget, phrase, cardId, answer, progress, asOf,
-  onPeek, onAsk, markTarget, children }) {
+  onPeek, onAsk, markTarget, hideTarget, children }) {
   const [, kana, romaji] = example;
   const [hover, setHover] = useState(null);
   const [focus, setFocus] = useState(null);
@@ -186,10 +190,12 @@ function ContextPrompt({ example, japanese, japaneseTarget, phrase, cardId, answ
       <div className="practice__japanese-readings" lang="ja">
         <strong>{ruby ? <ContextLine text={japanese} spans={japaneseSpans} script="japanese"
           renderText={(start, end) => renderPracticeRuby(japaneseCharacters, ruby.furigana, start, end)}
-          renderWord={renderWord} markTarget={markTarget} />
-          : <ContextLine text={kana} spans={spans} script="kana" renderWord={renderWord} markTarget={markTarget} />}</strong>
+          renderWord={renderWord} markTarget={markTarget} hideTarget={hideTarget} />
+          : <ContextLine text={kana} spans={spans} script="kana" renderWord={renderWord}
+            markTarget={markTarget} hideTarget={hideTarget} />}</strong>
       </div>
-      <span lang="ja-Latn"><ContextLine text={romaji} spans={spans} script="romaji" renderWord={renderWord} markTarget={markTarget} /></span>
+      <span lang="ja-Latn"><ContextLine text={romaji} spans={spans} script="romaji" renderWord={renderWord}
+        markTarget={markTarget} hideTarget={hideTarget} /></span>
     </div>
     {children}
     {word && <PracticeWordCard className="practice__peek-tooltip" id={tooltipId} ref={tooltipRef}
@@ -226,6 +232,8 @@ export function VocabularyQuiz({
   const [chatOpen, setChatOpen] = useState(false);
   const [chatSelection, setChatSelection] = useState(null);
   const [completedAnswers, setCompletedAnswers] = useState([]);
+  const [answerMode, setAnswerMode] = useState("choices");
+  const [revealedQuestion, setRevealedQuestion] = useState(null);
   const chatId = useId();
   const chatButton = useRef(null);
   const newWordLabel = useId();
@@ -360,33 +368,37 @@ export function VocabularyQuiz({
   function answer(index, touch = false) {
     const current = game.current;
     const shown = current.question;
-    const choice = shown?.choices[index];
-    if (!choice || shown.teaching || shown.chosen || current.seeking) return;
+    if (!shown || shown.teaching || shown.chosen || current.seeking || recallHidden) return;
+    const choice = shown.choices[index];
+    if (!japaneseRecall && !choice) return;
 
     const { card, choices } = shown;
-    const correct = choice.id === card.id;
+    const correct = japaneseRecall ? index === 0 : choice.id === card.id;
     const firstAttempt = !shown.missedChoices.length && !retries.hasAttempted(shown.occurrence);
     if (firstAttempt && !shown.chatAssisted) {
       const lastTurn = current.lastPlayed.get(card.id) ?? -Infinity;
       const review = reviewing ? !shown.introducing : shown.delayedReview;
-      saveOutcome(shown, { correct, choices: choices.length, spaced: current.turn - lastTurn >= 2, review });
+      saveOutcome(shown, { correct, choices: japaneseRecall ? 2 : choices.length,
+        spaced: current.turn - lastTurn >= 2, review });
       current.lastPlayed.set(card.id, current.turn);
     }
     if (firstAttempt) current.turn++;
-    const missedChoices = correct || shown.missedChoices.includes(index) ? shown.missedChoices : [...shown.missedChoices, index];
+    const missedChoices = japaneseRecall || correct || shown.missedChoices.includes(index)
+      ? shown.missedChoices : [...shown.missedChoices, index];
     if (shown.occurrence) retries.record({ ...shown, missedChoices }, correct, current.turn);
     if (touch) navigator.vibrate?.(tapVibrationMs);
     if (!reviewing && !correct) onComboOutcome("miss");
     if (!reviewing && correct && !shown.peeked && !shown.chatAssisted && firstAttempt) onComboOutcome("correct");
     if (correct) {
-      const answered = { ...makeChatQuestion(shown), correctChoice: index, missedChoices };
+      const answered = { ...makeChatQuestion(shown), correctChoice: index, missedChoices: japaneseRecall ? [] : missedChoices };
       setCompletedAnswers(previous => [...previous, { ...answered, number: previous.length + 1 }]);
       playSuccessSound();
     }
     const correctChoice = choices.find(option => option.id === card.id);
-    setAnnouncement(correct ? "Correct." : reviewing ? "Incorrect. Try again."
-      : `Incorrect. Correct answer: ${correctChoice.meaning ?? correctChoice.kana}.`);
-    current.question = { ...shown, chosen: choice.id, feedback: correct ? "correct" : "incorrect",
+    setAnnouncement(japaneseRecall ? correct ? "Recalled." : "This answer will come up again."
+      : correct ? "Correct." : reviewing ? "Incorrect. Try again."
+        : `Incorrect. Correct answer: ${correctChoice.meaning ?? correctChoice.kana}.`);
+    current.question = { ...shown, chosen: japaneseRecall ? "self-check" : choice.id, feedback: correct ? "correct" : "incorrect",
       missedChoices };
     setQuestion(current.question);
     current.timer = setTimeout(() => {
@@ -418,21 +430,37 @@ export function VocabularyQuiz({
       if (index === 0) teach();
       return;
     }
+    if (recallHidden) {
+      if (index === 0) revealRecall();
+      return;
+    }
+    if (japaneseRecall && index > 1) return;
     answer(index);
+  }
+
+  function revealRecall() {
+    if (game.current.seeking || !questionId) return;
+    setRevealedQuestion(questionId);
+    board.current?.focus({ preventScroll: true });
   }
 
   const shown = question;
   const phrase = shown?.phrase;
   const teaching = shown?.teaching;
-  const englishTarget = teaching ? undefined : shown?.englishTarget;
+  const recall = !reviewing && shown && !teaching && answerMode !== "choices";
+  const japaneseRecall = recall && answerMode === "japanese" ? japaneseRecallTarget(shown) : null;
+  const recallHidden = recall && revealedQuestion !== questionId;
+  const hideTarget = Boolean(japaneseRecall && recallHidden);
+  const englishTarget = teaching || japaneseRecall ? undefined : shown?.englishTarget;
   const japaneseChoices = Boolean(englishTarget);
   const replayingCue = subtitles.hasReplay(phrase?.cue);
-  const instruction = shown && instructions[shown.questionType];
+  const instruction = japaneseRecall ? recallHidden ? "Recall the missing Japanese." : "Did you recall the Japanese?"
+    : shown && instructions[shown.questionType];
   const showTranslation = !instruction && !reviewing && (!replayingCue || teaching || englishTarget);
   const presented = shown ?? lastQuestion;
   const timeline = presented?.phrase;
   const assessed = shown && !teaching && !shown.chosen ? shown.id : null;
-  const activeQuestion = shown && !teaching && (reviewing ? shown.feedback !== "correct" : !shown.chosen)
+  const activeQuestion = shown && !teaching && !recallHidden && (reviewing ? shown.feedback !== "correct" : !shown.chosen)
     ? makeChatQuestion(shown) : undefined;
   const previousPhrase = !reviewing && game.current.previousPhrase;
   const previous = Boolean(chatSelection?.previous && previousPhrase);
@@ -449,7 +477,9 @@ export function VocabularyQuiz({
   }
 
   function makeChatQuestion(question) {
-    return quizChatQuestion(question, writtenPrompt(question));
+    const card = quizChatQuestion(question, writtenPrompt(question));
+    return japaneseRecall ? { ...card, toKana: true, prompt: japaneseRecall.meaning,
+      choices: [japaneseRecall.written || japaneseRecall.kana] } : card;
   }
 
   function chatContext(line, word) {
@@ -498,6 +528,15 @@ export function VocabularyQuiz({
         label={media === "episode" ? "Episode" : "Movie"} onJump={jumpToPhrase} />,
       round,
       source: reviewing && shown && { title: shown.title, time: phrase?.time },
+      answerModeControl: !reviewing && shown && <select className="practice__answer-mode" aria-label="Answer mode"
+        value={answerMode} disabled={seeking || Boolean(shown.chosen)} onChange={event => {
+          setAnswerMode(event.target.value);
+          setRevealedQuestion(null);
+        }}>
+        <option value="choices">Multiple choice</option>
+        <option value="meaning">Recall the meaning</option>
+        <option value="japanese">Recall the Japanese</option>
+      </select>,
       chatToggle: context && { button: chatButton, id: chatId, open: chatOpen,
         onToggle: chatOpen ? closeChat : () => openChat() },
     })}
@@ -511,14 +550,15 @@ export function VocabularyQuiz({
       data-japanese-answers={japaneseChoices || undefined}
       ref={board} tabIndex={-1}>
       <div className="practice__quiz-prompt">
-        <ContextPrompt key={shown.id} example={shown.example} cardId={shown.card.id}
+        <ContextPrompt key={`${shown.id}:${answerMode}`} example={shown.example} cardId={shown.card.id}
           answer={shown.choices.find(choice => choice.id === shown.card.id)?.meaning}
           japanese={writtenPrompt(shown)} phrase={phrase}
-          japaneseTarget={englishTarget ? undefined : phrase.japaneseTargets?.[shown.word]}
-          markTarget={!englishTarget} progress={progress} asOf={asOf}
-          onPeek={(reviewing || !replayingCue) && !teaching && !englishTarget && !shown.delayedReview
+          japaneseTarget={japaneseRecall ? japaneseRecall.writtenSpan : englishTarget ? undefined : phrase.japaneseTargets?.[shown.word]}
+          markTarget={!englishTarget} hideTarget={hideTarget} progress={progress} asOf={asOf}
+          onPeek={(reviewing || !replayingCue) && !teaching && !englishTarget && !recallHidden && !japaneseRecall && !shown.delayedReview
             ? peekAtWord : undefined}
           onAsk={context ? openChat : undefined}>
+          {japaneseRecall && <p className="practice__quiz-translation" id="practice-recall-clue" lang="en">{japaneseRecall.meaning}</p>}
           {showTranslation && <p id="practice-translation" className="practice__quiz-translation" lang="en">
             {englishTarget ? <ContextLine text={phrase.translation} spans={[{ english: englishTarget }]} script="english" />
               : phrase.translation ?? "English translation unavailable."}
@@ -541,6 +581,19 @@ export function VocabularyQuiz({
               <span lang="en">{phrase.targets[shown.word][5]?.[0] ?? shown.card.meaning}</span>
             </span>
           </button>
+        </div> : recallHidden ? <div className="practice__quiz-teaching">
+          <button type="button" className="practice__quiz-choice practice__quiz-teach"
+            aria-describedby={hideTarget ? "practice-prompt practice-recall-clue" : "practice-instruction practice-prompt"}
+            aria-keyshortcuts={seeking ? undefined : quizKeys[0]} aria-disabled={seeking || undefined} onClick={revealRecall}>
+            <span className="practice__quiz-choice-face"><kbd aria-hidden="true">{quizKeys[0]}</kbd>
+              {japaneseRecall ? "Show answer" : "Show choices"}</span>
+          </button>
+        </div> : japaneseRecall ? <div className="practice__quiz-choices practice__quiz-self-check" role="group"
+          aria-labelledby="practice-instruction" aria-describedby="practice-prompt practice-recall-clue">
+          <QuizAnswer index={0} locked={Boolean(shown.chosen || seeking)} onPick={answer}
+            feedback={shown.feedback === "correct" ? "correct" : undefined}>I remembered</QuizAnswer>
+          <QuizAnswer index={1} locked={Boolean(shown.chosen || seeking)} onPick={answer}
+            feedback={shown.feedback === "incorrect" ? "incorrect" : undefined}>I missed it</QuizAnswer>
         </div> : <div className="practice__quiz-choices" role="group"
           aria-label={englishTarget ? "Choose the Japanese word" : "Choose the English meaning"}
           aria-describedby={instruction || shown.retry ? "practice-instruction practice-prompt"
@@ -559,14 +612,15 @@ export function VocabularyQuiz({
         </div>}
       </div>
     </div>}
-    <span className="practice__announcement" aria-live="polite">
+    {hideTarget ? <span className="practice__announcement" aria-live="polite">Recall the missing Japanese. {japaneseRecall.meaning}</span>
+    : <span className="practice__announcement" aria-live="polite">
       <span lang="ja">{phrase?.kana}</span>{" "}
       <span lang="ja-Latn">{phrase?.romaji}</span>{" "}
       <span lang="en">{showTranslation && phrase?.translation}</span>{" "}
       {englishTarget ? <span lang="en">{Array.from(phrase.translation).slice(...englishTarget).join("")}</span>
         : <span lang="ja">{shown && Array.from(shown.example[1])
           .slice(shown.example[3], shown.example[4]).join("")}</span>}
-    </span>
+    </span>}
     <span className="practice__announcement" role="status">{announcement}</span>
     {chatStarted && context && <PracticeChat id={chatId} context={context} activeQuestion={activeQuestion} completedAnswers={completedAnswers}
       open={chatOpen} alternate={previousPhrase && (previous ? "Current line" : "Previous line")}

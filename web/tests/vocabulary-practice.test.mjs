@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { gradePracticeCard, markPracticeTaught, masteryAt, nextPracticeCards, practiceCards, presentPracticeCard,
   recallReviewDue, selectionPracticeStats, upgradePracticeProgress } from "../src/vocabulary-practice.mjs";
-import { createSubtitlePractice, episodeStopAt, nextPhraseQuestion, quizChatQuestion, subtitleOccurrence } from "../src/vocabulary-quiz.mjs";
+import { createSubtitlePractice, episodeStopAt, japaneseRecallTarget, nextPhraseQuestion,
+  quizChatQuestion, subtitleOccurrence } from "../src/vocabulary-quiz.mjs";
 import { deckPracticeStats, episodePracticePhrases, toPracticeCard } from "../src/practice-deck.mjs";
 import { reviewedVocabularyProgress, vocabularyProgressForWords } from "../src/library-mastery.mjs";
 
@@ -36,6 +37,18 @@ test("episode seeking snaps to the nearest subtitle and includes zero and the la
   assert.equal(episodeStopAt(stops, 7_500), stops[0]);
   assert.equal(episodeStopAt(stops, 7_501), stops[1]);
   assert.equal(episodeStopAt(stops, 90_000), stops[2]);
+});
+
+test("Japanese recall reuses the reviewed occurrence and falls back when spelling cannot be aligned", () => {
+  const phrase = { japanese: "🎵海を見た。", japaneseTargets: [[1, 2]],
+    targets: [["sea", 1, 3, 0, 3, ["the sea", "the river"]]] };
+  const example = ["cue-1", "🎵うみをみた。", "umi o mita", 1, 3, 0, 3];
+  const question = { questionType: "word-meaning", phrase, word: 0, example };
+  assert.deepEqual(japaneseRecallTarget(question), { meaning: "the sea", kana: "うみ", written: "海", writtenSpan: [1, 2] });
+  assert.deepEqual(japaneseRecallTarget({ ...question, phrase: { ...phrase, japaneseTargets: [[1, 20]] } }),
+    { meaning: "the sea", kana: "うみ", written: "", writtenSpan: undefined });
+  assert.equal(japaneseRecallTarget({ ...question, questionType: "verb-form" }), null);
+  assert.equal(japaneseRecallTarget({ ...question, example: example.slice(0, -1) }), null);
 });
 
 function review(previous, at, { correct = true, choices = 4, spaced = true, delayed = false, answer = card } = {}) {

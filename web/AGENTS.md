@@ -172,8 +172,10 @@ Use a two-by-two answer grid on narrow screens and a single row when a short
 screen has enough width. In the
 quiz, keep answers at the bottom of the viewport and center the subtitle prompt
 in the space above them in every quiz mode. Highlights, feedback and tooltips
-should leave the prompt in place. Show multiple answer choices on every question,
-including delayed reviews. Show four choices in episode Practice, prefer related
+should leave the prompt in place. Keep the Answer mode selector below the
+episode timeline. In recall modes, reveal choices or the self-check only after
+the learner requests them. Show four choices in episode Multiple choice and
+after revealing English choices, prefer related
 distractors, and randomize the direction on each new question. Use original
 Japanese as the largest reading, with aligned furigana above the kanji and
 rōmaji below. Use kana as the main line when an aligned source highlight is
