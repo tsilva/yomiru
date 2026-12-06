@@ -110,6 +110,12 @@ furigana above kanji and rōmaji underneath. Grammar questions and items with
 too few Japanese choices use the English choices. Both formats follow
 subtitle order and revisit misses.
 
+**Phrase translation** alternates between choosing the English translation
+of a full Japanese subtitle and choosing the matching Japanese writing from
+an English prompt in blue. Its four choices stack vertically. Japanese
+choices show furigana above kanji and rōmaji below. Phrase answers are graded
+separately from word mastery.
+
 Two questions can share the same highlight. A meaning question on 分かりません
 credits 分かる. A separate form question credits the shared negative pattern,
 which you can also practice with other verbs. A question on a complete

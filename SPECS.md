@@ -342,15 +342,23 @@ context and a prepared answer. Multiple choice uses four distinct choices with
 one valid answer. Keep Word Drill and
 Verb Trainer archived, including saved practice history.
 
-Offer two answer formats in Practice subtitles. **Multiple choice** shows the
+Offer three answer formats in Practice subtitles. **Multiple choice** shows the
 highlighted Japanese and four reviewed English choices. **Recall the Japanese**
 blanks the target in the subtitle and its readings, gives its contextual English
 meaning as a clue, and shows four Japanese choices with furigana above kanji
 and rōmaji below each choice.
 Grade the selected answer and show the original subtitle during feedback.
 Use the English choices for grammar questions and when four distinct Japanese
-choices cannot be formed from the available data. Both formats reuse the
+choices cannot be formed from the available data. Both word formats reuse the
 approved questions and follow subtitle order with the existing retry schedule.
+
+**Phrase translation** uses the full Japanese subtitle and its paired English
+translation. Alternate between choosing the English meaning of the Japanese
+phrase and choosing the original Japanese writing for the English prompt.
+Use the English clue color for the English prompt. Stack four distinct choices
+vertically. Show furigana above kanji and rōmaji below each Japanese choice.
+Follow subtitle order and revisit
+misses. Grade the phrase as a whole without changing individual word mastery.
 
 Use question cards in Ask for Practice subtitles and Review.
 Number completed questions in order and give the current question the next

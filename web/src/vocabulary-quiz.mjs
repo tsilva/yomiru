@@ -299,7 +299,46 @@ export function subtitleOccurrence(phrase, word) {
   return JSON.stringify([phrase.cue, word]);
 }
 
-function createSubtitleRetries() {
+export function subtitlePhraseQuestion({ phrases, previousPhrases = [] }, line, englishFirst, skip) {
+  const normalize = text => text.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  function pair(phrase) {
+    const written = phrase.japanese ?? "";
+    const meaning = phrase.translation?.trim() ?? "";
+    const kana = phrase.kana ?? "";
+    const romaji = phrase.romaji?.trim() ?? "";
+    const writtenKey = normalize(written);
+    const meaningKey = normalize(meaning);
+    const readingKey = normalize(hiraganaKey(kana));
+    return writtenKey && meaningKey && readingKey && romaji && {
+      id: phrase.cue, written, meaning, kana, romaji, writtenKey, meaningKey, readingKey,
+      targets: phrase.targets, japaneseTargets: phrase.japaneseTargets, readingHints: phrase.readingHints,
+    };
+  }
+  const current = phrases.map(pair);
+  const prior = previousPhrases.map(pair).filter(Boolean);
+  const available = current.filter(Boolean);
+  const choiceKey = englishFirst ? "writtenKey" : "meaningKey";
+  for (; line < phrases.length; line++) {
+    const phrase = phrases[line];
+    const correct = current[line];
+    if (!correct || skip?.(phrase)) continue;
+    const size = correct[choiceKey].length;
+    const distance = item => Math.abs(item[choiceKey].length - size);
+    const byLength = (a, b) => distance(a) - distance(b);
+    const choices = [correct];
+    for (const candidate of [...available.slice().sort(byLength), ...prior.slice().sort(byLength)]) {
+      if (choices.some(used => candidate.id === used.id || candidate.writtenKey === used.writtenKey
+        || candidate.meaningKey === used.meaningKey || (candidate.readingKey && candidate.readingKey === used.readingKey))) continue;
+      choices.push(candidate);
+      if (choices.length === quizKeys.length) {
+        return { phrase, line, englishFirst, wholePhrase: true, choices: shufflePracticeItems(choices) };
+      }
+    }
+  }
+  return null;
+}
+
+export function createSubtitleRetries() {
   const attempted = new Set();
   const missed = new Map();
   let lastRetry = -Infinity;

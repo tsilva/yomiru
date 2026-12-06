@@ -858,8 +858,11 @@ p.practice__review-result { margin: 0; }
   text-align: center;
 }
 
-.practice__quiz-translation {
+.practice__quiz-translation, .practice__phrase-prompt[lang="en"] {
   color: #a8e6ff;
+}
+
+.practice__quiz-translation {
   font-size: clamp(.95rem, 2.6svh, 1.3rem);
   text-align: center;
   overflow-wrap: anywhere;
@@ -900,6 +903,35 @@ p.practice__review-result { margin: 0; }
   grid-auto-rows: minmax(var(--answer-height), auto);
   gap: var(--answer-gap);
 }
+
+.practice__quiz[data-phrase-quiz] {
+  --answer-height: clamp(44px, 7svh, 70px);
+}
+
+.practice__quiz[data-phrase-quiz] .practice__quiz-choices {
+  grid-template-columns: minmax(0, 1fr);
+  inline-size: min(100%, 56rem);
+  margin-inline: auto;
+}
+
+.practice__quiz[data-phrase-quiz] .practice__quiz-choice-face {
+  padding: .5rem clamp(1.75rem, 3.75vw, 3rem);
+}
+
+.practice__phrase-prompt {
+  display: grid;
+  justify-items: center;
+  gap: .3em;
+  font-size: clamp(1.15rem, min(5vw, 6svh), 2.8rem);
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.practice__phrase-prompt rt { font-size: .5em; }
+.practice__phrase-prompt > span { font-size: .72em; color: #d8d1e3; }
 
 .practice__recall-choice {
   display: grid;

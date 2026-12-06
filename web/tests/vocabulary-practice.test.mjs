@@ -3,7 +3,7 @@ import test from "node:test";
 import { gradePracticeCard, markPracticeTaught, masteryAt, nextPracticeCards, practiceCards, presentPracticeCard,
   recallReviewDue, selectionPracticeStats, upgradePracticeProgress } from "../src/vocabulary-practice.mjs";
 import { createSubtitlePractice, episodeStopAt, japaneseRecallQuestion, nextPhraseQuestion,
-  quizChatQuestion, subtitleOccurrence } from "../src/vocabulary-quiz.mjs";
+  quizChatQuestion, subtitleOccurrence, subtitlePhraseQuestion } from "../src/vocabulary-quiz.mjs";
 import { deckPracticeStats, episodePracticePhrases, toPracticeCard } from "../src/practice-deck.mjs";
 import { reviewedVocabularyProgress, vocabularyProgressForWords } from "../src/library-mastery.mjs";
 
@@ -62,6 +62,29 @@ test("Japanese recall uses the reviewed form and rejects homophones, synonyms an
   const unaligned = japaneseRecallQuestion({ ...question, phrase: { ...phrase, japaneseTargets: [[1, 20]] } }, deck);
   assert.equal(unaligned.writtenSpan, undefined);
   assert.equal(unaligned.choices.find(choice => choice.id === "sea").kana, "うみ");
+});
+
+test("phrase translation keeps cue order and offers four distinct pairs in either direction", () => {
+  const first = { cue: "c1", japanese: "月が見える。", kana: "つきがみえる。", romaji: "tsuki ga mieru", translation: "I can see the moon." };
+  const duplicateEnglish = { cue: "c2", japanese: "月が見えます。", kana: "つきがみえます。", romaji: "tsuki ga miemasu", translation: "I can see the moon!" };
+  const duplicateJapanese = { ...first, cue: "c3", translation: "The moon is visible." };
+  const unpaired = { cue: "c4", japanese: "窓を開ける。", translation: "Open the window." };
+  const second = { cue: "c5", japanese: "静かな夜だ。", kana: "しずかなよるだ。", romaji: "shizuka na yoru da", translation: "It's a quiet night." };
+  const third = { cue: "c6", japanese: "風が止んだ。", kana: "かぜがやんだ。", romaji: "kaze ga yanda", translation: "The wind died down." };
+  const fourth = { cue: "c7", japanese: "灯りを消した。", kana: "あかりをけした。", romaji: "akari o keshita", translation: "I turned off the light." };
+  const deck = { phrases: [first, duplicateEnglish, duplicateJapanese, unpaired, second, third], previousPhrases: [fourth] };
+
+  const japanesePrompt = subtitlePhraseQuestion(deck, 0, false);
+  assert.equal(japanesePrompt.phrase, first);
+  assert.equal(japanesePrompt.englishFirst, false);
+  assert.deepEqual(japanesePrompt.choices.map(({ id }) => id).sort(), ["c1", "c5", "c6", "c7"]);
+  const englishPrompt = subtitlePhraseQuestion(deck, 3, true);
+  assert.equal(englishPrompt.phrase, second);
+  assert.equal(englishPrompt.englishFirst, true);
+  assert.equal(englishPrompt.choices.filter(({ written }) => written === second.japanese).length, 1);
+  assert.ok(englishPrompt.choices.every(({ kana, romaji }) => kana && romaji));
+  assert.equal(subtitlePhraseQuestion(deck, 4, false, phrase => phrase === second).phrase, third);
+  assert.equal(subtitlePhraseQuestion({ phrases: [first, duplicateEnglish, duplicateJapanese] }, 0, false), null);
 });
 
 function review(previous, at, { correct = true, choices = 4, spaced = true, delayed = false, answer = card } = {}) {

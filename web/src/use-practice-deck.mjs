@@ -87,7 +87,7 @@ export function usePracticeDeck(load, progress, reviewing, stars, available) {
   async function loadPhrasePage(after, signal) {
     const result = await load("practice-page", { after }, signal, "phrase");
     if (!signal.aborted) setDeck(previous => ({ ...previous, cards: result.cards.map(toPracticeCard),
-      phrases: episodePracticePhrases(result.phrases), next: result.next }));
+      previousPhrases: previous.phrases, phrases: episodePracticePhrases(result.phrases), next: result.next }));
   }
 
   async function seek(after) {
