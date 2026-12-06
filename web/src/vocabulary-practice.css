@@ -901,13 +901,15 @@ p.practice__review-result { margin: 0; }
   gap: var(--answer-gap);
 }
 
-.practice__quiz-choices.practice__quiz-self-check {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  inline-size: min(100%, 630px);
-  min-block-size: calc(var(--answer-height) * var(--answer-rows) + var(--answer-gap) * (var(--answer-rows) - 1));
-  align-content: end;
-  margin-inline: auto;
+.practice__recall-choice {
+  max-inline-size: 100%;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  text-align: center;
+  text-wrap: balance;
 }
+
+.practice__recall-choice rt { font-size: .55em; }
 
 .practice__quiz-choice {
   --choice-depth: 4px;

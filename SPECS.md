@@ -342,13 +342,14 @@ context and a prepared answer. Multiple choice uses four distinct choices with
 one valid answer. Keep Word Drill and
 Verb Trainer archived, including saved practice history.
 
-In Practice subtitles, offer **Recall the meaning**, which shows the highlighted
-Japanese before revealing the English choices, and **Recall the Japanese**, which
-blanks the target in the subtitle and its readings and gives its contextual English
-meaning as a clue. Let the learner reveal the Japanese and score their recall.
-Use the meaning recall flow for grammar questions and targets without a usable
-Japanese reading. Both formats reuse the approved questions and follow subtitle
-order with the existing retry schedule.
+Offer two answer formats in Practice subtitles. **Multiple choice** shows the
+highlighted Japanese and four reviewed English choices. **Recall the Japanese**
+blanks the target in the subtitle and its readings, gives its contextual English
+meaning as a clue, and shows four Japanese choices with furigana above kanji.
+Grade the selected answer and show the original subtitle during feedback.
+Use the English choices for grammar questions and when four distinct Japanese
+choices cannot be formed from the available data. Both formats reuse the
+approved questions and follow subtitle order with the existing retry schedule.
 
 Use question cards in Ask for Practice subtitles and Review.
 Number completed questions in order and give the current question the next
@@ -442,9 +443,9 @@ seeking across the full subtitle timeline and preserve mastery and pending
 retries. Keep the vocabulary progress bar above the scrubber. Omit the visible
 scrubber label and leave room between the current time and the drag handle.
 
-Practice subtitles and Review share the same approved Japanese-to-English
-questions. Show the Japanese subtitle and highlight the target. Shuffle its
-four prepared English choices. Each question tests one vocabulary entry or
+Practice subtitles and Review share the same approved questions. For English
+choices, show the Japanese subtitle, highlight the target, and shuffle its four
+prepared choices. Each question tests one vocabulary entry or
 grammar pattern. The four question types cover word meaning, expression
 meaning, verb form, and grammar function. Highlight spans may overlap, so a
 question about the meaning of an inflected verb can share a span with a

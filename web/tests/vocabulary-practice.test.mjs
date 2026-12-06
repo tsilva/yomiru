@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { gradePracticeCard, markPracticeTaught, masteryAt, nextPracticeCards, practiceCards, presentPracticeCard,
   recallReviewDue, selectionPracticeStats, upgradePracticeProgress } from "../src/vocabulary-practice.mjs";
-import { createSubtitlePractice, episodeStopAt, japaneseRecallTarget, nextPhraseQuestion,
+import { createSubtitlePractice, episodeStopAt, japaneseRecallQuestion, nextPhraseQuestion,
   quizChatQuestion, subtitleOccurrence } from "../src/vocabulary-quiz.mjs";
 import { deckPracticeStats, episodePracticePhrases, toPracticeCard } from "../src/practice-deck.mjs";
 import { reviewedVocabularyProgress, vocabularyProgressForWords } from "../src/library-mastery.mjs";
@@ -39,16 +39,29 @@ test("episode seeking snaps to the nearest subtitle and includes zero and the la
   assert.equal(episodeStopAt(stops, 90_000), stops[2]);
 });
 
-test("Japanese recall reuses the reviewed occurrence and falls back when spelling cannot be aligned", () => {
-  const phrase = { japanese: "🎵海を見た。", japaneseTargets: [[1, 2]],
-    targets: [["sea", 1, 3, 0, 3, ["the sea", "the river"]]] };
-  const example = ["cue-1", "🎵うみをみた。", "umi o mita", 1, 3, 0, 3];
-  const question = { questionType: "word-meaning", phrase, word: 0, example };
-  assert.deepEqual(japaneseRecallTarget(question), { meaning: "the sea", kana: "うみ", written: "海", writtenSpan: [1, 2] });
-  assert.deepEqual(japaneseRecallTarget({ ...question, phrase: { ...phrase, japaneseTargets: [[1, 20]] } }),
-    { meaning: "the sea", kana: "うみ", written: "", writtenSpan: undefined });
-  assert.equal(japaneseRecallTarget({ ...question, questionType: "verb-form" }), null);
-  assert.equal(japaneseRecallTarget({ ...question, example: example.slice(0, -1) }), null);
+test("Japanese recall uses the reviewed form and rejects homophones, synonyms and words visible in the cue", () => {
+  const phrase = { cue: "cue-1", japanese: "🎵海を見た。", kana: "🎵うみをみた。", romaji: "umi o mita",
+    japaneseTargets: [[1, 2]], targets: [["sea", 1, 3, 0, 3, ["the sea", "the river"]]],
+    peeks: [["see", "saw"]] };
+  const cards = practiceCards([
+    ["sea", "海", "うみ", "umi", "the sea"], ["river", "川", "かわ", "kawa", "the river"],
+    ["lake", "湖", "みずうみ", "mizuumi", "lake"], ["pond", "池", "いけ", "ike", "pond"],
+    ["synonym", "海原", "うなばら", "unabara", "the sea"], ["homophone", "産み", "うみ", "umi", "birth"],
+    ["see", "見た", "みた", "mita", "saw"], ["id", "ID", "アイディー", "aidii", "identification"],
+  ].map(([id, word, reading, romaji, meaning]) => ({ id, word, reading, romaji, meanings: [meaning], pos: "名詞", count: 1 })));
+  const question = { questionType: "word-meaning", phrase, word: 0, card: cards[0] };
+  const deck = { phrases: [phrase], cards, supplemental: new Map(cards.map(candidate => [candidate.id, candidate])) };
+  const recall = japaneseRecallQuestion(question, deck);
+  assert.equal(recall.meaning, "the sea");
+  assert.deepEqual(recall.writtenSpan, [1, 2]);
+  assert.deepEqual(recall.choices.map(choice => choice.id).sort(), ["lake", "pond", "river", "sea"]);
+  assert.deepEqual(recall.choices.find(choice => choice.id === "sea"), { id: "sea", kana: "うみ", romaji: "umi", written: "海" });
+  assert.equal(japaneseRecallQuestion({ ...question, questionType: "verb-form" }, deck), null);
+  assert.equal(japaneseRecallQuestion(question, { ...deck, supplemental: new Map() }), null);
+
+  const unaligned = japaneseRecallQuestion({ ...question, phrase: { ...phrase, japaneseTargets: [[1, 20]] } }, deck);
+  assert.equal(unaligned.writtenSpan, undefined);
+  assert.equal(unaligned.choices.find(choice => choice.id === "sea").kana, "うみ");
 });
 
 function review(previous, at, { correct = true, choices = 4, spaced = true, delayed = false, answer = card } = {}) {

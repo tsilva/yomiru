@@ -173,11 +173,10 @@ screen has enough width. In the
 quiz, keep answers at the bottom of the viewport and center the subtitle prompt
 in the space above them in every quiz mode. Highlights, feedback and tooltips
 should leave the prompt in place. Keep the Answer mode selector below the
-episode timeline. In recall modes, reveal choices or the self-check only after
-the learner requests them. Show four choices in episode Multiple choice and
-after revealing English choices, prefer related
-distractors, and randomize the direction on each new question. Use original
-Japanese as the largest reading, with aligned furigana above the kanji and
+episode timeline. Show four choices for Multiple choice and Recall the
+Japanese. Prefer related distractors. In Recall the Japanese, blank the tested
+span until feedback and use furigana above kanji in the Japanese options. Use
+original Japanese as the largest reading, with aligned furigana above the kanji and
 rōmaji below. Use kana as the main line when an aligned source highlight is
 unavailable. Give answer buttons a
 shallow raised edge and a quick press and release. Compact the controls and
@@ -194,10 +193,10 @@ then advance. Revisit misses at their original subtitles between new questions
 and resume forward progress afterwards. Review lets learners retry in place.
 Highlight the target in violet with an underline in the question language.
 Apply Japanese highlights to the main reading and rōmaji. Keep
-the full subtitles visible in episode Practice and use the Verb Trainer card
-format for Japanese choices, using four distinct forms from the current subtitle.
-Use Japanese-to-English when the subtitle lacks enough plausible Japanese
-distractors. Place the question instruction just above the choices. In Japanese-to-English
+the full subtitles visible in episode Multiple choice. In Recall the Japanese,
+reuse the available reviewed forms for distinct choices. Use Japanese-to-English
+when there are too few plausible Japanese distractors. Place the question
+instruction just above the choices. In Japanese-to-English
 questions, use dotted underlines for words that support peeking. In
 English-to-Japanese questions, render the Japanese lines as plain text.
 Hover or focus highlights the matching word in both lines. Click or tap either

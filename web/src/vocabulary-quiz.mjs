@@ -148,16 +148,60 @@ function spanText(characters, [start, end] = []) {
   return characters.slice(start, end).join("").trim();
 }
 
-export function japaneseRecallTarget({ questionType, phrase, word, example }) {
-  if (questionType !== "word-meaning" && questionType !== "expression-meaning") return null;
-  const meaning = phrase.targets[word][5]?.[0];
-  const kana = spanText(Array.from(example[1]), example.slice(3, 5));
-  const romaji = spanText(Array.from(example[2]), example.slice(5, 7));
-  if (!meaning || !kana || !romaji) return null;
+function japaneseChoiceAt(phrase, index) {
+  const [id, hs, he, rs, re] = phrase.targets[index];
+  const kana = spanText(Array.from(phrase.kana), [hs, he]);
+  const romaji = spanText(Array.from(phrase.romaji), [rs, re]);
+  const written = spanText(Array.from(phrase.japanese ?? ""), phrase.japaneseTargets?.[index] ?? undefined);
+  return kana && romaji ? { id, kana, romaji, ...(written && { written }) } : null;
+}
 
-  const writtenSpan = phrase.japaneseTargets?.[word];
-  const written = spanText(Array.from(phrase.japanese ?? ""), writtenSpan ?? undefined);
-  return { meaning, kana, written, writtenSpan: written ? writtenSpan : undefined };
+function fourJapaneseChoices(answer, candidates) {
+  const choices = [answer];
+  const readingKey = choice => hiraganaKey(choice.kana.normalize("NFKC"));
+  const romajiKey = choice => choice.romaji.normalize("NFKC").toLowerCase();
+  for (const choice of candidates) {
+    if (choices.some(used => choice.id === used.id || readingKey(choice) === readingKey(used)
+      || romajiKey(choice) === romajiKey(used) || (choice.written && choice.written === used.written))) continue;
+    choices.push(choice);
+    if (choices.length === quizKeys.length) return shufflePracticeItems(choices);
+  }
+  return null;
+}
+
+export function japaneseRecallQuestion({ questionType, phrase, word, card }, { phrases, cards, supplemental }) {
+  if (questionType !== "word-meaning" && questionType !== "expression-meaning") return null;
+  const [meaning, ...alternatives] = phrase.targets[word][5] ?? [];
+  const answer = japaneseChoiceAt(phrase, word);
+  if (!meaning || !answer) return null;
+
+  const byId = new Map(cards.map(candidate => [candidate.id, candidate]));
+  const excluded = phraseChoiceExclusions(phrase, byId);
+  const correct = new Set([...card.acceptable, englishKey(meaning)].map(answerKey));
+  const reviewedAlternatives = new Set(alternatives.map(gloss => answerKey(englishKey(gloss))));
+  const candidates = new Map();
+  function add(candidate, choice, gloss) {
+    if (!candidate || !choice?.kana || !choice.romaji || !isPracticePartOfSpeech(candidate.partOfSpeech)
+      || candidates.has(candidate.id) || excluded.hasCard(candidate)) return;
+    if (!/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(choice.written ?? choice.kana)) return;
+    const keys = [...candidate.acceptable, candidate.meaningKey, englishKey(gloss ?? candidate.meaning)];
+    if (sharesAnswer(keys, correct)) return;
+    candidates.set(candidate.id, { ...candidate, choice, reviewed: sharesAnswer(keys, reviewedAlternatives) });
+  }
+  for (const other of phrases) {
+    if (other.cue === phrase.cue) continue;
+    for (const [index, [id, , , , , glosses, , kind]] of other.targets.entries()) {
+      if (isPracticeGrammar(kind)) continue;
+      const candidate = byId.get(id);
+      if (candidate) add(candidate, japaneseChoiceAt(other, index), glosses?.[0]);
+    }
+  }
+  for (const candidate of supplemental?.values() ?? []) add(candidate, candidate);
+
+  const preferred = prioritizeAlternatives(card, shufflePracticeItems([...candidates.values()]));
+  preferred.sort((a, b) => Number(b.reviewed) - Number(a.reviewed));
+  const choices = fourJapaneseChoices(answer, preferred.map(({ choice }) => choice));
+  return choices && { meaning, choices, writtenSpan: answer.written ? phrase.japaneseTargets[word] : undefined };
 }
 
 export function quizChatQuestion({ id, choices, conjugation, englishTarget, example, phrase, word }, written) {
@@ -191,20 +235,12 @@ function japaneseQuestion(phrase, word, card, byId) {
     return other && start < other[1] && other[0] < end;
   })) return null;
 
-  const kanaText = Array.from(phrase.kana);
-  const romajiText = Array.from(phrase.romaji);
-  const writtenText = Array.from(phrase.japanese?.trim() ? phrase.japanese : "");
   function choiceAt(index) {
-    const [id, hs, he, rs, re] = phrase.targets[index];
-    const kana = spanText(kanaText, [hs, he]);
-    const romaji = spanText(romajiText, [rs, re]);
-    const written = spanText(writtenText, phrase.japaneseTargets?.[index] ?? undefined);
-    if (!kana || !romaji || (writtenText.length && !written)) return null;
-    return { id, ...(written && { written }), kana, romaji };
+    const choice = japaneseChoiceAt(phrase, index);
+    return phrase.japanese?.trim() && !choice?.written ? null : choice;
   }
   const answer = choiceAt(word);
   if (!answer) return null;
-  const choices = [answer];
   const correct = englishKey(meaning);
   const hue = colorHue(correct);
   const glosses = new Set([...card.acceptable, correct].map(answerKey));
@@ -215,15 +251,9 @@ function japaneseQuestion(phrase, word, card, byId) {
     const choice = choiceAt(index);
     return choice ? [{ ...candidate, choice }] : [];
   });
-  const readingKey = choice => hiraganaKey(choice.kana.normalize("NFKC"));
-  const romajiKey = choice => choice.romaji.normalize("NFKC").toLowerCase();
-  for (const { choice } of prioritizeAlternatives(card, shufflePracticeItems(candidates))) {
-    if (choices.some(used => choice.id === used.id || readingKey(choice) === readingKey(used)
-      || romajiKey(choice) === romajiKey(used) || (choice.written && choice.written === used.written))) continue;
-    choices.push(choice);
-    if (choices.length === quizKeys.length) break;
-  }
-  return choices.length === quizKeys.length ? { englishTarget, choices: shufflePracticeItems(choices) } : null;
+  const choices = fourJapaneseChoices(answer, prioritizeAlternatives(card, shufflePracticeItems(candidates))
+    .map(({ choice }) => choice));
+  return choices && { englishTarget, choices };
 }
 
 export function nextPhraseQuestion(phrases, cards, phraseIndex = 0, wordIndex = 0, preferJapanese = false,

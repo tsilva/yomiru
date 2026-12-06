@@ -103,12 +103,11 @@ the question appears above four reviewed English choices. The English subtitle a
 during teaching. Follow each cue’s questions before moving to the next cue.
 
 Use the **Answer mode** menu beneath the timeline to switch between formats
-during episode Practice. In **Recall the meaning**, think of the answer before
-selecting **Show choices**. In **Recall the Japanese**, fill in the blank aloud
-or in your head using the English clue. Select **Show answer**, then **I remembered**
-or **I missed it**. A miss goes into the existing retry queue. Grammar questions
-in this mode use **Show choices**. These modes use the episode’s existing
-reviewed questions and keep the subtitle order.
+during episode Practice. **Multiple choice** asks for the English meaning of
+the highlighted Japanese. In **Recall the Japanese**, use the English clue
+to pick one of four Japanese choices to fill the blank. Kanji in the choices
+have furigana. Grammar questions and items with too few Japanese choices use
+the English choices. Both formats follow subtitle order and revisit misses.
 
 Two questions can share the same highlight. A meaning question on 分かりません
 credits 分かる. A separate form question credits the shared negative pattern,
