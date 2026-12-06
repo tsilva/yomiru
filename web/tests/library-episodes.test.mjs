@@ -18,14 +18,15 @@ test("gallery-only episodes are searchable and yield to the published entry", ()
   assert.equal(group.id, "tt4083422");
   assert.deepEqual(group.rows.map(row => row.id),
     Array.from({ length: 32 }, (_, index) => `tt4083422:1:${index + 1}`));
-  assert.ok(group.rows.every(row => row.preview && row.translations.length === 0));
+  assert.ok(group.rows.every(row => row.preview && row.translations.length === 0 && !row.stremioUrl));
   const [last] = search(group.rows, "Doraemon S01E32");
-  assert.equal(last.stremioUrl, "stremio:///detail/series/tt4083422/tt4083422:1:32");
+  assert.equal(last.id, "tt4083422:1:32");
   assert.deepEqual(search(group.rows, "Doraemon English"), []);
 
   const published = {
     id: last.id, show: last.show, title: last.title, season: last.season, episode: last.episode,
     translations: [{ code: "eng", label: "English" }], practiceSupported: true,
+    stremioUrl: "stremio:///detail/series/tt4083422/tt4083422:1:32",
   };
   const combined = withGalleryPreviews([published]);
   assert.equal(combined.length, 32);

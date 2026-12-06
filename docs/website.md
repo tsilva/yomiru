@@ -65,10 +65,11 @@ translation languages beneath the title. Movie codes such as
 and **One Piece Movies** follow their film sequence. **Other Movies** is ordered
 by release year and title. Rebuild covers and captions use the editions that
 provided the subtitle timing. The theatrical titles also work in search.
-Select a card to see its title and **Open in Stremio**, with Practice and mastery
-where available. Open **Practice** to choose **Vocabulary** or **Verbs**.
-Selected seasons can appear before their subtitles are ready. These episodes
-show **No subtitles yet** in their details and still open in Stremio.
+Select a card to see its details. Published entries offer **Open in Stremio**,
+with Practice and mastery where available. Open **Practice** to choose
+**Vocabulary** or **Verbs**. Selected seasons can appear before their subtitles
+are ready. Their episode cards are dimmed and labeled **No subtitles yet**.
+The same status appears in the details, with both actions hidden.
 Hovering a card turns its title violet. Keyboard focus also underlines its title.
 A selected card keeps a white outline at rest. Reduced motion disables the zoom.
 The website ships the published catalogue so the gallery renders with the page.

@@ -109,7 +109,8 @@ function SelectedTitleSidebar({ row, publication, progressFor, onClose }) {
     return () => document.removeEventListener("keydown", dismiss);
   }, [onClose]);
 
-  return <aside id="library-selected-title" className="subtitle-library__sidebar" aria-labelledby="library-sidebar-title">
+  return <aside id="library-selected-title" className="subtitle-library__sidebar"
+    data-preview={row.preview || undefined} aria-labelledby="library-sidebar-title">
     <div className="subtitle-library__sidebar-header">
       <button type="button" className="subtitle-library__sidebar-close" aria-label="Close title details" onClick={onClose}>
         <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
@@ -128,15 +129,15 @@ function SelectedTitleSidebar({ row, publication, progressFor, onClose }) {
       {row.preview && <span className="subtitle-library__meta">No subtitles yet</span>}
       {progress?.total > 0 && <VocabularyProgress progress={progress} revealLabel />}
       {row.description && <p className="subtitle-library__sidebar-description">{row.description}</p>}
-      <div className="subtitle-library__sidebar-actions">
+      {!row.preview && <div className="subtitle-library__sidebar-actions">
         <a className="install subtitle-library__control" href={row.stremioUrl}
           aria-label={`Open in Stremio for ${libraryTitle(row)}`}>
           <span className="install__face">
             <span className="subtitle-library__play-icon" aria-hidden="true" /> Open in Stremio
           </span>
         </a>
-        {!row.preview && <SubtitlePracticeButton row={row} disabled={!publication} onPracticeReturn={code ? onClose : undefined} />}
-      </div>
+        <SubtitlePracticeButton row={row} disabled={!publication} onPracticeReturn={code ? onClose : undefined} />
+      </div>}
     </div>
   </aside>;
 }
@@ -147,13 +148,15 @@ function LibraryTitleGallery({ rows, movie, progressFor, selected, onSelectTitle
       const code = titleCode(row);
       const cardId = titleCardId(row.id);
       const captionId = `${cardId}-caption`;
+      const availabilityId = `${cardId}-availability`;
       const progressId = `${captionId}-progress`;
       const progress = row.practiceSupported === true ? progressFor("title", row.id) : null;
       return <li key={row.id}>
         <button type="button" className="subtitle-library__title-card" id={cardId}
+          data-preview={row.preview || undefined}
           aria-pressed={selected?.id === row.id}
           aria-controls={selected?.id === row.id ? "library-selected-title" : undefined} aria-labelledby={captionId}
-          aria-describedby={progress?.total ? progressId : undefined}
+          aria-describedby={row.preview ? availabilityId : progress?.total ? progressId : undefined}
           onClick={() => onSelectTitle(row.id)}>
           <GalleryArt
             src={titleArtwork(row)}
@@ -162,6 +165,7 @@ function LibraryTitleGallery({ rows, movie, progressFor, selected, onSelectTitle
           <span className="subtitle-library__caption" id={captionId}>
             {code && <span className="subtitle-library__code">{code}</span>} {row.title}
           </span>
+          {row.preview && <span className="subtitle-library__meta" id={availabilityId}>No subtitles yet</span>}
         </button>
       </li>;
     })}

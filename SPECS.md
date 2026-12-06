@@ -686,8 +686,9 @@ Show series and film collections as a cover
 gallery. Open one group at a time in the same section, with a matching gallery of
 episodes or movies and a way back to all groups. The website can list selected
 seasons before subtitles are available, starting with Doraemon (2005) Season 1.
-Label unavailable subtitles clearly and offer Stremio playback without Practice.
-Use the published entry when subtitles become available for the same episode.
+Dim these episode cards and label them **No subtitles yet**. Viewers can open
+their details, where **Open in Stremio** and **Practice subtitles** are hidden
+until the published entry replaces the preview.
 Use original Yomiru
 covers and original widescreen illustrations based on individual episodes. Give
 each film in Rebuild of Evangelion and One Piece Movies an original portrait
@@ -707,7 +708,7 @@ reduced motion. Selecting a card opens a right sidebar over the gallery and
 keeps the grid in place. Show the title, artwork, and available mastery and
 published synopsis. On phones, show the same content in a bottom sheet.
 Close the details with the close button, Escape, or by selecting the same card again.
-Stack the labeled controls with violet **Open in Stremio** above **Practice subtitles**.
+For published entries, stack violet **Open in Stremio** above **Practice subtitles**.
 Use a play icon and dumbbell respectively and keep title-specific accessible
 names.
 Reveal the selected title’s progress label on

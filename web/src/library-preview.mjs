@@ -34,14 +34,10 @@ const doraemonSeasonOne = [
   [30, "I Love You, Roboko / Voice Thickener"],
   [31, "N-S Badges / The Snail House Sure is Carefree"],
   [32, "Romance in the Snowy Mountain / The Big R/C Naval Battle / Eight Days in the Palace of the Dragon King"],
-].map(([episode, title]) => {
-  const id = `${doraemonId}:1:${episode}`;
-  return {
-    id, show: "Doraemon", season: 1, episode, title,
-    translations: [], preview: true,
-    stremioUrl: `stremio:///detail/series/${doraemonId}/${id}`,
-  };
-});
+].map(([episode, title]) => ({
+  id: `${doraemonId}:1:${episode}`, show: "Doraemon", season: 1, episode, title,
+  translations: [], preview: true,
+}));
 
 export function withGalleryPreviews(publishedRows) {
   const publishedIds = new Set(publishedRows.map(row => row.id));

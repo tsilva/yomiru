@@ -64,9 +64,9 @@ Keep the selected episode or movie slightly enlarged with white text and a
 white outline when it is neither hovered nor focused. Keep the personal
 vocabulary bar in the main Library view. Open selected title details as a
 fixed right sidebar on desktop and a bottom sheet on phones. Keep the grid in
-place. Show the artwork, title, available progress and published synopsis, then
-stack full-width **Open in Stremio** and **Practice** buttons with play and
-dumbbell icons. Give the sidebar a thin border, a shadow and a visible close
+place. Show the artwork, title, available progress and published synopsis. For
+published entries, stack full-width **Open in Stremio** and **Practice** buttons
+with play and dumbbell icons. Give the sidebar a thin border, a shadow and a visible close
 button. Support Escape and activating the card again to close it. Keep the sheet
 scrollable, with primary controls at least 44 CSS pixels tall on phones.
 Let the group title wrap and show the translation languages below it.
@@ -81,8 +81,9 @@ outlined Yomiru mascot and spinner vertically beneath search while an empty
 gallery loads. Expose a screen-reader status and honor reduced motion.
 Center the empty message horizontally.
 Load more automatically near the page bottom and
-display only published subtitle availability. For approved gallery seasons without
-subtitles, show “No subtitles yet” and offer Stremio playback without Practice.
+display only published subtitle availability. Dim episode cards without subtitles
+and show “No subtitles yet” on their cards and in their details. Keep their
+details accessible and hide both Stremio and Practice actions.
 Retain timing uncertainty in subtitle details.
 
 Use a shared vocabulary progress bar in the library summary,

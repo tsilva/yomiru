@@ -152,6 +152,10 @@
   height: 100%;
   object-fit: cover;
 }
+.subtitle-library__title-card[data-preview] .subtitle-library__art img,
+.subtitle-library__sidebar[data-preview] .subtitle-library__art img {
+  filter: grayscale(1) brightness(.65);
+}
 .subtitle-library__placeholder {
   padding: 8px;
   text-align: center;
@@ -181,6 +185,7 @@
   display: grid;
   scroll-margin-block-start: 20px;
 }
+.subtitle-library__title-card[data-preview] { --library-card-accent: #bcb8c4; }
 .subtitle-library__title-card[aria-pressed="true"] {
   --library-card-accent: #fff;
   --library-card-outline: #fff;
@@ -340,6 +345,7 @@
   line-height: 1.15;
   overflow-wrap: anywhere;
 }
+.subtitle-library__sidebar[data-preview] h4 { color: #bcb8c4; }
 .subtitle-library__sidebar-description {
   margin: 0;
   color: #ebe7f2;
