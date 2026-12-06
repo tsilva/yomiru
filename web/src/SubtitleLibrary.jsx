@@ -5,6 +5,7 @@ import { withGalleryPreviews } from "./library-preview.mjs";
 import bundledCatalogue from "virtual:yomiru-catalogue";
 import { SubtitlePracticeButton, VocabularySelection } from "./VocabularySelection.jsx";
 import { VocabularyProgress } from "./VocabularyProgress.jsx";
+import doraemonCover from "./library-art/doraemon.webp";
 import evangelionCover from "./library-art/evangelion.webp";
 import grandBlueCover from "./library-art/grand-blue.webp";
 import onePieceCover from "./library-art/one-piece.webp";
@@ -13,6 +14,7 @@ import foxOutline from "./library-fox-outline.svg";
 import "./subtitle-library.css";
 
 const groupArt = new Map([
+  ["tt4083422", doraemonCover],
   ["tt0112159", evangelionCover],
   ["tt8086718", grandBlueCover],
   ["movie:One Piece Movies", onePieceCover],
