@@ -175,9 +175,9 @@ in the space above them in every quiz mode. Highlights, feedback and tooltips
 should leave the prompt in place. Keep the Answer mode selector below the
 episode timeline. Show four choices for Multiple choice and Recall the
 Japanese. Prefer related distractors. In Recall the Japanese, blank the tested
-span until feedback and use furigana above kanji in the Japanese options. Use
-original Japanese as the largest reading, with aligned furigana above the kanji and
-rōmaji below. Use kana as the main line when an aligned source highlight is
+span until feedback. Show furigana above kanji and rōmaji below each option.
+Use original Japanese as the largest reading, with aligned furigana above the
+kanji and rōmaji below. Use kana as the main line when an aligned source highlight is
 unavailable. Give answer buttons a
 shallow raised edge and a quick press and release. Compact the controls and
 spacing before reducing text size on short screens. Keep all lines readable

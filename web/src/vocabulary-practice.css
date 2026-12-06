@@ -902,6 +902,8 @@ p.practice__review-result { margin: 0; }
 }
 
 .practice__recall-choice {
+  display: grid;
+  gap: .22em;
   max-inline-size: 100%;
   line-height: 1.3;
   overflow-wrap: anywhere;
@@ -910,6 +912,7 @@ p.practice__review-result { margin: 0; }
 }
 
 .practice__recall-choice rt { font-size: .55em; }
+.practice__recall-choice > span { font-size: .8em; opacity: .84; }
 
 .practice__quiz-choice {
   --choice-depth: 4px;

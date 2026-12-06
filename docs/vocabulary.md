@@ -105,9 +105,10 @@ during teaching. Follow each cue’s questions before moving to the next cue.
 Use the **Answer mode** menu beneath the timeline to switch between formats
 during episode Practice. **Multiple choice** asks for the English meaning of
 the highlighted Japanese. In **Recall the Japanese**, use the English clue
-to pick one of four Japanese choices to fill the blank. Kanji in the choices
-have furigana. Grammar questions and items with too few Japanese choices use
-the English choices. Both formats follow subtitle order and revisit misses.
+to pick one of four Japanese choices to fill the blank. Each choice shows
+furigana above kanji and rōmaji underneath. Grammar questions and items with
+too few Japanese choices use the English choices. Both formats follow
+subtitle order and revisit misses.
 
 Two questions can share the same highlight. A meaning question on 分かりません
 credits 分かる. A separate form question credits the shared negative pattern,

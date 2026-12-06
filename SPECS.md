@@ -345,7 +345,8 @@ Verb Trainer archived, including saved practice history.
 Offer two answer formats in Practice subtitles. **Multiple choice** shows the
 highlighted Japanese and four reviewed English choices. **Recall the Japanese**
 blanks the target in the subtitle and its readings, gives its contextual English
-meaning as a clue, and shows four Japanese choices with furigana above kanji.
+meaning as a clue, and shows four Japanese choices with furigana above kanji
+and rōmaji below each choice.
 Grade the selected answer and show the original subtitle during feedback.
 Use the English choices for grammar questions and when four distinct Japanese
 choices cannot be formed from the available data. Both formats reuse the

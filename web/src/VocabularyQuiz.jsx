@@ -65,14 +65,17 @@ export function JapaneseReadings({ written, kana, romaji, showWritten = true }) 
   </>;
 }
 
-function FuriganaChoice({ written, kana }) {
+function JapaneseRecallChoice({ written, kana, romaji }) {
   const text = written || kana;
   const characters = Array.from(text);
   const { furigana } = practiceFurigana(text, kana, []);
-  return <strong className="practice__recall-choice" lang="ja">
-    {furigana.length ? renderPracticeRuby(characters, furigana, 0, characters.length)
-      : /[\p{Script=Han}々]/u.test(text) ? <ruby>{text}<rt>{kana}</rt></ruby> : text}
-  </strong>;
+  return <span className="practice__recall-choice">
+    <strong lang="ja">
+      {furigana.length ? renderPracticeRuby(characters, furigana, 0, characters.length)
+        : /[\p{Script=Han}々]/u.test(text) ? <ruby>{text}<rt>{kana}</rt></ruby> : text}
+    </strong>
+    <span lang="ja-Latn">{romaji}</span>
+  </span>;
 }
 
 function ContextLine({ text, spans, script, renderWord, renderText, markTarget = true, hideTarget = false }) {
@@ -587,7 +590,7 @@ export function VocabularyQuiz({
             const feedback = selected ? shown.feedback : reveal ? "correct" : undefined;
             return <QuizAnswer key={index} index={index} locked={Boolean(shown.chosen || seeking)}
               selected={selected} feedback={feedback} onPick={answer}>
-              {japaneseRecall ? <FuriganaChoice {...choice} /> : japaneseChoices ? <span className="practice__conjugation-reading">
+              {japaneseRecall ? <JapaneseRecallChoice {...choice} /> : japaneseChoices ? <span className="practice__conjugation-reading">
                 <JapaneseReadings {...choice} showWritten={Boolean(choice.written && choice.written !== choice.kana)} />
               </span> : <span lang="en">{choice.meaning}</span>}
             </QuizAnswer>;
