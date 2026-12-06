@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { gradePracticeCard, markPracticeTaught, masteryAt, nextPracticeCards, practiceCards, presentPracticeCard,
   recallReviewDue, selectionPracticeStats, upgradePracticeProgress } from "../src/vocabulary-practice.mjs";
-import { createSubtitlePractice, episodeStopAt, japaneseRecallQuestion, nextPhraseQuestion,
+import { createSubtitlePractice, createSubtitleRetries, episodeStopAt, japaneseRecallQuestion, nextPhraseQuestion,
   quizChatQuestion, subtitleOccurrence, subtitlePhraseQuestion } from "../src/vocabulary-quiz.mjs";
 import { deckPracticeStats, episodePracticePhrases, episodeShuffleCues, toPracticeCard } from "../src/practice-deck.mjs";
 import { reviewedVocabularyProgress, vocabularyProgressForWords } from "../src/library-mastery.mjs";
@@ -97,7 +97,24 @@ test("phrase translation keeps cue order and offers four distinct pairs in eithe
   assert.equal(englishPrompt.choices.filter(({ written }) => written === second.japanese).length, 1);
   assert.ok(englishPrompt.choices.every(({ kana, romaji }) => kana && romaji));
   assert.equal(subtitlePhraseQuestion(deck, 4, false, phrase => phrase === second).phrase, third);
+  assert.equal(subtitlePhraseQuestion(deck, 3, false, undefined, 4), null);
+  assert.equal(subtitlePhraseQuestion(deck, 3, false, undefined, 5).phrase, second);
   assert.equal(subtitlePhraseQuestion({ phrases: [first, duplicateEnglish, duplicateJapanese] }, 0, false), null);
+});
+
+test("disabled question formats keep their pending misses until re-enabled", () => {
+  const retries = createSubtitleRetries();
+  const word = { occurrence: "first", format: "choices", missedChoices: ["one"] };
+  const recall = { occurrence: "second", format: "japanese", missedChoices: ["two"] };
+  retries.record(word, false, 1);
+  retries.record(recall, false, 2);
+
+  const recallOnly = question => question.format === "japanese";
+  assert.equal(retries.next(3, false, recallOnly), undefined);
+  assert.deepEqual(retries.next(4, false, recallOnly), recall);
+  retries.record(recall, true, 4);
+  assert.equal(retries.next(4, true, recallOnly), undefined);
+  assert.deepEqual(retries.next(4, true), word);
 });
 
 function review(previous, at, { correct = true, choices = 4, spaced = true, delayed = false, answer = card } = {}) {

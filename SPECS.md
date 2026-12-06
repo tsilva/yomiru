@@ -342,7 +342,12 @@ context and a prepared answer. Multiple choice uses four distinct choices with
 one valid answer. Keep Word Drill and
 Verb Trainer archived, including saved practice history.
 
-Offer three answer formats in Practice subtitles. **Multiple choice** shows the
+Offer three answer formats in Practice subtitles. Enable all three by default
+and combine the enabled formats in one session. Let learners choose any
+combination with at least one format in the toolbar's **Practice settings**
+dialog. Alternate the enabled word formats where supported and offer phrase
+translation after the cue's word questions when a paired phrase is available.
+**Multiple choice** shows the
 highlighted Japanese and four reviewed English choices. **Recall the Japanese**
 blanks the target in the subtitle and its readings, gives its contextual English
 meaning as a clue, and shows four Japanese choices with furigana above kanji
@@ -359,8 +364,8 @@ Use the English clue color for the English prompt. Stack four distinct choices
 vertically. Show furigana above kanji and rōmaji below each Japanese choice.
 Revisit misses. Grade the phrase as a whole without changing individual word mastery.
 
-Offer **Subtitle order** and **Shuffle** as Practice order controls independent
-of the answer format. Shuffle draws cues from across the episode while keeping
+Offer **Shuffle subtitles** in **Practice settings**, off by default and
+independent of the enabled answer formats. Shuffle draws cues from across the episode while keeping
 each cue's questions and teaching replay together. Use the existing reviewed
 questions and revisit misses between shuffled cues. Show the current source time in both orders and
 enable timeline seeking in Subtitle order.

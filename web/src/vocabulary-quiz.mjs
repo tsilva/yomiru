@@ -299,7 +299,8 @@ export function subtitleOccurrence(phrase, word) {
   return JSON.stringify([phrase.cue, word]);
 }
 
-export function subtitlePhraseQuestion({ phrases, previousPhrases = [] }, line, englishFirst, skip) {
+export function subtitlePhraseQuestion({ phrases, previousPhrases = [] }, line, englishFirst, skip, end = phrases.length) {
+  if (line >= end) return null;
   const normalize = text => text.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
   function pair(phrase) {
     const written = phrase.japanese ?? "";
@@ -318,7 +319,7 @@ export function subtitlePhraseQuestion({ phrases, previousPhrases = [] }, line, 
   const prior = previousPhrases.map(pair).filter(Boolean);
   const available = current.filter(Boolean);
   const choiceKey = englishFirst ? "writtenKey" : "meaningKey";
-  for (; line < phrases.length; line++) {
+  for (; line < end; line++) {
     const phrase = phrases[line];
     const correct = current[line];
     if (!correct || skip?.(phrase)) continue;
@@ -356,9 +357,11 @@ export function createSubtitleRetries() {
         missed.set(occurrence, { question: { ...(previous ?? question), missedChoices }, turn });
       }
     },
-    next(turn, exhausted) {
+    next(turn, exhausted, enabled = () => true) {
       for (const miss of missed.values()) {
-        if (exhausted || turn - Math.max(lastRetry, miss.turn) >= reviewInterval) return miss.question;
+        if (enabled(miss.question) && (exhausted || turn - Math.max(lastRetry, miss.turn) >= reviewInterval)) {
+          return miss.question;
+        }
       }
     },
   };
@@ -369,9 +372,13 @@ export function createSubtitlePractice() {
   const replays = new Map();
   const grammarShown = new Set();
   const retries = createSubtitleRetries();
-  function next({ phrases, cards, fallbackCards }, line, word, preferJapanese, includeMisses = false) {
-    const skip = (phrase, target, index) => (grammarShown.has(phrase.cue) && !isPracticeGrammar(target[7]))
-      || (!includeMisses && Boolean(retries.pending(subtitleOccurrence(phrase, index))));
+  function next({ phrases, cards, fallbackCards }, line, word, preferJapanese, includeMisses = false,
+    retryEnabled = () => true) {
+    const skip = (phrase, target, index) => {
+      const miss = retries.pending(subtitleOccurrence(phrase, index));
+      return (grammarShown.has(phrase.cue) && !isPracticeGrammar(target[7]))
+        || (miss && (!includeMisses || !retryEnabled(miss)));
+    };
     return nextPhraseQuestion(phrases, cards, line, word, preferJapanese, fallbackCards, skip);
   }
   return {
