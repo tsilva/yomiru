@@ -95,6 +95,11 @@ jump to the closest subtitle question. Use the arrow keys to move between
 subtitles or Home and End to jump to the first or last one. Your mastery and
 pending retries stay intact as you move around the episode.
 
+The **Practice order** menu starts in **Subtitle order**. Choose **Shuffle**
+to draw from across the episode. Questions and teaching replays for each line
+stay together, and missed questions still come back for another try. Use
+**Subtitle order** to scrub to a particular timestamp.
+
 The Yomiru fox reveals a pair of subtitles while practice loads. With reduced
 motion enabled, the fox and subtitles stay still. Read the original
 Japanese subtitle with furigana above the kanji and rōmaji below. When source
@@ -107,8 +112,8 @@ during episode Practice. **Multiple choice** asks for the English meaning of
 the highlighted Japanese. In **Recall the Japanese**, use the English clue
 to pick one of four Japanese choices to fill the blank. Each choice shows
 furigana above kanji and rōmaji underneath. Grammar questions and items with
-too few Japanese choices use the English choices. Both formats follow
-subtitle order and revisit misses.
+too few Japanese choices use the English choices. Both formats follow the
+selected Practice order and revisit misses.
 
 **Phrase translation** alternates between choosing the English translation
 of a full Japanese subtitle and choosing the matching Japanese writing from

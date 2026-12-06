@@ -2,9 +2,9 @@ import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, use
 import { EpisodeTimeline } from "./EpisodeTimeline.jsx";
 import { PracticeChat } from "./PracticeChat.jsx";
 import { PracticeWordCard, renderPracticeRuby } from "./PracticeWordCard.jsx";
-import { isPracticeGrammar } from "./practice-deck.mjs";
+import { episodeShuffleCues, isPracticeGrammar, subtitleCueId } from "./practice-deck.mjs";
 import { practiceFurigana } from "./practice-furigana.mjs";
-import { masteryAt, recallReviewDue } from "./vocabulary-practice.mjs";
+import { masteryAt, recallReviewDue, shufflePracticeItems } from "./vocabulary-practice.mjs";
 import { createSubtitlePractice, createSubtitleRetries, japaneseRecallQuestion, quizChatQuestion,
   quizContextSpans, quizKeys, subtitleOccurrence, subtitlePhraseQuestion } from "./vocabulary-quiz.mjs";
 
@@ -258,6 +258,7 @@ export function VocabularyQuiz({
   const [chatSelection, setChatSelection] = useState(null);
   const [completedAnswers, setCompletedAnswers] = useState([]);
   const [answerMode, setAnswerMode] = useState("choices");
+  const [practiceOrder, setPracticeOrder] = useState("subtitle");
   const chatId = useId();
   const chatButton = useRef(null);
   const newWordLabel = useId();
@@ -266,12 +267,13 @@ export function VocabularyQuiz({
   const { retries } = subtitles;
   const game = useRef({ page: null, question: null, turn: 0, phraseTurn: 0, nextPhraseEnglish: false,
     lastPlayed: new Map(), timer: null, seeking: false,
-    seekingPage: false, pendingQuestions: [], previousPhrase: null, lastPhrase: null });
+    seekingPage: false, shuffle: null, pendingQuestions: [], previousPhrase: null, lastPhrase: null });
   const board = useRef(null);
   const repeatButton = useRef(null);
   const focused = useRef(false);
   const deck = practice.deck;
   const page = reviewing ? deck?.reviewQuestions : deck?.phrases;
+  const shuffleCues = useMemo(() => reviewing || !deck ? [] : episodeShuffleCues(deck), [deck, reviewing]);
   const questionId = question?.id;
 
   function show(next, replay = false, resume) {
@@ -312,6 +314,60 @@ export function VocabularyQuiz({
       phrase => !includeMisses && phraseRetries.pending(subtitleOccurrence(phrase, "phrase")));
   }
 
+  async function seekShuffledCue(after) {
+    const current = game.current;
+    if (current.seeking) return;
+    current.seeking = true;
+    setSeeking(true);
+    show(null);
+    try {
+      await practice.seek(after);
+    } catch {
+      setSeekError("Couldn’t load the next shuffled subtitle.");
+    } finally {
+      current.seeking = false;
+      setSeeking(false);
+    }
+  }
+
+  function showNextShuffledCue(mode = answerMode) {
+    const queue = game.current.shuffle;
+    while (queue.length) {
+      const { cue, after } = queue[0];
+      const line = page.findIndex(phrase => subtitleCueId(phrase.cue) === cue);
+      if (line < 0) {
+        void seekShuffledCue(after);
+        return;
+      }
+      queue.shift();
+      const next = episodeQuestionAt(line, mode, true);
+      if (next?.phrase.cue === page[line].cue) {
+        show(next);
+        return;
+      }
+    }
+    continueSubtitle({}, mode);
+  }
+
+  function changePracticeOrder(order) {
+    const current = game.current;
+    const currentCue = (current.question ?? lastQuestion)?.phrase.cue;
+    setPracticeOrder(order);
+    setCompleted(false);
+    if (order === "shuffle") {
+      const queue = shufflePracticeItems(shuffleCues);
+      if (queue.length > 1 && currentCue && queue[0].cue === subtitleCueId(currentCue)) {
+        [queue[0], queue[1]] = [queue[1], queue[0]];
+      }
+      current.shuffle = queue;
+      showNextShuffledCue();
+    } else {
+      current.shuffle = null;
+      const line = page.findIndex(phrase => phrase.cue === currentCue);
+      show(episodeQuestionAt(Math.max(0, line), answerMode, true));
+    }
+  }
+
   function changeAnswerMode(mode) {
     setAnswerMode(mode);
     if ((mode === "phrases") === (answerMode === "phrases")) return;
@@ -320,24 +376,34 @@ export function VocabularyQuiz({
     setCompleted(false);
     const line = onPage < 0 ? current?.resume?.question?.line ?? 0 : onPage;
     const next = episodeQuestionAt(line, mode, true);
-    if (next) show(next);
-    else continueSubtitle({ question: next }, mode);
+    if (next && (!game.current.shuffle || next.phrase.cue === page[line]?.cue)) show(next);
+    else continueSubtitle({}, mode);
   }
 
   function continueSubtitle(forward, mode = answerMode) {
     const wholePhrase = mode === "phrases";
     const modeRetries = wholePhrase ? phraseRetries : retries;
     const turn = wholePhrase ? game.current.phraseTurn : game.current.turn;
-    const exhausted = !forward.question && !deck.next;
-    const retry = (forward.question || exhausted) && modeRetries.next(turn, exhausted);
+    const queue = game.current.shuffle;
+    const exhausted = !forward.question && (queue ? !queue.length : !deck.next);
+    const retry = (queue ? !forward.question : forward.question || exhausted) && modeRetries.next(turn, exhausted);
     if (retry) show(retry, false, forward);
-    else show(forward.question, forward.replay);
+    else if (!forward.question && queue?.length) showNextShuffledCue(mode);
+    else {
+      show(forward.question, forward.replay);
+      if (queue && exhausted) setCompleted(true);
+    }
   }
 
   function advanceSubtitle(shown) {
-    const forward = shown.resume ?? (shown.wholePhrase ? { question: episodeQuestionAt(shown.line + 1) }
-      : subtitles.advance(deck, shown, Math.random() < .5));
-    continueSubtitle(forward);
+    if (shown.resume) {
+      continueSubtitle(shown.resume);
+      return;
+    }
+    const shuffled = game.current.shuffle;
+    const forward = shown.wholePhrase ? { question: shuffled ? null : episodeQuestionAt(shown.line + 1) }
+      : subtitles.advance(deck, shown, Math.random() < .5);
+    continueSubtitle(shuffled && forward.question?.phrase.cue !== shown.phrase.cue ? {} : forward);
   }
 
   function teach() {
@@ -357,7 +423,7 @@ export function VocabularyQuiz({
 
   async function jumpToPhrase([, cue, after]) {
     const current = game.current;
-    if (current.seeking || current.question?.chosen || (!current.question && !completed)) return;
+    if (current.shuffle || current.seeking || current.question?.chosen || (!current.question && !completed)) return;
     const line = page.findIndex(phrase => phrase.cue.endsWith(`:${cue}`));
     if (line >= 0) {
       setCompleted(false);
@@ -388,6 +454,13 @@ export function VocabularyQuiz({
       current.lastPlayed.clear();
       current.pendingQuestions = page.slice(1);
       show(page[0]);
+    } else if (current.shuffle) {
+      const target = current.shuffle[0];
+      if (target && !page.some(phrase => subtitleCueId(phrase.cue) === target.cue)) {
+        setSeekError("Couldn’t find the next shuffled subtitle.");
+        return;
+      }
+      showNextShuffledCue();
     } else {
       const next = episodeQuestionAt(0, answerMode, current.seekingPage);
       if (current.seekingPage && next) show(next);
@@ -398,7 +471,7 @@ export function VocabularyQuiz({
   useEffect(() => { openPage(); }, [page]);
 
   const finishPage = useEffectEvent(() => {
-    if (!page || game.current.page !== page || game.current.question || practice.error) return;
+    if (!page || game.current.page !== page || game.current.question || game.current.shuffle || practice.error) return;
     if (deck.next) void practice.refill();
     else setCompleted(true);
   });
@@ -580,7 +653,8 @@ export function VocabularyQuiz({
   return <div className="practice__quiz-session" data-chat-open={chatOpen || undefined} onKeyDown={handleKey}>
     {renderProgress({
       timeline: !reviewing && duration > 0 && <EpisodeTimeline duration={duration} stops={deck?.timeline?.stops}
-        time={completed ? duration : timeline?.time} blocked={seeking || Boolean(shown?.chosen) || (!shown && !completed)}
+        time={completed ? duration : timeline?.time}
+        blocked={practiceOrder === "shuffle" || seeking || Boolean(shown?.chosen) || (!shown && !completed)}
         label={media === "episode" ? "Episode" : "Movie"} onJump={jumpToPhrase} />,
       round,
       source: reviewing && shown && { title: shown.title, time: phrase?.time },
@@ -591,10 +665,18 @@ export function VocabularyQuiz({
         <option value="japanese">Recall the Japanese</option>
         <option value="phrases">Phrase translation</option>
       </select>,
+      orderControl: !reviewing && shuffleCues.length > 1 && <select className="practice__answer-mode"
+        aria-label="Practice order" value={practiceOrder}
+        disabled={seeking || Boolean(shown?.chosen) || (!shown && !completed && !seekError)}
+        onChange={event => changePracticeOrder(event.target.value)}>
+        <option value="subtitle">Subtitle order</option>
+        <option value="shuffle">Shuffle</option>
+      </select>,
       chatToggle: context && { button: chatButton, id: chatId, open: chatOpen,
         onToggle: chatOpen ? closeChat : () => openChat() },
     })}
-    {seekError && <p role="status">{seekError}</p>}
+    {seekError && <p role="status">{seekError}{practiceOrder === "shuffle" && <> {" "}
+      <button type="button" onClick={() => showNextShuffledCue()}>Try again</button></>}</p>}
     {!shown && !practice.error && (completed
       ? reviewing ? <ReviewResult count={page.length} hadCandidates={hadCandidates}
         repeatButton={repeatButton} onRepeat={repeatRound} />

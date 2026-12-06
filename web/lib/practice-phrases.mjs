@@ -76,7 +76,8 @@ export function practicePhraseTimeline(sql) {
     SELECT jsonb_build_object('duration', (
       SELECT max(end_ms) FROM yomiru_subtitle_corpus.source_cue
       WHERE source_revision IN (SELECT DISTINCT source_revision FROM timed_phrases)
-    ), 'stops', jsonb_agg(jsonb_build_array(start_ms, cue_id,
+    ), 'cues', (SELECT jsonb_agg(cue_id ORDER BY cue_id COLLATE "C") FROM ordered),
+      'stops', jsonb_agg(jsonb_build_array(start_ms, cue_id,
       CASE WHEN previous_cue IS NOT NULL THEN jsonb_build_array(1, previous_cue) END)
       ORDER BY start_ms))
     FROM stops HAVING count(*) > 0

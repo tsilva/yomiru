@@ -42,6 +42,14 @@ export function usePracticeDeck(load, progress, reviewing, stars, available) {
   const [error, setError] = useState("");
   const session = useRef(null);
 
+  async function readPhrasePage(current, after, signal) {
+    const key = JSON.stringify(after);
+    if (current.pages.has(key)) return current.pages.get(key);
+    const result = await load("practice-page", after ? { after } : {}, signal, "phrase");
+    if (!signal.aborted) current.pages.set(key, result);
+    return result;
+  }
+
   async function start(current, progress) {
     if (current.loading) return;
     current.loading = true;
@@ -53,7 +61,7 @@ export function usePracticeDeck(load, progress, reviewing, stars, available) {
         if (!signal.aborted) setDeck({ reviewQuestions });
         return;
       }
-      const result = await load("practice-page", {}, signal, "phrase");
+      const result = await readPhrasePage(current, null, signal);
       const playableIds = result.playableIds && new Set(result.playableIds);
       const supplemental = new Map((result.supplementalCards ?? []).map(row => [row[0], toPracticeCard(row)]));
       const membership = new Map();
@@ -78,14 +86,14 @@ export function usePracticeDeck(load, progress, reviewing, stars, available) {
     setDeck(null);
     setError("");
     if (!load) return;
-    const current = { controller: new AbortController(), loading: false };
+    const current = { controller: new AbortController(), loading: false, pages: new Map() };
     session.current = current;
     open(current);
     return () => { current.controller.abort(); session.current = null; };
   }, [load, reviewing]);
 
-  async function loadPhrasePage(after, signal) {
-    const result = await load("practice-page", { after }, signal, "phrase");
+  async function loadPhrasePage(current, after, signal) {
+    const result = await readPhrasePage(current, after, signal);
     if (!signal.aborted) setDeck(previous => ({ ...previous, cards: result.cards.map(toPracticeCard),
       previousPhrases: previous.phrases, phrases: episodePracticePhrases(result.phrases), next: result.next }));
   }
@@ -96,7 +104,7 @@ export function usePracticeDeck(load, progress, reviewing, stars, available) {
     current.loading = true;
     setError("");
     try {
-      await loadPhrasePage(after, current.controller.signal);
+      await loadPhrasePage(current, after, current.controller.signal);
     } finally {
       current.loading = false;
     }
@@ -109,7 +117,7 @@ export function usePracticeDeck(load, progress, reviewing, stars, available) {
     current.loading = true;
     setError("");
     try {
-      await loadPhrasePage(deck.next, signal);
+      await loadPhrasePage(current, deck.next, signal);
     } catch (failure) {
       if (!signal.aborted) setError(failure.message);
     } finally {

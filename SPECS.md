@@ -336,7 +336,7 @@ exclusions to the affected occurrences only. Phrase search across subtitle lines
 ## Vocabulary practice
 
 Offer two practice modes. **Practice subtitles** opens a title's reviewed
-subtitle exercise in subtitle order. **Review** builds a personal queue across
+subtitle exercise in subtitle order by default. **Review** builds a personal queue across
 reviewed titles. Both modes use the subtitle quiz, with the subtitle line as
 context and a prepared answer. Multiple choice uses four distinct choices with
 one valid answer. Keep Word Drill and
@@ -350,15 +350,20 @@ and rōmaji below each choice.
 Grade the selected answer and show the original subtitle during feedback.
 Use the English choices for grammar questions and when four distinct Japanese
 choices cannot be formed from the available data. Both word formats reuse the
-approved questions and follow subtitle order with the existing retry schedule.
+approved questions and retry schedule.
 
 **Phrase translation** uses the full Japanese subtitle and its paired English
 translation. Alternate between choosing the English meaning of the Japanese
 phrase and choosing the original Japanese writing for the English prompt.
 Use the English clue color for the English prompt. Stack four distinct choices
 vertically. Show furigana above kanji and rōmaji below each Japanese choice.
-Follow subtitle order and revisit
-misses. Grade the phrase as a whole without changing individual word mastery.
+Revisit misses. Grade the phrase as a whole without changing individual word mastery.
+
+Offer **Subtitle order** and **Shuffle** as Practice order controls independent
+of the answer format. Shuffle draws cues from across the episode while keeping
+each cue's questions and teaching replay together. Use the existing reviewed
+questions and revisit misses between shuffled cues. Show the current source time in both orders and
+enable timeline seeking in Subtitle order.
 
 Use question cards in Ask for Practice subtitles and Review.
 Number completed questions in order and give the current question the next
@@ -402,8 +407,8 @@ episodes a shareable Practice URL under the
 series and episode slugs. Opening or reloading that URL starts the same exercise.
 When leaving Practice subtitles opened from the episode gallery, return to that gallery
 with the episode deselected and focus on its card.
-In episode Practice, start with the first playable subtitle and follow subtitle
-order. Within each cue, highlight each eligible word occurrence from first
+In Subtitle order, start episode Practice with the first playable subtitle.
+Within each cue, highlight each eligible word occurrence from first
 to last, including repeated words. Show **New word** and a single button with
 the contextual English meaning until the learner acknowledges the teaching
 card or recalls the word correctly. Words previously displayed or missed

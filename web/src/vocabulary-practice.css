@@ -41,6 +41,13 @@ body:has(.practice[open]) { overflow: hidden; }
 
 .practice__toolbar { display: grid; grid-column: 1 / -1; gap: 8px; }
 
+.practice__mode-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
 .practice__answer-mode {
   justify-self: center;
   min-block-size: 44px;

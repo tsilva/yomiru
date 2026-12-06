@@ -4,7 +4,7 @@ import { gradePracticeCard, markPracticeTaught, masteryAt, nextPracticeCards, pr
   recallReviewDue, selectionPracticeStats, upgradePracticeProgress } from "../src/vocabulary-practice.mjs";
 import { createSubtitlePractice, episodeStopAt, japaneseRecallQuestion, nextPhraseQuestion,
   quizChatQuestion, subtitleOccurrence, subtitlePhraseQuestion } from "../src/vocabulary-quiz.mjs";
-import { deckPracticeStats, episodePracticePhrases, toPracticeCard } from "../src/practice-deck.mjs";
+import { deckPracticeStats, episodePracticePhrases, episodeShuffleCues, toPracticeCard } from "../src/practice-deck.mjs";
 import { reviewedVocabularyProgress, vocabularyProgressForWords } from "../src/library-mastery.mjs";
 
 const day = 86_400_000;
@@ -37,6 +37,19 @@ test("episode seeking snaps to the nearest subtitle and includes zero and the la
   assert.equal(episodeStopAt(stops, 7_500), stops[0]);
   assert.equal(episodeStopAt(stops, 7_501), stops[1]);
   assert.equal(episodeStopAt(stops, 90_000), stops[2]);
+});
+
+test("episode shuffle keeps every reviewed cue addressable through its existing page cursor", () => {
+  const cues = Array.from({ length: 49 }, (_, index) => `c${String(index + 1).padStart(5, "0")}`);
+  const stops = [[3000, cues[0], null], [3300, cues[24], [1, cues[23]]]];
+  const queued = episodeShuffleCues({ timeline: { cues, stops }, phrases: [], next: [1, cues[23]] });
+  assert.deepEqual(queued.map(({ cue }) => cue), cues);
+  assert.deepEqual(queued[23], { cue: cues[23], after: null });
+  assert.deepEqual(queued[24], { cue: cues[24], after: [1, cues[23]] });
+  assert.deepEqual(queued[48], { cue: cues[48], after: [1, cues[47]] });
+  assert.deepEqual(episodeShuffleCues({ timeline: { stops } }), [queued[0], queued[24]]);
+  assert.deepEqual(episodeShuffleCues({ phrases: [{ cue: `source:${cues[0]}` }] }), [queued[0]]);
+  assert.deepEqual(episodeShuffleCues({ phrases: [], next: [1, cues[23]] }), []);
 });
 
 test("Japanese recall uses the reviewed form and rejects homophones, synonyms and words visible in the cue", () => {

@@ -173,8 +173,8 @@ Use a two-by-two answer grid on narrow screens and a single row when a short
 screen has enough width. In the
 quiz, keep answers at the bottom of the viewport and center the subtitle prompt
 in the space above them in every quiz mode. Highlights, feedback and tooltips
-should leave the prompt in place. Keep the Answer mode selector below the
-episode timeline. Show four choices for Multiple choice and Recall the
+should leave the prompt in place. Keep the Answer mode and Practice order
+selectors below the episode timeline. Show four choices for Multiple choice and Recall the
 Japanese. Prefer related distractors. In Recall the Japanese, blank the tested
 span until feedback. Show furigana above kanji and rōmaji below each option.
 Stack all four answer buttons in one column for Phrase translation at every

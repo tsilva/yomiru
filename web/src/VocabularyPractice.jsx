@@ -111,11 +111,11 @@ function PracticeSession({ initialProgress, loadDeck, loading, onSaveError,
     {renderToolbar()}
     {unavailable || loading}
   </>;
-  function renderProgress({ timeline, round, source, chatToggle, answerModeControl } = {}) {
+  function renderProgress({ timeline, round, source, chatToggle, answerModeControl, orderControl } = {}) {
     return <>
       {renderToolbar({ sourceTitle: reviewing ? source?.title : title, time: source?.time, round,
         comboDisplay: (!reviewing || chatToggle) && <PracticeCombo combo={combo} chat={chatToggle} hideCount={reviewing} />,
-        progress: vocabularyProgress ?? null, timeline, answerModeControl })}
+        progress: vocabularyProgress ?? null, timeline, answerModeControl, orderControl })}
       <PracticeMasteryCredits {...masteryCredits} />
       {unavailable}
     </>;
@@ -153,7 +153,7 @@ export function VocabularyPractice({ loadDeck, loadReview, onClose, error, onRet
   const reviewing = Boolean(loadReview);
   const screenName = reviewing ? "Review" : "Practice";
 
-  function renderToolbar({ sourceTitle = title, time, round, comboDisplay, progress, timeline, answerModeControl } = {}) {
+  function renderToolbar({ sourceTitle = title, time, round, comboDisplay, progress, timeline, answerModeControl, orderControl } = {}) {
     return <header className="practice__toolbar">
       <div className="practice__toolbar-row">
         <button type="button" className="practice__back" onClick={() => dialog.current.close()}>
@@ -171,7 +171,9 @@ export function VocabularyPractice({ loadDeck, loadReview, onClose, error, onRet
       {progress !== undefined && (progress?.total > 0 ? <VocabularyProgress progress={progress} hideLabel /> :
         <span className="vocabulary-progress__track" aria-hidden="true" />)}
       {timeline}
-      {answerModeControl}
+      {(answerModeControl || orderControl) && <div className="practice__mode-controls">
+        {answerModeControl}{orderControl}
+      </div>}
       {!unsupported && (storageError || error) && <div className="practice__notices">
         {storageError && <p role="alert">Practice progress couldn’t be saved in this browser.</p>}
         {error && <p role="alert">{error}{onRetry && <> <button type="button" onClick={onRetry}>Try again</button></>}</p>}

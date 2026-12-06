@@ -10,6 +10,18 @@ export const typedPracticeFormat = "typed-v1";
 export const sharedPracticeSelectionLimit = 4;
 export const isPracticeGrammar = type => type === "verb-form" || type === "grammar-function";
 
+export const subtitleCueId = cue => cue.slice(cue.lastIndexOf(":") + 1);
+
+export function episodeShuffleCues({ timeline, phrases, next }) {
+  if (timeline?.cues?.length) return timeline.cues.map((cue, index) => {
+    const start = index - index % practicePageSize;
+    return { cue, after: start ? [1, timeline.cues[start - 1]] : null };
+  });
+  // Cached pages from before the cue roster was added still carry seek cursors.
+  if (timeline?.stops?.length) return timeline.stops.map(([, cue, after]) => ({ cue, after }));
+  return next ? [] : phrases.map(({ cue }) => ({ cue: subtitleCueId(cue), after: null }));
+}
+
 export function episodePracticePhrases(phrases) {
   return phrases.map(phrase => {
     const first = phrase.targets.findIndex(target => isPracticeGrammar(target[7]));
