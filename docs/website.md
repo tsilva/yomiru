@@ -49,7 +49,7 @@ Below the full-viewport hero, a cool blue fade leads into the searchable
 subtitle gallery. Faint particles stay still with reduced motion. Use **Browse
 subtitles** at the foot of the hero to jump to **Library**. On phones, the
 label is centered above its arrow. Search sits between the vocabulary bar
-and the covers. Open a series or film collection to see its published titles,
+and the covers. Open a series or film collection to see its titles,
 then use the **Library** back control to return to the covers, search, and
 vocabulary summary. The gallery uses original collection
 covers and widescreen episode illustrations. Rebuild of Evangelion and One Piece
@@ -65,8 +65,10 @@ translation languages beneath the title. Movie codes such as
 and **One Piece Movies** follow their film sequence. **Other Movies** is ordered
 by release year and title. Rebuild covers and captions use the editions that
 provided the subtitle timing. The theatrical titles also work in search.
-Select a card to see its title beside **Practice** and **Open in Stremio**, with mastery
+Select a card to see its title and **Open in Stremio**, with Practice and mastery
 where available. Open **Practice** to choose **Vocabulary** or **Verbs**.
+Selected seasons can appear before their subtitles are ready. These episodes
+show **No subtitles yet** in their details and still open in Stremio.
 Hovering a card turns its title violet. Keyboard focus also underlines its title.
 A selected card keeps a white outline at rest. Reduced motion disables the zoom.
 The website ships the published catalogue so the gallery renders with the page.

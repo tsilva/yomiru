@@ -673,7 +673,11 @@ the vocabulary bar and the group covers. Hide search and the library-wide
 vocabulary bar inside a group, and use the Library heading as the back control.
 Show series and film collections as a cover
 gallery. Open one group at a time in the same section, with a matching gallery of
-published episodes or movies and a way back to all groups. Use original Yomiru
+episodes or movies and a way back to all groups. The website can list selected
+seasons before subtitles are available, starting with Doraemon (2005) Season 1.
+Label unavailable subtitles clearly and offer Stremio playback without Practice.
+Use the published entry when subtitles become available for the same episode.
+Use original Yomiru
 covers and original widescreen illustrations based on individual episodes. Give
 each film in Rebuild of Evangelion and One Piece Movies an original portrait
 poster with the film title lettered on the artwork. Take the title treatment,
@@ -707,12 +711,12 @@ full group before filtering or pagination for search. Show movies by title in
 the gallery and details. Keep Rebuild of Evangelion, One Piece Movies and
 Other Movies separate. Fit all controls without horizontal scrolling.
 
-Search by group name, title, code or translation across the published library.
+Search by group name, title, code or translation across the website gallery.
 Show matching groups and titles, and load more as the viewer approaches the page
 bottom. While loading an empty gallery, center the outlined Yomiru mascot and
 spinner vertically in the space beneath search. Provide a screen-reader status.
 Center the empty results message horizontally.
-Respect reduced motion. Show only published availability and retain timing
+Respect reduced motion. Show only published subtitle availability and retain timing
 uncertainty in subtitle or source details. The secondary **Browse subtitles**
 link uses a down chevron at the foot of the hero, scrolls to the library and
 respects reduced motion. Center the label above the chevron on mobile. Preserve the

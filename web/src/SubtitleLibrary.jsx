@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { episodeCode, filterLibraryRows, groupEpisodes, librarySearchTerms, libraryTitle } from "./library-episodes.mjs";
 import { initialLibrarySnapshot, readLibrarySnapshot, saveLibrarySnapshot } from "./library-snapshot.mjs";
+import { withGalleryPreviews } from "./library-preview.mjs";
 import bundledCatalogue from "virtual:yomiru-catalogue";
 import { SubtitlePracticeButton, VocabularySelection } from "./VocabularySelection.jsx";
 import { VocabularyProgress } from "./VocabularyProgress.jsx";
@@ -70,16 +71,20 @@ function LibraryGroups({ groups, progressFor, onOpen }) {
     {groups.map(group => {
       const cardId = groupCardId(group.id);
       const progressId = `${cardId}-progress`;
+      const metaId = `${cardId}-meta`;
       const progress = progressFor("group", group.id);
+      const previewOnly = group.rows.every(row => row.preview);
       return <li className="subtitle-library__group" key={group.id}>
         <button type="button" className="subtitle-library__group-card" id={cardId}
-          aria-labelledby={`${cardId}-name`} aria-describedby={progress?.total ? progressId : undefined}
+          aria-labelledby={`${cardId}-name`} aria-describedby={previewOnly ? metaId : progress?.total ? progressId : undefined}
           onClick={() => onOpen(group.id)}>
           <GalleryArt src={groupArt.get(group.id)} label={group.name} />
         </button>
         <CoverProgress id={progressId} progress={progress} />
         <strong id={`${cardId}-name`} className="subtitle-library__group-name">{group.name}</strong>
-        <span className="subtitle-library__meta">{group.movie ? "Film collection" : "Series"}</span>
+        <span id={metaId} className="subtitle-library__meta">
+          {group.movie ? "Film collection" : "Series"}{previewOnly && " · No subtitles yet"}
+        </span>
       </li>;
     })}
   </ul>;
@@ -118,6 +123,7 @@ function SelectedTitleSidebar({ row, publication, progressFor, onClose }) {
         {code && <span className="subtitle-library__code">{code}</span>}
         <h4 ref={heading} id="library-sidebar-title" tabIndex={-1}>{row.title}</h4>
       </div>
+      {row.preview && <span className="subtitle-library__meta">No subtitles yet</span>}
       {progress?.total > 0 && <VocabularyProgress progress={progress} revealLabel />}
       {row.description && <p className="subtitle-library__sidebar-description">{row.description}</p>}
       <div className="subtitle-library__sidebar-actions">
@@ -127,7 +133,7 @@ function SelectedTitleSidebar({ row, publication, progressFor, onClose }) {
             <span className="subtitle-library__play-icon" aria-hidden="true" /> Open in Stremio
           </span>
         </a>
-        <SubtitlePracticeButton row={row} disabled={!publication} onPracticeReturn={code ? onClose : undefined} />
+        {!row.preview && <SubtitlePracticeButton row={row} disabled={!publication} onPracticeReturn={code ? onClose : undefined} />}
       </div>
     </div>
   </aside>;
@@ -189,6 +195,7 @@ function LibraryGroupDetail({ group, rows, heading, ...galleryProps }) {
         </span>}
       </div>
       {languages.length > 0 && <span className="subtitle-library__meta">{languages.join(" · ")}</span>}
+      {group.rows.every(row => row.preview) && <span className="subtitle-library__meta">No subtitles yet</span>}
     </div>
     <fieldset className="subtitle-library__title-picker">
       <legend className="sr-only">{group.movie ? "Select a movie" : "Select an episode"}</legend>
@@ -218,7 +225,7 @@ function LibraryRows({ snapshot, active, error, retry, search, searchInput, summ
     setSelectedId(null);
     setLimit(PAGE_SIZE);
   }
-  const matchingRows = useMemo(() => filterLibraryRows(snapshot?.rows ?? [],
+  const matchingRows = useMemo(() => filterLibraryRows(withGalleryPreviews(snapshot?.rows ?? []),
     { terms: librarySearchTerms(search) }), [snapshot, search]);
   const groups = useMemo(() => groupEpisodes(matchingRows), [matchingRows]);
   const activeGroup = groups.find(group => group.id === openGroupId);
@@ -290,7 +297,7 @@ function LibraryRows({ snapshot, active, error, retry, search, searchInput, summ
           <span className="sr-only">Loading subtitles…</span>
         </>
         : !snapshot && error ? <p role="alert">{error} <button type="button" onClick={retry}>Try again</button></p>
-          : !items.length ? <p>{search ? "No subtitles match your search." : "No subtitles have been published yet."}</p>
+          : !items.length ? <p>No titles match your search.</p>
             : hasMore ? <button type="button" onClick={loadMore}>Load more</button> : null}
     </div>
     {selected && <SelectedTitleSidebar key={selected.id} row={selected} publication={publication}

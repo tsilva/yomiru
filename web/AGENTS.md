@@ -76,12 +76,14 @@ and tooltips on hover and focus for icon-only controls. Fit the card grid and
 details without horizontal scrolling.
 Preserve episode codes, season order and movie group order. Put search with a right-hand icon between
 the vocabulary bar and the group covers, and hide it inside a group. Search the
-full published library by group name, title, code and translation. Center the
+full website gallery by group name, title, code and translation. Center the
 outlined Yomiru mascot and spinner vertically beneath search while an empty
 gallery loads. Expose a screen-reader status and honor reduced motion.
 Center the empty message horizontally.
 Load more automatically near the page bottom and
-display only published availability. Retain timing uncertainty in subtitle details.
+display only published subtitle availability. For approved gallery seasons without
+subtitles, show “No subtitles yet” and offer Stremio playback without Practice.
+Retain timing uncertainty in subtitle details.
 
 Use a shared vocabulary progress bar in the library summary,
 selected title actions, Practice, Review, and Verb Trainer. Use thicker, glossy
