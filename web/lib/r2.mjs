@@ -1,7 +1,8 @@
 import { AwsClient } from "aws4fetch";
 import { r2Origin } from "./storage-config.mjs";
 import { readStorageResponse } from "./publication-io.mjs";
-import { sourceArchiveObject } from "./source-archive.mjs";
+import { reviewedPracticeKey, sourceArchiveObject } from "./source-archive.mjs";
+import practiceArchive from "./practice-archive.json" with { type: "json" };
 import { canonicalSubtitleKey } from "./subtitle-cleanup.mjs";
 
 const immutable = "public, max-age=31536000, immutable";
@@ -9,6 +10,8 @@ const publicObject = path => /^library\/[a-f0-9]{64}\.webp$/.test(path)
   || /^(?:library\/(?:snapshots\/)?|feedback-tracks\/v[1-9][0-9]*\/)[a-f0-9]{64}\.(?:ass|json|vocabulary\.json|registry\.json(?:\.gz)?)$/.test(path);
 const publicSubtitle = path => /^(?:library\/|feedback-tracks\/v[1-9][0-9]*\/)[a-f0-9]{64}\.ass$/.test(path);
 const legacyPlaybackSubtitle = path => path.startsWith("feedback-tracks/") && publicSubtitle(path);
+const reviewedPracticeAssets = new Set(Object.values(practiceArchive.phrases)
+  .filter(descriptor => descriptor.prepared).map(({ sha256 }) => `analyses/${sha256}.json.gz`));
 export const archiveReadinessPath = "health/archive-v1.txt";
 
 function signedStore({ endpoint, bucket, accessKeyId, secretAccessKey, origin, allowed, cacheControl }, fetcher) {
@@ -60,6 +63,15 @@ function signedStore({ endpoint, bucket, accessKeyId, secretAccessKey, origin, a
       if (!response.ok) throw new Error("Could not write R2 object");
       return true;
     },
+    ...(!origin && {
+      async deleteReviewedPractice(path) {
+        if (!reviewedPracticeKey.test(path) || !reviewedPracticeAssets.has(path)) {
+          throw new Error("Only previously identified Practice review archives may be removed");
+        }
+        const response = await request(path, "DELETE");
+        if (!response.ok || await this.head(path)) throw new Error("Could not remove private Practice review");
+      },
+    }),
     ...(origin && {
       async subtitlePage(after) {
         if (after !== undefined && (typeof after !== "string" || !after.startsWith("library/")

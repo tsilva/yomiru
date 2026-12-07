@@ -1,6 +1,6 @@
 ---
 name: yomiru_manage-episodes
-description: Add or maintain Yomiru episodes and movies. Prepare Kana + English and Rōmaji + English subtitles and artwork, review every eligible Practice occurrence, and verify both tracks, Practice and Verb Trainer on authorized releases.
+description: Generate or regenerate Yomiru episodes and movies in Furigana + English and Romaji + English. Prepare artwork, review every eligible Practice occurrence, and verify both tracks, Practice and Verb Trainer on authorized releases.
 ---
 
 # Manage episodes
@@ -20,13 +20,16 @@ for authorized publication, and `$imagegen` when artwork is needed.
 2. **Prepare the tracks and artwork.** After confirming the title, start
    artwork and subtitle translation in parallel. Generate English for both tracks
    with [the administrative translation command](../../../docs/translation-trial.md#administrative-generation)
-   and stage Kana + English and Rōmaji + English ASS tracks together before
-   review. Run `yomiru publish` with `--script kana` and `--script romaji` in the
-   same library directory using the same paired translation and Japanese
-   source inputs. Honor explicit language or reading-mode overrides. Keep the
-   annotated Japanese, exact cue timing, paired translation and source archive together
-   in private storage. For new or replacement artwork, use ImageGen to make
-   an original widescreen illustration based on the verified episode.
+   once. Stage exactly two tracks together before review, **Furigana + English**
+   and **Romaji + English**, from the same paired translation, Japanese source,
+   and cue times. Match the approved Eva 01 appearance. Keep the original
+   kanji and kana the same size in Furigana, with smaller kana readings above
+   the corresponding kanji. Use the same smaller blue English line and tight
+   gap in both modes. Verify that the release renderer supports actual furigana
+   in Stremio. `--script kana` outputs plain kana and cannot satisfy this format.
+   Keep the annotated Japanese, exact cue timing, paired translation and source
+   archive together in private storage. For new or replacement artwork, use
+   ImageGen to make an original widescreen illustration based on the verified episode.
    Match the existing gallery crop and check the result at card size. Save the
    selected asset as a 640 × 360 WebP under 1 MiB with the private episode inputs
    and pass it to the release command with `--artwork`. Reuse the work directory
@@ -53,8 +56,9 @@ for authorized publication, and `$imagegen` when artwork is needed.
    approved stored cues render the staged ASS before activation. If activation
    succeeded and verification was interrupted, use `--verify-only` to resume.
 5. **Verify the live title.** Check the catalogue card and artwork. Confirm
-   Stremio discovery returns both expected 🦊-prefixed reading-mode labels and
-   download each ASS track. Replay every question from the
+   Stremio returns exactly **🦊 Furigana** and **🦊 Romaji** for the generated
+   title under English. Download both ASS tracks and verify the readings,
+   English pairing, and rendered furigana. Replay every question from the
    live service against the accepted packet. Verify cue and within-cue order,
    exact highlights and choices, and mastery credit to the intended IDs for
    correct, incorrect and due-review outcomes. Check all expected hover

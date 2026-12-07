@@ -160,10 +160,11 @@ adding episodes. Website deployment and library publication are separate.
 
 For a new episode or movie, or maintenance of an existing title, follow the
 [episode workflow](../.codex/skills/yomiru_manage-episodes/SKILL.md).
-New titles default to Kana + English and Rōmaji + English with original artwork.
-Stage both in the same library directory before review, using `yomiru publish`
-with `--script kana` and `--script romaji` and the same validated pairs, source
-archive and vocabulary inputs. After confirming the title identity, artwork
+Generate exactly two tracks per new or regenerated title, Furigana + English
+and Romaji + English. Stage both in the same library directory before review,
+with the same validated pairs, source archive and vocabulary inputs. The
+existing `--script kana` output is plain kana. Verify renderer support for
+furigana before staging the pair. After confirming the title identity, artwork
 and translation can run in parallel. Save the selected illustration as a static
 640 × 360 WebP under 1 MiB
 and pass it as `--artwork PATH` with the episode commands below. The library
@@ -245,6 +246,20 @@ package by their verified identities. If activation succeeded and verification
 was interrupted, replace the executor arguments with `--verify-only` to check
 the exact staged episode and exercise without publishing. The command reports
 reused stages and elapsed time by stage.
+
+### Reset the subtitle catalogue
+
+The **Subtitle catalogue reset** workflow keeps Evangelion S01E01, Grand Blue
+Dreaming S01E01 and Doraemon (2005) S01E01 playable and practiceable. Publish the
+two reviewed premieres before planning the reset. Evangelion retains its
+original track and review identities.
+
+Run the workflow on `main` with the active library revision in `previous` and
+leave `fingerprint` empty to preview the affected cards, subtitle objects and
+Practice reviews. Review the plan before applying its fingerprint against that
+same revision. If cleanup is interrupted, rerun with the original inputs to
+resume from the database receipt. The workflow verifies the retained titles
+and checks that withdrawn titles remain visible without subtitles or Practice.
 
 For standalone rōmaji and maintenance operations, use
 `node web/scripts/upload-episode.mjs` with its documented arguments. Its

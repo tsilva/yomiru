@@ -92,10 +92,11 @@ prepare both subtitle variants and artwork, review Practice and Verb Trainer,
 and stage, publish, and verify the release as authorized.
 
 Use [yomiru_manage-episodes](.codex/skills/yomiru_manage-episodes/SKILL.md) for
-episode and movie additions and maintenance. New titles default to Kana + English
-and Rōmaji + English tracks from the same paired translation, with original
-artwork. Other unspecified subtitle requests default to one English + rōmaji
-track. Honor the requested language and reading mode.
+episode and movie additions and maintenance. Generate exactly two tracks for
+each title, Furigana + English and Romaji + English, from the same paired
+translation and source timings. Use the approved Eva 01 appearance as the
+reference and keep the original Japanese spelling for Furigana. Prepare
+original artwork where needed.
 For a bilingual episode release, use `web/scripts/release-episode.mjs` with the
 approved corpus and library executors. Prepare and complete the
 [episode release review](docs/subtitle-quality.md#episode-release-review)

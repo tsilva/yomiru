@@ -6,9 +6,9 @@ clearly different appearance.
 
 ## Established direction
 
-- Support rōmaji, kana and original Japanese as the three Japanese displays. Kana
-  combines hiragana readings with written katakana. Original Japanese preserves
-  the source's spelling.
+- Generate two Japanese displays, Furigana and Romaji. Furigana preserves
+  the source's Japanese spelling with small kana readings over the kanji.
+  Existing kana and original Japanese tracks retain their reading modes.
 - Keep the learning line larger and pale yellow, with the smaller pale-blue target
   translation below, including English and European Portuguese (Portugal).
   Keep the two languages close together in every reading mode, including wrapped
@@ -35,7 +35,8 @@ episode or claim universal availability. Preserve release uncertainty in labels.
 
 ## Source selection in Stremio
 
-Implement Yomiru as a Stremio add-on with no browser extension installation.
+Deliver standard Yomiru playback through the Stremio add-on without requiring a
+browser extension.
 Users select a source-specific Yomiru entry from Stremio's subtitle picker to
 receive the Japanese learning line above that source in styled ASS. Start every
 Yomiru subtitle picker label with the 🦊 emoji and the reading mode. Keep source
@@ -47,6 +48,16 @@ The add-on API does not expose another add-on's selected track. Yomiru must serv
 its own combined track rather than claim to intercept arbitrary player selections.
 Keep provider/embedded-track coverage and timing limitations explicit. Retain
 manual file composition for sources that discovery does not provide.
+
+The optional Stremio Web extension starts supported episodes in Furigana
+with English. Keep kanji and kana the same size in the main line, with
+smaller kana readings above their kanji. The picker also offers Romaji. Both
+displays use the episode's reviewed Practice targets for clickable spans, with
+compact lookups anchored above the selected span. Include readings in the lookup
+when they are missing from the subtitle for that span. Replay
+follows the selected cue and the player's subtitle delay. Keep the subtitle
+stack and toolbar compact. Support the premieres of Neon Genesis Evangelion,
+Grand Blue Dreaming, and Doraemon (2005) in the prototype.
 
 ## Relative caption timing
 
@@ -179,9 +190,11 @@ dictionary before activation and identify any conflicts by cue and vocabulary
 ID. Resume interrupted preparation from verified inputs and outputs. Reuse the
 provisioned publisher for successive episodes without per-episode credentials
 or setup.
-Default new episodes and movies to two bilingual tracks, Kana + English and
-Rōmaji + English, unless the owner specifies another language or reading mode.
-Generate both from the same Japanese source, cue timings, and paired translation.
+Generate exactly two bilingual tracks for each new or regenerated episode or
+movie, Furigana + English and Romaji + English. Generate both from the same
+Japanese source, cue timings, and paired translation. Match the approved Eva 01
+appearance, with full-size written Japanese under smaller readings in Furigana
+and a smaller blue English line close to the Japanese line in both displays.
 Apply the same Practice review and live verification to additions and maintenance.
 Restrict uploads to the administrator. Public playback never runs translation
 or language-model inference. Episode Practice may call its tutor only on an
@@ -237,13 +250,13 @@ Keep existing binary compatibility reports scoped to the video version and
 subtitle revision. Zero votes mean unrated. These community reports do not
 verify synchronization.
 
-Use “🦊 Romaji”, “🦊 Kana”, and “🦊 Japanese” in the hosted subtitle picker,
-in that order. Prefer tracks with a Japanese source anchor over legacy tracks
-for the same episode, translation
-language and reading mode. Group hosted
-learning tracks under their translation language in Stremio. Use English for Japanese + English
-and Portuguese for Japanese + European Portuguese, keeping the Japanese learning
-line in both. Stremio controls automatic selection.
+Use “🦊 Romaji” and “🦊 Furigana” in the hosted subtitle picker for generated
+titles. Retain the established labels for existing tracks. Prefer tracks with a
+Japanese source anchor over legacy tracks for the same episode, translation
+language and reading mode. Group hosted learning tracks under their translation
+language in Stremio. Use English for Japanese + English and Portuguese for
+Japanese + European Portuguese, keeping the Japanese learning line in both.
+Stremio controls automatic selection.
 
 ## Future anime catalogue
 
@@ -726,6 +739,7 @@ reduced motion. Selecting a card opens a right sidebar over the gallery and
 keeps the grid in place. Show the title, artwork, and available mastery and
 published synopsis. On phones, show the same content in a bottom sheet.
 Close the details with the close button, Escape, or by selecting the same card again.
+Open the selected episode or movie in Stremio Web in a new tab.
 For published entries, stack violet **Open in Stremio** above **Practice subtitles**.
 Use a play icon and dumbbell respectively and keep title-specific accessible
 names.

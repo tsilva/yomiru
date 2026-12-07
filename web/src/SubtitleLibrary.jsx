@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { episodeCode, filterLibraryRows, groupEpisodes, librarySearchTerms, libraryTitle } from "./library-episodes.mjs";
+import { episodeCode, filterLibraryRows, groupEpisodes, librarySearchTerms, libraryTitle, stremioWebUrl } from "./library-episodes.mjs";
 import { initialLibrarySnapshot, readLibrarySnapshot, saveLibrarySnapshot } from "./library-snapshot.mjs";
 import { withGalleryPreviews } from "./library-preview.mjs";
 import bundledCatalogue from "virtual:yomiru-catalogue";
@@ -130,7 +130,7 @@ function SelectedTitleSidebar({ row, publication, progressFor, onClose }) {
       {progress?.total > 0 && <VocabularyProgress progress={progress} revealLabel />}
       {row.description && <p className="subtitle-library__sidebar-description">{row.description}</p>}
       {!row.preview && <div className="subtitle-library__sidebar-actions">
-        <a className="install subtitle-library__control" href={row.stremioUrl}
+        <a className="install subtitle-library__control" href={stremioWebUrl(row)} target="_blank" rel="noopener"
           aria-label={`Open in Stremio for ${libraryTitle(row)}`}>
           <span className="install__face">
             <span className="subtitle-library__play-icon" aria-hidden="true" /> Open in Stremio

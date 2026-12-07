@@ -5,6 +5,7 @@ const digest = data => createHash("sha256").update(data).digest("hex");
 const hash = /^[a-f0-9]{64}$/;
 const wordId = /^ja-[a-f0-9]{64}$/;
 const cueId = /^c\d{5}$/;
+export const reviewedPracticeKey = /^analyses\/[a-f0-9]{64}\.json\.gz$/;
 
 export function sourceArchiveObject(path) {
   return /^(?:sources\/[a-f0-9]{64}\.(?:srt|ass|ssa|vtt)|analyses\/[a-f0-9]{64}\.json\.gz|manifests\/[a-f0-9]{64}\.json)$/.test(path);

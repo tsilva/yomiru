@@ -19,6 +19,11 @@ private storage; public examples must be synthetic.
   Japanese to resolve references, idioms and technical context. Retain source
   furigana and speaker evidence. Use available visual/audio evidence for a disputed
   delivery-dependent interpretation; otherwise keep it uncertain.
+- For a generated title, verify both release variants against the same source
+  cues and accepted English. Check that Furigana retains the original Japanese
+  spelling with small kana over the appropriate kanji and that Romaji uses the
+  equivalent readings. Review misalignment and ambiguous readings against the
+  source before accepting either variant.
 - Accept fully accurate paraphrases, grammatical voice changes and context-supported
   omitted-subject resolutions. References are examples, not a closed whitelist.
   Reject a change motivated only by wording preference or remembered dub dialogue.

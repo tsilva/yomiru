@@ -230,6 +230,20 @@ async function writeEpisodeTracks(tx, episode) {
       }
     }
   }
+  if (episode.tracks.length === 2 && episode.tracks.every(track => track.lang === "eng")
+    && episode.tracks.some(track => track.script === "furigana") && episode.tracks.some(track => track.script === "romaji")) {
+    const videos = episode.tracks[0].videoIds;
+    const previous = await tx`SELECT DISTINCT track.id, track.detail FROM yomiru_incremental_track AS track
+      JOIN yomiru_incremental_track_video AS binding ON binding.track_id = track.id
+      WHERE binding.type = ${episode.tracks[0].type} AND binding.video_id = ANY(${tx.array(videos, 25)})
+      AND NOT (track.id = ANY(${tx.array([...activeIds], 25)}))
+      AND track.detail -> 'superseded' IS DISTINCT FROM 'true'::jsonb`;
+    if (previous.some(({ detail }) => detail.videoIds.some(id => !videos.includes(id)))) {
+      throw new Error("An older subtitle shares video IDs outside the replacement episode");
+    }
+    if (previous.length) await tx`UPDATE yomiru_incremental_track SET detail = detail || '{"superseded":true}'::jsonb
+      WHERE id = ANY(${tx.array(previous.map(({ id }) => id), 25)})`;
+  }
 }
 
 async function requireEpisodeReviews(tx, episode, current, reviewId) {
@@ -491,7 +505,7 @@ export function createIncrementalStore(sql) {
         if (replayed && !preflight) return { revision: replayed.revision, unchanged: true };
         if (head.catalogue_revision !== previous) throw new Error("Incremental catalogue changed; stage again");
         const [{ purged }] = await tx`SELECT EXISTS (SELECT 1 FROM yomiru_incremental_change
-          WHERE payload ->> 'kind' IN ('purge-retired-movie-romaji', 'purge-superseded-tracks')
+          WHERE payload ->> 'kind' IN ('purge-retired-movie-romaji', 'purge-superseded-tracks', 'reset-subtitle-catalogue')
           AND (payload ->> 'source' IS DISTINCT FROM 'inventory-cleanup' OR ${!verifyTracks})
           AND (payload -> 'keys') ?| ${tx.array(episode.tracks.map(track => track.path.slice(1)), 25)}) AS purged`;
         if (purged) throw new Error("A permanently removed subtitle file cannot be republished");

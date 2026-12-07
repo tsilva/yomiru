@@ -32,13 +32,13 @@ class PublicationTests(unittest.TestCase):
             "https://example.test/captions", **options,
         )
 
-    def test_three_modes_complete_assets_and_idempotent_republication(self):
+    def test_two_modes_complete_assets_and_idempotent_republication(self):
         result = self.publish()
-        self.assertEqual(result["tracks"], 3)
+        self.assertEqual(result["tracks"], 2)
         self.assertEqual(result, self.publish())
         index = json.loads((self.library / "index.json").read_text())
         self.assertCountEqual(
-            [track["script"] for track in index["tracks"]], ["romaji", "kana", "japanese"]
+            [track["script"] for track in index["tracks"]], ["romaji", "furigana"]
         )
         for track in index["tracks"]:
             body = (self.library / Path(track["path"]).name).read_bytes()
@@ -46,7 +46,11 @@ class PublicationTests(unittest.TestCase):
             self.assertEqual(len(body), track["bytes"])
             self.assertIn(b"0:00:01.20,0:00:03.20", body)
             self.assertIn(b"PlayResX: 1440", body)
-            self.assertIn(rb"Japanese,,0,0,0,,{\pos(720,896)}", body)
+            if track["script"] == "furigana":
+                self.assertIn(b"Style: Furigana,", body)
+                self.assertIn(b"Japanese,YomiruKana,", body)
+            else:
+                self.assertIn(rb"Japanese,,0,0,0,,{\pos(720,896)}", body)
             self.assertIn(rb"English,,0,0,0,,{\pos(720,900)}", body)
             self.assertNotIn(str(self.root), json.dumps(track))
 
@@ -54,7 +58,7 @@ class PublicationTests(unittest.TestCase):
         self.publish()
         self.publish("tt1234567:1:2")
         index = json.loads((self.library / "index.json").read_text())
-        self.assertEqual(len(index["tracks"]), 6)
+        self.assertEqual(len(index["tracks"]), 4)
 
     def test_movie_preparation_creates_matching_vocabulary_from_the_japanese_cues(self):
         movie = "tt1234567"

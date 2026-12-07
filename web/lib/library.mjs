@@ -5,8 +5,8 @@ import { maxAssBytes, validAssPath } from "./ass-storage.mjs";
 
 const hex = /^[a-f0-9]{64}$/;
 const identifier = /^[A-Za-z0-9_.:-]{1,200}$/;
-export const readingModes = ["romaji", "kana", "japanese"];
-export const readingLabels = { romaji: "Rōmaji", kana: "Kana", japanese: "Original Japanese",
+export const readingModes = ["romaji", "furigana", "kana", "japanese"];
+export const readingLabels = { romaji: "Rōmaji", furigana: "Furigana", kana: "Kana", japanese: "Original Japanese",
   hiragana: "Hiragana", katakana: "Katakana" };
 const storedModes = [...readingModes, "hiragana", "katakana"];
 export const publicOrigin = "https://yomiru.tsilva.eu";

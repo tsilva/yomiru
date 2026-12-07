@@ -39,7 +39,9 @@ and select an episode or movie. Scroll through the season headings to browse
 more episodes. The selected card keeps a white outline, and details open in a
 sidebar on desktop or a bottom sheet on phones. The grid stays in place.
 The panel shows the available synopsis and progress above **Open in Stremio**
-and **Practice**. To close it, use **×**, press Escape, or select the card again.
+and **Practice**. **Open in Stremio** opens the selected episode or movie in
+Stremio Web in a new tab. To close the panel, use **×**, press Escape, or select
+the card again.
 Choose the Yomiru track in Stremio’s subtitle picker. Release timing details
 are part of the published track metadata.
 
@@ -285,6 +287,41 @@ uv run yomiru serve --port 8808
 
 If that port is occupied, choose another. Do not stop an existing server.
 The service binds only to `127.0.0.1`; TV/phone access is not supported.
+
+## Try the Stremio Web extension prototype
+
+1. In Brave, open `brave://extensions`, enable **Developer mode**, choose **Load
+   unpacked**, and select this checkout's `stremio-web-extension` folder. In
+   Chrome, use `chrome://extensions`.
+2. Reload [Stremio Web](https://web.stremio.com) and play **Neon Genesis Evangelion,
+   S01E01** inside the tab. Yomiru starts in **🦊 Furigana**. Choose **🦊 Romaji**
+   in the **English** subtitle picker to switch. Both show a compact English
+   translation below the Japanese line. Choose **Off** or another add-on in the
+   picker to leave Yomiru. The fox toggles Yomiru with the picker closed.
+   When the control row has room, the fox and replay buttons sit below the scrubber.
+3. Click an underlined Practice span to pause and see its lookup card just above
+   it. Both modes use the same reviewed targets and contextual meanings as Yomiru's
+   episode Practice. Captions and replay start while the reviewed readings and
+   lookups load. The extension uses a local review cache when it matches the
+   current library publication. The card shows the Japanese spelling and
+   meaning. It includes furigana and rōmaji when those readings are missing
+   from the subtitle.
+   Click the same span or anywhere outside the popup to dismiss it.
+   **Replay line** plays the visible cue from its start and pauses at its end.
+
+The prototype supports the premieres of Neon Genesis Evangelion, Grand Blue
+Dreaming, and Doraemon (2005) when their Yomiru tracks and Practice are published.
+Both modes use each premiere's reviewed English translation. For a fixed timing
+adjustment, use **Delay** in
+Stremio's subtitle menu. Yomiru reads the delay shown there and uses it for both
+captions and replay. Different edits can need different timing throughout.
+Use the browser's in-tab player or the Stremio Web fullscreen button. Native
+video-only fullscreen and picture-in-picture use Stremio's own captions. Reload
+the unpacked extension from the extensions page after editing its files, then
+refresh each open Stremio Web tab to load the updated overlay.
+
+The add-on provides the same two learning formats through Stremio's subtitle
+picker. The browser extension adds word lookup and line replay on Stremio Web.
 
 ## Background startup on macOS
 

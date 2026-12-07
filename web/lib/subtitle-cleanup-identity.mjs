@@ -3,6 +3,7 @@ import { createPublicKey, verify } from "node:crypto";
 const issuer = "https://token.actions.githubusercontent.com";
 export const cleanupAudience = "https://yomiru.tsilva.eu/api/subtitle-cleanup";
 export const gzipMigrationAudience = "https://yomiru.tsilva.eu/api/subtitle-gzip-migration";
+export const resetAudience = "https://yomiru.tsilva.eu/api/catalogue-reset";
 const branch = "refs/heads/main";
 const repository = "tsilva/yomiru";
 const claimsRequired = {
@@ -17,6 +18,8 @@ export const authorizedCleanupIdentity = (authorization, options) =>
   authorizedWorkflow(authorization, cleanupAudience, "subtitle-cleanup", options);
 export const authorizedGzipMigrationIdentity = (authorization, options) =>
   authorizedWorkflow(authorization, gzipMigrationAudience, "subtitle-gzip-migration", options);
+export const authorizedResetIdentity = (authorization, options) =>
+  authorizedWorkflow(authorization, resetAudience, "catalogue-reset", options);
 
 async function authorizedWorkflow(authorization, audience, workflow, { fetcher = fetch, now = Date.now } = {}) {
   if (typeof authorization !== "string" || authorization.length > 12288) return false;

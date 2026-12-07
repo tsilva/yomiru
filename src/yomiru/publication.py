@@ -66,7 +66,7 @@ def publish(
     if romaji_only and reading_mode not in (None, Script.ROMAJI):
         raise ValueError("Standalone romaji requires the romaji reading mode")
     selected_mode = Script.ROMAJI if romaji_only else reading_mode
-    scripts = (selected_mode,) if selected_mode is not None else tuple(Script)
+    scripts = (selected_mode,) if selected_mode is not None else (Script.FURIGANA, Script.ROMAJI)
     if media_type not in {"series", "movie"} or not re.fullmatch(r"[a-z]{3}", language):
         raise ValueError("Invalid media type or three-letter language")
     if (japanese_source is None) != (archive_directory is None):

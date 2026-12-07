@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { episodeCode, filterLibraryRows, groupEpisodes, librarySearchTerms } from "../src/library-episodes.mjs";
+import { episodeCode, filterLibraryRows, groupEpisodes, librarySearchTerms, stremioWebUrl } from "../src/library-episodes.mjs";
 import { withGalleryPreviews } from "../src/library-preview.mjs";
 import { browseEpisodes } from "../lib/browse.mjs";
 import { browseFixture } from "./browse-fixture.mjs";
@@ -10,6 +10,13 @@ test("episode codes are padded without truncating large episode numbers", () => 
   assert.equal(episodeCode(2, 2), "S02E02");
   assert.equal(episodeCode(0, 1), "S00E01");
   assert.equal(episodeCode(12, 100), "S12E100");
+});
+
+test("Stremio Web links preserve the selected episode or movie in older catalogue rows", () => {
+  assert.equal(stremioWebUrl({ id: "tt0112159:1:1", stremioUrl: "stremio:///detail/series/tt0112159/tt0112159:1:1" }),
+    "https://web.stremio.com/#/detail/series/tt0112159/tt0112159%3A1%3A1");
+  assert.equal(stremioWebUrl({ type: "movie", id: "tt0923811" }),
+    "https://web.stremio.com/#/detail/movie/tt0923811/tt0923811");
 });
 
 test("gallery-only episodes are searchable and yield to the published entry", () => {

@@ -12,6 +12,13 @@ export function libraryTitle(row) {
   return row.type === "movie" ? row.title : `${row.show} ${episodeCode(row.season, row.episode)}`;
 }
 
+export function stremioWebUrl(row) {
+  const video = encodeURIComponent(row.id);
+  if (row.type === "movie") return `https://web.stremio.com/#/detail/movie/${video}/${video}`;
+  const series = encodeURIComponent(libraryGroupId(row));
+  return `https://web.stremio.com/#/detail/series/${series}/${video}`;
+}
+
 // Group by series identity, since distinct series can share a display name.
 export function groupEpisodes(rows) {
   const groups = new Map();

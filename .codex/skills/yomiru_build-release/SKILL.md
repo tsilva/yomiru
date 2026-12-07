@@ -63,6 +63,12 @@ and matches the requested titles and active base revision. Use the runbook's
 publisher to verify object bytes, activate the package, and check the public
 revision. For subtitle-only releases, keep the current Stremio manifest version.
 
+For generation or regeneration, verify exactly two staged tracks for each
+affected title, Furigana + English and Romaji + English. Check the rendered
+readings in Stremio and verify that the two downloaded tracks share the reviewed
+English and cue timing. Refer to the [episode workflow](../yomiru_manage-episodes/SKILL.md)
+for the approved appearance and reviewed Practice requirements.
+
 Verify the live library listing, Stremio discovery and downloadable tracks for
 the affected titles, and the selection summary or Practice when affected. If the
 revision is already active, resume verification. If the base is stale, preserve
@@ -80,3 +86,8 @@ Use the configured Runbox checks and access policy for both routes. Report a
 missing runbook, denied route, failed gate, or unverified publication with its
 actual state. Report Git push, description reconciliation, and live verification
 separately, with the version, commit or library revision, and CI link as applicable.
+
+For the authorized three-premiere reset, use the owner-only
+[catalogue reset workflow](../../../docs/publishing.md#reset-the-subtitle-catalogue)
+after both premieres pass live verification. Review its plan against the exact
+active revision before applying the fingerprint. Preserve the reference episode.

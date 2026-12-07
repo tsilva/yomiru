@@ -343,9 +343,9 @@ export async function release(values) {
     const { releaseReview } = JSON.parse(packed);
     const questions = releaseReview.practice ? verifyPreparedPractice(releaseReview.practice, vocabulary) : 0;
     const subtitleReadings = releaseReview.practice?.subtitleReadings;
-    if (subtitleReadings) {
-      if (!bundle.index.tracks.some(item => item.script === "kana")) {
-        throw new Error("Reviewed readings require a kana track");
+    if (subtitleReadings || bundle.index.tracks.some(item => item.script === "furigana")) {
+      if (!bundle.index.tracks.some(item => ["furigana", "kana"].includes(item.script))) {
+        throw new Error("Reviewed readings require a Furigana or Kana track");
       }
       verifyRenditions(bundle, python, sources[0], translations[0], subtitleReadings);
     }

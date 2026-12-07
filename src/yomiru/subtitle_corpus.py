@@ -8,7 +8,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from yomiru.captions import Cue, milliseconds, parse_document, plain_text
-from yomiru.japanese import KANJI, RUBY, JapaneseRenderer, Script, source_forms
+from yomiru.japanese import KANJI, JapaneseRenderer, Script, source_forms, source_ruby_spans
 from yomiru.practice_context import cue_readings, practice_projection
 from yomiru.render import Appearance, render_ass, timestamp
 from yomiru.reviewed_practice import correct_readings
@@ -157,19 +157,7 @@ def reviewed_subtitle_readings(renderer, written, annotated, edits, cue):
         kana, _, _, spans, _ = aligned
         starts = {start: span[0] for (start, _), span in spans.items()}
         ends = {end: span[1] for (_, end), span in spans.items()}
-        ruby_by_span = {}
-        # A caption can annotate only the end of an adjacent kanji run, such as
-        # the given name in a full name. Match that ruby to its exact source span.
-        marker = "\0"
-        if marker not in annotated:
-            for match in RUBY.finditer(annotated):
-                marked, _ = source_forms(
-                    annotated[:match.start()] + marker + match[1] + marker + annotated[match.end():]
-                )
-                parts = marked.split(marker)
-                if len(parts) == 3 and "".join(parts) == written:
-                    prefix, form, _ = parts
-                    ruby_by_span[len(prefix), len(prefix) + len(form)] = match[2]
+        ruby_by_span = source_ruby_spans(annotated) if source_forms(annotated)[0] == written else {}
         _, annotated_text = source_forms(annotated)
         with_ruby = written
         for (start, end), ruby in sorted(ruby_by_span.items(), reverse=True):
@@ -217,7 +205,8 @@ def rebuild_ass(source, translation, script, *, subtitle_readings=None, playback
     japanese = [Cue(row["start"], row["end"], row["reading_source"]) for row in source["cues"]]
     base = [Cue(row["start"], row["end"], row["text"]) for row in translation["cues"]]
     overrides = {}
-    if script in (Script.KANA, Script.ROMAJI) and subtitle_readings:
+    furigana = {}
+    if script in (Script.KANA, Script.ROMAJI, Script.FURIGANA) and subtitle_readings:
         positions = {row["id"]: i for i, row in enumerate(source["cues"])}
         if subtitle_readings.keys() - positions.keys():
             raise ValueError("Subtitle readings must identify stored source cues")
@@ -227,9 +216,12 @@ def rebuild_ass(source, translation, script, *, subtitle_readings=None, playback
             written = source["cues"][i]["japanese"]
             annotated = japanese[i].text
             kana, romaji = reviewed_subtitle_readings(renderer, written, annotated, edits, cue)
-            overrides[i] = kana if script == Script.KANA else romaji
+            overrides[i] = romaji if script == Script.ROMAJI else kana
+            if script == Script.FURIGANA:
+                furigana[i] = edits
     return render_ass(japanese, base, script, Appearance(), base_label="AI translation",
-                      learning_overrides=overrides, playback_ready=playback_ready)
+                      learning_overrides=overrides, furigana_overrides=furigana,
+                      playback_ready=playback_ready)
 
 
 def prepare_corpus(index, archives, pairs, assets, vocabularies, *, practice_reviews=None):

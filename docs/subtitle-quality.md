@@ -133,7 +133,7 @@ the compiled preview and confirm the decisions for this episode.
    and confirm the remaining component peeks still work. Mark
    `cues[CUE_ID].practice` as `accepted` once these checks pass. For Portuguese,
    leave Practice as `not-applicable`.
-   To apply reviewed readings to the downloadable kana and rōmaji tracks, list
+   To apply reviewed readings to the downloadable Furigana and Romaji tracks, list
    the cue IDs in `practice.subtitleReadingCues` and render the staged ASS with
    those edits. The dry run checks both rendered files, and publication checks the
    same bytes against the stored cues. The original Japanese and its timing

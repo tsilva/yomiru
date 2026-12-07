@@ -1,4 +1,5 @@
 import json
+import re
 import tempfile
 import threading
 import unittest
@@ -71,6 +72,20 @@ class ScriptTests(unittest.TestCase):
 
 
 class RenderingTests(unittest.TestCase):
+    def test_furigana_uses_the_same_center_and_places_the_reading_above_the_base(self):
+        output = render_ass([Cue(1000, 4000, "猫(ねこ)が水を飲む。")],
+                            [Cue(1000, 4000, "A cat drinks water.")], Script.FURIGANA, Appearance(),
+                            playback_ready=True)
+        positions = {}
+        for line in output.splitlines():
+            if line.startswith("Dialogue:") and line.endswith(("猫", "ねこ")):
+                x, y = re.search(r"\\pos\(([\d.]+),([\d.]+)\)", line).groups()
+                positions[line.rsplit("}", 1)[1]] = (float(x), float(y))
+        self.assertEqual(positions["猫"][0], positions["ねこ"][0])
+        self.assertGreater(positions["猫"][1], positions["ねこ"][1])
+        self.assertIn("Japanese,YomiruWritten,0,0,0,,猫が水を飲む。", output)
+        self.assertIn("Japanese,YomiruKana,0,0,0,,ねこがみずをのむ。", output)
+
     def test_language_regions_stay_compact_with_wrapping_in_every_mode_and_geometry(self):
         for width, height in [(1440, 1080), (1920, 1080), (1280, 720), (320, 240)]:
             for script in Script:
