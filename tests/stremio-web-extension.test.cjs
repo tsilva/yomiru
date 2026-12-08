@@ -67,19 +67,6 @@ test("uses the reviewed occurrence and meaning in both scripts, including overla
   assert.equal(playbackCues([cue], [cue], [], [], cards, "japanese")[0].parts[0].words.length, 0);
 });
 
-test("only a fully annotated Practice target suppresses furigana in its lookup", () => {
-  const cue = { start: 5, end: 8, english: "A flower and some people.", japanese: "はな ひとななひと" };
-  const phrase = { time: 5000, japanese: "花 人な人", kana: cue.japanese, romaji: "Hana hito na na hito",
-    japaneseTargets: [[0, 5], [0, 1]], targets: [
-      ["phrase", 0, 9, 0, 20, ["a flower and people"]],
-      ["flower", 0, 2, 0, 4, ["flower"]],
-    ] };
-  const [result] = playbackCues([cue], [cue], [], [phrase], new Map(), "japanese");
-  const [overlappingPhrase, flower] = result.parts[0].words;
-  assert.equal(overlappingPhrase.inlineFurigana, undefined);
-  assert.equal(flower.inlineFurigana, true);
-});
-
 test("recognizes Stremio's timing readout without using its size or vertical position", () => {
   assert.equal(parseNativeDelay("0s"), 0);
   assert.equal(parseNativeDelay("0.1s"), 0.1);
@@ -96,7 +83,7 @@ test("recognizes published Yomiru variants from the picker without matching anot
   assert.equal(isYomiruTrack("English", "Other add-on"), false);
 });
 
-test("the lookup card puts furigana above the kanji and keeps the kana endings plain", () => {
+test("aligned furigana goes over kanji and keeps the kana endings plain", () => {
   assert.deepEqual(wordFurigana("動く", "うごく"), [{ text: "動", reading: "うご" }, { text: "く" }]);
   assert.deepEqual(wordFurigana("申し込む", "もうしこむ"), [
     { text: "申", reading: "もう" }, { text: "し" }, { text: "込", reading: "こ" }, { text: "む" },
@@ -298,10 +285,13 @@ test("Furigana starts automatically, lookup stays over the selected span, and fu
   assert.equal(popup.style.get("--yomiru-eva-lookup-left"), "672px");
   assert.equal(popup.style.get("--yomiru-eva-lookup-top"), "67px");
   assert.equal(video.paused, true);
-  assert.equal(popup.children[0].children[0].children[0].textContent, "花");
-  assert.equal(popup.children[0].children[0].children[0].children.length, 0);
-  assert.equal(popup.children[0].children[1].textContent, "flower");
-  assert.deepEqual(popup.children[0].children[2].children.map(element => element.textContent), ["Noun", "hana"]);
+  const [furiganaHeader, furiganaMeaning] = popup.children[0].children;
+  assert.equal(popup.children[0].children.length, 2);
+  assert.deepEqual(furiganaHeader.children.map(element => element.textContent), ["hana", "Noun"]);
+  assert.equal(furiganaHeader.children[0].lang, "ja-Latn");
+  assert.equal(furiganaHeader.children[0].children.length, 0);
+  assert.equal(furiganaHeader.children[1].className, "yomiru-eva-word-card-category");
+  assert.equal(furiganaMeaning.textContent, "flower");
   reading.children[0].dispatchEvent(new Event("click"));
   assert.equal(popup.hidden, true);
   replay.dispatchEvent(new Event("click"));
@@ -336,9 +326,15 @@ test("Furigana starts automatically, lookup stays over the selected span, and fu
   assert.equal(reading.lang, "ja-Latn");
   assert.equal(reading.children[0].children[0].textContent, "Hana");
   reading.children[0].dispatchEvent(new Event("click"));
-  assert.equal(popup.children[0].children[0].children[0].children[0].textContent, "はな");
-  assert.equal(popup.children[0].children[1].textContent, "flower");
-  assert.deepEqual(popup.children[0].children[2].children.map(element => element.textContent), ["Noun"]);
+  const [romajiHeader, romajiMeaning] = popup.children[0].children;
+  const [japaneseTitle, category] = romajiHeader.children;
+  assert.equal(popup.children[0].children.length, 2);
+  assert.equal(romajiHeader.children.length, 2);
+  assert.equal(japaneseTitle.lang, "ja");
+  assert.equal(japaneseTitle.children[0].textContent, "花");
+  assert.equal(japaneseTitle.children[0].children[0].textContent, "はな");
+  assert.equal(category.textContent, "Noun");
+  assert.equal(romajiMeaning.textContent, "flower");
   assert.deepEqual(messages.map(message => message.mode), ["furigana", "furigana", "romaji", "romaji", "romaji"]);
 
   // A native click reaches the extension even if Stremio immediately closes the menu.
@@ -371,7 +367,7 @@ test("Furigana starts automatically, lookup stays over the selected span, and fu
   assert.equal(legacyOption.hasAttribute("data-yomiru-eva-excluded"), false);
 });
 
-test("uses a published verb class in the lookup footer", () => {
+test("includes the published verb class in the lookup category", () => {
   assert.equal(lookupCategory({ pos: "動詞/一般" }), "Verb");
   assert.equal(lookupCategory({ pos: "動詞/一般", verbGroup: "ichidan" }), "Verb · Ichidan");
   assert.equal(lookupCategory({ pos: "助詞/格助詞" }), "Particle");

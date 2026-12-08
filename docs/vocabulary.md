@@ -100,7 +100,7 @@ include and whether to shuffle the subtitles. All three modes are enabled by
 default. With **Shuffle subtitles** off, practice follows subtitle order and
 you can scrub to a timestamp. Turn it on to draw from across the episode.
 Questions and teaching replays for each line stay together, and misses come
-back for another try.
+back for another try. The app preloads upcoming questions while you answer.
 
 The Yomiru fox reveals a pair of subtitles while practice loads. With reduced
 motion enabled, the fox and subtitles stay still. Read the original
@@ -139,9 +139,10 @@ When Practice introduces a word, **New word** appears above one button with its
 meaning in the subtitle. On desktop, the button is numbered `1`. Click or tap
 the meaning, or press `1`, to continue through the line. At the end of a line
 that introduced a word, Practice jumps back to the first word and quizzes the
-line before introducing grammar. A new grammar pattern is quizzed directly
-after its teaching card. Practice moves through the subtitle timeline while
-scheduling missed questions for later.
+line before introducing grammar. The replay question above the answers starts
+with “Again:”. A new grammar pattern is
+quizzed directly after its teaching card. Practice moves through the subtitle
+timeline while scheduling missed questions for later.
 Only quiz answers contribute to mastery and combo.
 Words you previously saw or missed can still get a teaching card. Practice
 remembers when you tap a word's meaning or answer it correctly.
@@ -174,13 +175,13 @@ the crown for an active streak of fifteen or more.
 
 In Review and regular Japanese-to-English episode Practice, hover over or
 focus a word with a dotted underline to highlight it in both scripts.
-Click or tap either spelling to open a tooltip by the matching rōmaji word.
-The tooltip uses the same layout as the after-answer card, with the cue's
-reading above the kanji and rōmaji beside the part of speech below the mastery
-bar. For verbs, the tooltip includes the conjugation class when known.
-Your mastery percentage or “Not practiced” sits beside the word. A particle
-shows its grammar label and any saved mastery. Use **Ask about this word**
-in the tooltip to open the contextual chat.
+Click or tap either spelling to outline the selected word and open a compact
+tooltip by its rōmaji. The meaning is the most prominent line. The word type
+appears above it, with the verb class when known and the dictionary form on a
+separate line when it differs from the subtitle. The mastery ring shows a
+percentage for scored words and is empty for words you have yet to practise.
+Particles show the ring once practised. Choose **Ask** to discuss the word in
+context.
 The quiz also offers lookups for names whose spelling and reading match JMdict.
 The tested word and lookups that would reveal its answer stay locked.
 English distractors exclude words and glosses from the current subtitle.
@@ -261,7 +262,7 @@ the gloss saved with that episode.
 In Practice subtitles or Review, select **Ask** to discuss the current
 question or earlier answers. The numbered cards show the original choices and
 mark correct answers and missed choices once a question is completed. You can
-open Ask after answering to see the whole round so far. In Practice subtitles, choose **Ask about this word** in a word lookup to discuss that word
+open Ask after answering to see the whole round so far. In Practice subtitles, choose **Ask** in a word lookup to discuss that word
 in context. In both modes, the card shows the question's
 Japanese, kana, and rōmaji with the same highlights as the exercise. For
 English-to-Japanese questions, the card shows the English target and leaves the

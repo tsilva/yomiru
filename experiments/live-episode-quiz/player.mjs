@@ -1,0 +1,750 @@
+import { activeCaption, buildQuestions, pairCaptions, parseCaptions } from "./cues.mjs";
+
+const batchSize = 3;
+const panelGap = 8;
+const feedbackDuration = 2000;
+const readingRetryDelay = 250;
+const readingUnavailable = "Japanese readings unavailable";
+
+const make = (tag, className, text) => {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text) element.textContent = text;
+  return element;
+};
+
+function button(name, className, action) {
+  const element = make("button", className, name);
+  element.type = "button";
+  element.addEventListener("click", action);
+  return element;
+}
+
+function pronunciationStack({ parts, romaji }) {
+  const written = parts.map(part => part.text).join("");
+  if (!romaji && /\s/u.test(written) && !parts.some(part => part.reading)) return document.createTextNode(written);
+  const stack = make("span", "live-quiz-stack");
+  if (romaji) stack.classList.add("live-quiz-stack--spoken");
+  const spelling = make("span", "live-quiz-written");
+  for (const { text, reading } of parts) {
+    const piece = make(reading ? "ruby" : "span", "live-quiz-piece");
+    piece.append(make("span", "live-quiz-base", text));
+    if (reading) piece.append(make("rt", null, reading));
+    spelling.append(piece);
+  }
+  const romanized = make("span", "live-quiz-romaji", romaji);
+  romanized.lang = "ja-Latn";
+  stack.append(spelling, romanized);
+  return stack;
+}
+
+function nextAt(rows, time, boundary = "end") {
+  let low = 0, high = rows.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (rows[middle][boundary] <= time) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+export function mountEpisodeQuiz({
+  host, media, io, playback, getScrubber, mode = "off", quizToolbar, showEnglishInWatch = true, masteryScore, mountChat,
+}) {
+  const listeners = new AbortController();
+  const options = { signal: listeners.signal };
+  const root = make("section", "live-quiz");
+  root.dataset.enabled = "false";
+  root.setAttribute("aria-label", "Yomiru episode quiz");
+  const status = make("div", "live-quiz-status");
+  status.role = "status";
+  const captions = make("div", "live-quiz-captions");
+  const japaneseCaption = make("div", "live-quiz-japanese");
+  const captionJA = make("div", "live-quiz-ja"); captionJA.lang = "ja";
+  const captionEN = make("div", "live-quiz-en"); captionEN.lang = "en";
+  const captionHint = make("div", "live-quiz-hint"); captionHint.role = "status";
+  captionHint.id = "yomiru-live-word-lookup";
+  const hintBody = make("div", "live-quiz-hint-body");
+  captionHint.append(hintBody);
+  const start = button("Quiz", "live-quiz-start", () => {
+    if (review?.phase === "ready") void seekReview(review, review.position);
+  });
+  const panel = make("section", "live-quiz-panel");
+  panel.setAttribute("aria-label", "Subtitle question");
+  const prompt = make("p", "live-quiz-prompt", "What did they mean here?");
+  prompt.tabIndex = -1;
+  const replay = button("", "live-quiz-replay", () => {
+    if (review?.phase === "question") void seekReview(review, review.position);
+  });
+  replay.setAttribute("aria-label", "Replay phrase");
+  replay.title = "Replay phrase";
+  const replayIcon = make("span", null, "↺");
+  replayIcon.setAttribute("aria-hidden", "true");
+  replay.append(replayIcon);
+  japaneseCaption.append(captionJA, replay);
+  captions.append(japaneseCaption, captionEN);
+  const choices = make("div", "live-quiz-choices");
+  const result = make("span", "live-quiz-result"); result.role = "status";
+  panel.append(prompt, choices, result);
+  root.append(status, panel, captions, start, captionHint);
+  const controls = quizToolbar && make("div", "live-quiz-controls");
+  const toolbar = controls && make("div", "live-quiz-toolbar");
+  const warning = quizToolbar?.unavailableIconUrl && make("div", "live-quiz-track-warning");
+  const icon = controls && make("img");
+  const fox = controls && button("", "live-quiz-fox", () => showToolbar(!controlOpen()));
+  const chatDrawer = controls && mountChat?.({ media, onClose: closeChat, signal: listeners.signal });
+  const chatButton = chatDrawer && button("Chat with Yomiru", "live-quiz-chat-action", () => {
+    showToolbar(false);
+    root.dataset.chatOpen = "true";
+    chatButton.setAttribute("aria-expanded", "true");
+    chatDrawer.show();
+    refreshLayout();
+  });
+  const quizSwitch = controls && button("Quiz", "live-quiz-switch", () => {
+    const enabled = targetMode !== "quiz";
+    quizToolbar.onToggle(enabled);
+    void setMode(enabled ? "quiz" : "watch");
+  });
+  if (controls) {
+    icon.src = quizToolbar.iconUrl;
+    icon.alt = "";
+    fox.append(icon);
+    fox.title = "Yomiru controls";
+    fox.setAttribute("aria-label", fox.title);
+    fox.setAttribute("aria-controls", "yomiru-quiz-toolbar");
+    toolbar.id = "yomiru-quiz-toolbar";
+    toolbar.setAttribute("role", "group");
+    toolbar.setAttribute("aria-label", "Yomiru controls");
+    quizSwitch.setAttribute("role", "switch");
+    quizSwitch.setAttribute("aria-checked", String(mode === "quiz"));
+    const track = make("span", "live-quiz-switch-track");
+    track.setAttribute("aria-hidden", "true");
+    quizSwitch.append(track);
+    toolbar.append(quizSwitch);
+    if (chatButton) {
+      chatButton.setAttribute("aria-controls", chatDrawer.element.id);
+      chatButton.setAttribute("aria-expanded", "false");
+      toolbar.append(chatButton);
+    }
+    controls.append(fox, toolbar);
+    if (warning) {
+      warning.id = "yomiru-track-warning";
+      warning.setAttribute("role", "tooltip");
+      (chatButton ? toolbar : controls).append(warning);
+    }
+    if (!quizToolbar.getPlacement) root.append(controls);
+    showToolbar(false);
+  }
+  host.append(root);
+  start.hidden = panel.hidden = replay.hidden = captions.hidden = captionHint.hidden = true;
+
+  let currentMode = "off", targetMode = mode, dataPromise, data, requestedMode = 0;
+  let retryPending = false;
+  let index = 0, watched = [], review, nativeSeek = false, jumpingTo, frame, advanceTimer;
+  let readingRetry;
+  let visibleText, visibleEnglish, hintAnchor, hintMastery, selectedHint = 0;
+  let scrubber, scrubberInset = 0;
+  let observedControlSlot, observedControlIcon, observedNextIcon;
+  const marked = new Map(), pending = new Set();
+  const visibleLookups = new Map();
+  const layout = new ResizeObserver(refreshLayout);
+  for (const element of [root, captions, panel, captionHint]) layout.observe(element);
+  if (chatDrawer) {
+    placeChatDrawer();
+    document.addEventListener("fullscreenchange", placeChatDrawer, options);
+  }
+
+  function controlOpen() {
+    return !toolbar.hidden || (warning && !warning.hidden);
+  }
+
+  function placeChatDrawer() {
+    const fullscreen = document.fullscreenElement;
+    const parent = fullscreen?.contains(host) ? fullscreen : document.body;
+    const drawer = chatDrawer.element;
+    if (fullscreen && parent !== fullscreen) closeChat();
+    if (drawer.parentElement === parent) return;
+    const focused = document.activeElement;
+    parent.append(drawer);
+    if (drawer.contains(focused)) focused.focus({ preventScroll: true });
+  }
+
+  function closeChat() {
+    if (!chatDrawer || chatDrawer.element.hidden) return;
+    const restoreFocus = chatDrawer.element.contains(document.activeElement);
+    chatDrawer.hide();
+    root.dataset.chatOpen = "false";
+    chatButton.setAttribute("aria-expanded", "false");
+    if (restoreFocus) fox.focus({ preventScroll: true });
+    refreshLayout();
+  }
+
+  function showToolbar(open) {
+    toolbar.hidden = !open || (!chatButton && Boolean(warning?.textContent));
+    if (warning) {
+      warning.hidden = !open || !warning.textContent;
+      if (warning.hidden) fox.removeAttribute("aria-describedby");
+      else fox.setAttribute("aria-describedby", warning.id);
+    }
+    fox.setAttribute("aria-expanded", String(open));
+  }
+
+  function showTrackWarning(message) {
+    if (!warning || (warning.textContent ?? "") === message) return;
+    warning.textContent = message;
+    if (chatButton) quizSwitch.disabled = Boolean(message);
+    controls.dataset.unavailable = String(Boolean(message));
+    icon.src = message ? quizToolbar.unavailableIconUrl : quizToolbar.iconUrl;
+    fox.title = message ? "" : "Yomiru controls";
+    fox.setAttribute("aria-label", message ? "Japanese subtitles unavailable" : fox.title);
+    fox.setAttribute("aria-controls", message && !chatButton ? warning.id : toolbar.id);
+    showToolbar(false);
+    refreshLayout();
+  }
+
+  function placeToolbar() {
+    const { slot, icon, nextIcon } = quizToolbar.getPlacement() ?? {};
+    if (slot !== observedControlSlot || icon !== observedControlIcon || nextIcon !== observedNextIcon) {
+      for (const element of new Set([observedControlSlot, observedControlIcon, observedNextIcon])) {
+        if (element) layout.unobserve(element);
+      }
+      for (const element of new Set([slot, icon, nextIcon])) {
+        if (element) layout.observe(element);
+      }
+      observedControlSlot = slot;
+      observedControlIcon = icon;
+      observedNextIcon = nextIcon;
+    }
+    if (!slot) {
+      if (warning?.textContent) {
+        if (controls.parentElement !== root) {
+          controls.style.cssText = "";
+          root.append(controls);
+        }
+      } else if (controls.parentElement) {
+        showToolbar(false);
+        controls.remove();
+      }
+      return;
+    }
+    if (slot.previousElementSibling !== controls) slot.before(controls);
+
+    const nativeStyle = getComputedStyle(slot);
+    const slotRect = slot.getBoundingClientRect();
+    const iconRect = icon.getBoundingClientRect();
+    if (!slotRect.width || !slotRect.height || !iconRect.width || !iconRect.height) return;
+    const controlRect = controls.getBoundingClientRect();
+    const scaleX = controls.offsetWidth ? controlRect.width / controls.offsetWidth : 1;
+    const scaleY = controls.offsetHeight ? controlRect.height / controls.offsetHeight : 1;
+    const nextRect = nextIcon?.getBoundingClientRect();
+    const nativePitch = nextRect?.width && nextRect.left + nextRect.width / 2 - (iconRect.left + iconRect.width / 2);
+    const gap = Math.max(0, slotRect.left - controlRect.right);
+    const pitch = nativePitch > 0 ? nativePitch : Math.max(slotRect.width + gap, iconRect.width * 1.5);
+    Object.assign(controls.style, {
+      width: `${Math.max(slotRect.width, pitch - gap) / scaleX}px`, height: `${slotRect.height / scaleY}px`,
+      marginTop: nativeStyle.marginTop, marginRight: nativeStyle.marginRight,
+      marginBottom: nativeStyle.marginBottom, marginLeft: nativeStyle.marginLeft,
+      alignSelf: nativeStyle.alignSelf,
+    });
+
+    // Measure again after reserving space because the row can move when its width changes.
+    const placed = controls.getBoundingClientRect();
+    const subtitle = icon.getBoundingClientRect();
+    controls.style.setProperty("--fox-x", `${(subtitle.left + subtitle.width / 2 - pitch - placed.left) / scaleX}px`);
+    controls.style.setProperty("--fox-y", `${(subtitle.top + subtitle.height / 2 - placed.top) / scaleY}px`);
+    controls.style.setProperty("--fox-size", `${Math.min(subtitle.width / scaleX, subtitle.height / scaleY)}px`);
+  }
+
+  function refreshLayout() {
+    if (quizToolbar?.getPlacement) placeToolbar();
+    if (getScrubber) {
+      const current = getScrubber();
+      if (scrubber !== current) {
+        if (scrubber) layout.unobserve(scrubber);
+        scrubber = current;
+        if (scrubber) layout.observe(scrubber);
+      }
+      const player = root.getBoundingClientRect();
+      const bar = scrubber?.getBoundingClientRect();
+      if (bar?.width && bar.height && bar.top > player.top + player.height / 2 && bar.top < player.bottom) {
+        const inset = Math.ceil(player.bottom - bar.top);
+        if (scrubberInset !== inset) {
+          scrubberInset = inset;
+          root.style.setProperty("--quiz-caption-floor", `${inset + panelGap}px`);
+        }
+      }
+    }
+    placePanel();
+    placeHint();
+  }
+
+  function placePanel() {
+    if (panel.hidden || captions.hidden) return;
+    const player = root.getBoundingClientRect();
+    const { top } = captions.getBoundingClientRect();
+    panel.style.setProperty("--quiz-panel-offset", `${player.bottom - top + panelGap}px`);
+    panel.style.setProperty("--quiz-panel-room", `${Math.max(0, top - player.top - 2 * panelGap)}px`);
+  }
+
+  function placeHint() {
+    if (!hintAnchor) return;
+    const player = root.getBoundingClientRect();
+    const word = hintAnchor.getBoundingClientRect();
+    const width = captionHint.getBoundingClientRect().width;
+    const center = word.left - player.left + word.width / 2;
+    const left = Math.max(panelGap, Math.min(center - width / 2, player.width - width - panelGap));
+    const gap = 7;
+    const above = Math.max(0, word.top - player.top - gap - panelGap);
+    const below = Math.max(0, player.bottom - word.bottom - gap - panelGap);
+    const placeBelow = above < hintBody.scrollHeight + 2 && below > above;
+    captionHint.dataset.placement = placeBelow ? "below" : "above";
+    captionHint.style.left = `${left}px`;
+    captionHint.style.top = placeBelow ? `${word.bottom - player.top + gap}px` : "";
+    captionHint.style.bottom = placeBelow ? "" : `${player.bottom - word.top + gap}px`;
+    captionHint.style.setProperty("--quiz-hint-room", `${placeBelow ? below : above}px`);
+    captionHint.style.setProperty("--quiz-hint-arrow", `${Math.max(8, Math.min(center - left, width - 8))}px`);
+  }
+
+  function updateRing(ring, value) {
+    const label = value === undefined ? "Mastery unavailable" : `Mastery ${value}%`;
+    ring.children[0].textContent = value === undefined ? "" : `${value}%`;
+    ring.style.setProperty("--quiz-word-mastery", `${value ?? 0}%`);
+    ring.title = label;
+    ring.setAttribute("aria-label", label);
+  }
+
+  function refreshMastery() {
+    for (const [anchor, { identity, written }] of visibleLookups) {
+      const value = masteryScore?.(identity);
+      if (value === undefined) anchor.style.removeProperty("--quiz-word-mastery");
+      else anchor.style.setProperty("--quiz-word-mastery", `${value}%`);
+      anchor.setAttribute("aria-label", value === undefined ? written : `${written}, mastery ${value}%`);
+    }
+    if (hintMastery) updateRing(hintMastery, masteryScore?.(visibleLookups.get(hintAnchor)?.identity));
+  }
+
+  async function peekWord(anchor, { lemma, type, glossContext, glossForm, components, prohibitionVerb, masteryIdentity }, written) {
+    const sameWord = hintAnchor === anchor;
+    clearHint();
+    if (sameWord) return;
+    if (!review && !media.paused) media.pause();
+    hintAnchor = anchor;
+    anchor.setAttribute("aria-expanded", "true");
+    const request = selectedHint;
+    const header = make("div", "live-quiz-hint-header");
+    const mastery = make("span", "live-quiz-hint-mastery");
+    const score = make("span");
+    mastery.setAttribute("role", "img");
+    score.setAttribute("aria-hidden", "true");
+    mastery.append(score);
+    hintMastery = mastery;
+    updateRing(mastery, masteryScore?.(masteryIdentity));
+    const grammar = make("span", null, type);
+    header.append(grammar, mastery);
+    const meaning = make("strong", "live-quiz-hint-meaning", "…");
+    meaning.lang = "en";
+    const verb = type === "Verb" || type?.endsWith(" verb");
+    const dictionaryForm = verb && lemma !== written.normalize("NFKC")
+      ? make("span", "live-quiz-hint-lemma", lemma) : null;
+    if (dictionaryForm) dictionaryForm.lang = "ja";
+    hintBody.replaceChildren(header, ...(dictionaryForm ? [dictionaryForm] : []), meaning);
+    captionHint.hidden = false;
+    placeHint();
+    let glosses, formGloss, componentGlosses, masteryValue;
+    try { ({ glosses, formGloss, componentGlosses, mastery: masteryValue } =
+      await io.hint({ lemma, type, glossContext, glossForm, components, prohibitionVerb })); }
+    catch { /* Leave a clear result when the dictionary is unavailable. */ }
+    if (request !== selectedHint) return;
+    if (!masteryScore && Number.isFinite(masteryValue) && masteryValue >= 0 && masteryValue <= 100) {
+      updateRing(mastery, Math.round(masteryValue));
+    }
+    const definitions = glosses?.slice(0, 2).join(" · ");
+    meaning.textContent = formGloss || definitions || (componentGlosses?.length ? "" : "Meaning unavailable");
+    if (componentGlosses?.length) meaning.lang = "";
+    for (const component of componentGlosses ?? []) {
+      const row = make("span", "live-quiz-hint-component");
+      const label = make("span", null, component.written);
+      label.lang = "ja";
+      const gloss = make("span", null, ` · ${component.gloss}`);
+      gloss.lang = "en";
+      row.append(label, gloss);
+      meaning.append(row);
+    }
+    placeHint();
+  }
+
+  function fetchData() {
+    dataPromise ??= io.tracks().then(({ japanese: jp, english: en }) => {
+      const ja = typeof jp === "string" ? parseCaptions(jp) : jp;
+      const english = typeof en === "string" ? parseCaptions(en) : en;
+      if (!ja.length || !english.length) throw new Error("Japanese and English captions are needed for Yomiru");
+      const paired = pairCaptions(ja, english);
+      const questions = buildQuestions(paired);
+      return { ja, english, questions, paired: paired.length };
+    }).catch(error => { dataPromise = undefined; throw error; });
+    return dataPromise;
+  }
+
+  function decorate(texts, canRetry = true) {
+    const missing = [...new Set(texts)].filter(text => text && text.length <= 512
+      && !marked.has(text) && !pending.has(text)).slice(0, 3);
+    if (!missing.length) return;
+    for (const text of missing) pending.add(text);
+    void io.analyze(missing).then(parts => {
+      if (listeners.signal.aborted) return;
+      for (const [i, text] of missing.entries()) if (parts[i]) marked.set(text, parts[i]);
+      if (missing.includes(visibleText)) {
+        if (marked.has(visibleText) && status.textContent === readingUnavailable) status.textContent = "";
+        showJapanese(visibleText);
+      }
+    }).catch(() => {
+      if (listeners.signal.aborted || currentMode === "off" || !missing.includes(visibleText)) return;
+      if (!canRetry) { status.textContent = readingUnavailable; return; }
+      const text = visibleText;
+      clearTimeout(readingRetry);
+      readingRetry = setTimeout(() => {
+        if (currentMode !== "off" && visibleText === text) decorate([text], false);
+      }, readingRetryDelay);
+    }).finally(() => { for (const text of missing) pending.delete(text); });
+  }
+
+  function showJapanese(text) {
+    visibleLookups.clear();
+    const { parts } = marked.get(text) ?? {};
+    if (!parts) { captionJA.textContent = text; return; }
+    const nodes = parts.flatMap(group => {
+      const stacks = group.units.map(pronunciationStack);
+      if (!group.lemma) return stacks;
+      const written = group.units.flatMap(unit => unit.parts).map(part => part.text).join("");
+      const lookup = button("", "live-quiz-word", () => void peekWord(lookup, group, written));
+      lookup.setAttribute("aria-expanded", "false");
+      lookup.setAttribute("aria-controls", captionHint.id);
+      lookup.setAttribute("aria-label", written);
+      if (group.masteryIdentity) visibleLookups.set(lookup, { identity: group.masteryIdentity, written });
+      lookup.append(...stacks);
+      return lookup;
+    });
+    captionJA.replaceChildren(...nodes);
+    refreshMastery();
+  }
+
+  function renderCaptions() {
+    if (currentMode === "off" || !data) { captions.hidden = true; return; }
+    const time = media.currentTime;
+    const ja = review?.question?.japanese ?? activeCaption(data.ja, time).map(cue => cue.text).join("\n");
+    const en = showEnglishInWatch && currentMode === "watch"
+      ? activeCaption(data.english, time).map(cue => cue.text).join("\n")
+      : "";
+    if (ja !== visibleText) {
+      visibleText = ja;
+      clearHint();
+      showJapanese(ja);
+      const next = currentMode === "watch" ? nextAt(data.ja, time, "start") : index;
+      const upcoming = currentMode === "watch" ? data.ja.slice(next, next + batchSize).map(row => row.text)
+        : data.questions.slice(next, next + 2).map(row => row.japanese);
+      decorate([ja, ...upcoming]);
+    }
+    if (en !== visibleEnglish) { visibleEnglish = en; captionEN.textContent = en; }
+    captions.hidden = !ja && !en;
+  }
+
+  function showQuestion(session, row) {
+    const replayed = session.question === row;
+    session.phase = "question";
+    session.question = row;
+    media.pause();
+    clearHint();
+    renderCaptions();
+    if (!replayed) {
+      decorate(session.rows.slice(session.position, session.position + batchSize).map(candidate => candidate.japanese));
+      result.textContent = "";
+      choices.replaceChildren(...row.choices.map((choice, i) => {
+        const control = button("", "live-quiz-choice", () => grade(i));
+        const number = make("span", "live-quiz-number", String(i + 1)); number.setAttribute("aria-hidden", "true");
+        control.append(number, make("span", null, choice));
+        return control;
+      }));
+    }
+    replay.disabled = false;
+    panel.hidden = replay.hidden = false;
+    placePanel();
+    (replayed ? replay : prompt).focus({ preventScroll: true });
+  }
+
+  function grade(selected) {
+    const session = review;
+    if (session?.phase !== "question") return;
+    const question = session.question;
+    clearHint();
+    session.phase = "feedback";
+    replay.disabled = true;
+    for (const [i, control] of [...choices.children].entries()) {
+      control.setAttribute("aria-disabled", "true");
+      if (i === question.correct) control.dataset.result = "correct";
+      else if (i === selected) control.dataset.result = "wrong";
+    }
+    result.textContent = selected === question.correct ? "Correct" : `Incorrect. Correct answer: ${question.choices[question.correct]}`;
+    advanceTimer = setTimeout(() => {
+      if (review !== session) return;
+      if (quizToolbar) void finishReview();
+      else void seekReview(session, session.position + 1);
+    }, feedbackDuration);
+  }
+
+  async function jump(time) {
+    if (!playback) {
+      if (Math.abs(media.currentTime - time) > 0.001) {
+        jumpingTo = time;
+        media.currentTime = time;
+      }
+      return;
+    }
+    nativeSeek = true;
+    try {
+      await playback.seek(time);
+      const deadline = performance.now() + 3500;
+      while (!listeners.signal.aborted && performance.now() < deadline) {
+        if (!media.seeking && Math.abs(media.currentTime - time) < 0.3) return;
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      throw new Error("Netflix didn’t reach the subtitle timestamp");
+    } finally { nativeSeek = false; }
+  }
+
+  async function play() {
+    if (playback) await playback.play();
+    else await media.play();
+  }
+
+  function clearHint() {
+    selectedHint++;
+    hintMastery = undefined;
+    hintAnchor?.setAttribute("aria-expanded", "false");
+    hintAnchor = undefined;
+    captionHint.hidden = true;
+  }
+
+  function clearReview() {
+    clearTimeout(advanceTimer);
+    review = undefined;
+    start.hidden = panel.hidden = replay.hidden = true;
+    clearHint();
+  }
+
+  async function seekReview(session, position) {
+    const row = session.rows[position];
+    session.phase = "seeking";
+    session.position = position;
+    if (session.question !== row) session.question = undefined;
+    start.hidden = panel.hidden = replay.hidden = true;
+    clearHint();
+    status.textContent = "";
+    try {
+      await jump(row ? row.start : session.resumeAt);
+      if (review !== session || listeners.signal.aborted) return;
+      if (row) {
+        session.phase = "listening";
+        renderCaptions();
+        await play();
+        return;
+      }
+    } catch (error) {
+      if (review !== session || session.phase === "question" || listeners.signal.aborted) return;
+      if (session.question) {
+        showQuestion(session, row);
+        status.textContent = "Could not replay the phrase. Try again.";
+        return;
+      }
+      session.phase = "ready";
+      media.pause();
+      start.textContent = row ? "Quiz" : "Continue watching";
+      start.hidden = false;
+      renderCaptions();
+      start.focus({ preventScroll: true });
+      status.textContent = playback ? error.message : row ? "Could not play the phrase. Press Quiz to retry." : "Could not return to playback.";
+      return;
+    }
+
+    await finishReview();
+  }
+
+  async function resumePlayback() {
+    if (media.ended || (Number.isFinite(media.duration) && media.currentTime >= media.duration)) return;
+    try { await play(); }
+    catch {
+      if (!listeners.signal.aborted && currentMode !== "off" && !review) status.textContent = "Use Play to resume";
+    }
+  }
+
+  function finishReview() {
+    clearReview();
+    renderCaptions();
+    return resumePlayback();
+  }
+
+  function tick() {
+    if (!data || currentMode === "off" || nativeSeek) return;
+    const time = media.currentTime;
+    if (review?.phase === "listening" && !media.seeking) {
+      const row = review.rows[review.position];
+      if (time >= row.end || media.ended) showQuestion(review, row);
+    }
+    if (currentMode === "quiz" && !review && !media.seeking && (!media.paused || media.ended)) {
+      if (quizToolbar) {
+        const row = data.questions[index];
+        if (row?.end <= time) {
+          index++;
+          review = { rows: [row], position: 0 };
+          showQuestion(review, row);
+          return;
+        }
+      } else {
+        while (watched.length < batchSize && data.questions[index]?.end <= time) watched.push(data.questions[index++]);
+        if (watched.length && (watched.length === batchSize || index === data.questions.length || media.ended)) {
+          review = { phase: "ready", rows: watched, resumeAt: time, position: 0 };
+          watched = [];
+          media.pause();
+          start.textContent = "Quiz";
+          start.hidden = false;
+          start.focus({ preventScroll: true });
+        }
+      }
+    }
+    renderCaptions();
+  }
+
+  function animation() {
+    frame = undefined;
+    tick();
+    if (currentMode !== "off" && !media.paused) frame = requestAnimationFrame(animation);
+  }
+
+  async function setMode(next) {
+    const request = ++requestedMode;
+    const wasHoldingPlayback = review && review.phase !== "listening";
+    targetMode = next;
+    quizSwitch?.setAttribute("aria-checked", String(next === "quiz"));
+    retryPending = false;
+    if (next === "off") {
+      currentMode = "off";
+      showTrackWarning("");
+      clearTimeout(readingRetry);
+      clearReview();
+      watched = [];
+      status.textContent = "";
+      root.dataset.enabled = "false";
+      host.classList.remove("live-quiz-active");
+      renderCaptions();
+      return;
+    }
+    if (!data && !warning?.textContent) status.textContent = "Loading subtitles…";
+    try {
+      const loaded = data ?? await fetchData();
+      if (request !== requestedMode || listeners.signal.aborted) return;
+      data = loaded;
+      currentMode = next === "quiz" && !loaded.questions.length ? "watch" : next;
+      showTrackWarning("");
+      status.textContent = "";
+      clearReview();
+      watched = [];
+      root.dataset.enabled = "true";
+      host.classList.add("live-quiz-active");
+      index = nextAt(data.questions, media.currentTime);
+      refreshLayout();
+      decorate(data.questions.slice(index, index + batchSize).map(row => row.japanese));
+      if (frame === undefined) animation();
+      renderCaptions();
+      if (quizToolbar && next === "watch" && wasHoldingPlayback && media.paused) await resumePlayback();
+    } catch (error) {
+      if (request === requestedMode && !listeners.signal.aborted) {
+        const showWarning = warning && error.code === "japanese-track-unavailable";
+        showTrackWarning(showWarning ? error.message : "");
+        status.textContent = showWarning ? "" : error.message;
+        if (retryPending) retryTracks();
+      }
+    }
+  }
+
+  media.addEventListener("play", () => {
+    if (review && review.phase !== "listening") { media.pause(); return; }
+    if (frame === undefined) animation();
+  }, options);
+  const retryTracks = () => {
+    if (listeners.signal.aborted || targetMode === "off" || currentMode !== "off") return;
+    if (dataPromise) retryPending = true;
+    else void setMode(targetMode);
+  };
+  io.onTracksAvailable?.(retryTracks);
+  media.addEventListener("loadedmetadata", retryTracks, options);
+  media.addEventListener("playing", retryTracks, options);
+  media.addEventListener("timeupdate", tick, options);
+  media.addEventListener("ended", tick, options);
+  media.addEventListener("seeking", () => {
+    if (nativeSeek) return;
+    if (jumpingTo !== undefined && Math.abs(media.currentTime - jumpingTo) < 0.1) { jumpingTo = undefined; return; }
+    jumpingTo = undefined;
+    if (data) index = nextAt(data.questions, media.currentTime);
+    watched = [];
+    clearReview();
+    renderCaptions();
+  }, options);
+  media.addEventListener("seeked", tick, options);
+  for (const type of ["click", "pointerdown", "dblclick"]) {
+    root.addEventListener(type, event => event.stopPropagation(), options);
+    controls?.addEventListener(type, event => event.stopPropagation(), options);
+    chatDrawer?.element.addEventListener(type, event => event.stopPropagation(), options);
+  }
+  document.addEventListener("pointerdown", event => {
+    if (hintAnchor && !hintAnchor.contains(event.target) && !captionHint.contains(event.target)) clearHint();
+    if (toolbar && controlOpen() && !controls.contains(event.target)) showToolbar(false);
+  }, { ...options, capture: true });
+  document.addEventListener("keydown", event => {
+    if (chatDrawer?.element.contains(event.target)) {
+      if (event.key === "Escape") {
+        closeChat();
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      return;
+    }
+    if (event.key === "Escape" && hintAnchor) {
+      hintAnchor.focus({ preventScroll: true });
+      clearHint();
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    if (event.key === "Escape" && toolbar && controlOpen()) {
+      showToolbar(false);
+      fox.focus({ preventScroll: true });
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    if (review?.phase !== "question" || !/^[1-4]$/u.test(event.key) || event.altKey || event.metaKey || event.ctrlKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    grade(Number(event.key) - 1);
+  }, { ...options, capture: true });
+
+  if (mode !== "off") void setMode(mode);
+  return {
+    setMode,
+    refreshLayout,
+    refreshMastery,
+    getStats: async () => { const { ja, english, questions, paired } = await fetchData();
+      return { japanese: ja.length, english: english.length, paired, questions: questions.length }; },
+    close() {
+      listeners.abort();
+      clearTimeout(readingRetry);
+      clearReview();
+      layout.disconnect();
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      host.classList.remove("live-quiz-active");
+      io.close();
+      controls?.remove();
+      chatDrawer?.element.remove();
+      root.remove();
+    },
+  };
+}

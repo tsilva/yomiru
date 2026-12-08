@@ -53,7 +53,28 @@ packet from the same episode to get the changed cues, surrounding cues, repeats,
 and related excluded spans. Focused packets support language review; complete
 cue decisions and full exercise replay are still required for release.
 
-For English, `practice-matches.json` lists candidates in source order. At
+For English, the draft command first asks AgentBridge to author questions
+from the complete Japanese cues, paired English, and nearby lines. The request
+contains no token identities, dictionary candidates, or previous questions.
+The private discovery directory sits beside the draft unless an operator
+selects another path. Repeat the command with the same paths after an
+interruption to reuse completed batches.
+
+`practice-discovery.json` compares the proposals with token boundaries,
+aligned readings, dictionary candidates, and any reused review. The draft
+prefills dictionary-supported questions and non-overlapping new expressions
+with aligned token boundaries. Cue decisions remain pending.
+Read the source when the agent and matcher disagree. Check agent-only
+expressions and matcher-only candidates, including spans whose components
+were previously excluded. For a proposed new expression, verify the full
+span, sense, choices and identity. The comparison includes a suggested target,
+segment and supplemental word where the span can be represented that way.
+For grammar proposals, use an existing grammar ID for a matching function.
+If the whole construction has a short English equivalent, it can be reviewed
+as an expression question. Keep an existing canonical identity when the
+expression or sense is known.
+
+`practice-matches.json` lists dictionary candidates in source order. At
 each start, it shows the longest complete matches first. Candidates can
 come from the glossary, an inflected predicate, or a saved review. The
 `preferred` list uses aligned readings and an unambiguous English gloss
@@ -113,10 +134,16 @@ the compiled preview and confirm the decisions for this episode.
    occurrences. Omit questions with two defensible answers.
 3. Check the shown kana and rōmaji, including boundaries and short interjections.
    Verify each answer against the exact highlighted span and the neighboring
-   cues. Keep adjacent punctuation in the line outside the highlight. Check
-   plausible alternatives in the same form and discard options that would also
-   fit or match a word or lookup gloss elsewhere in the subtitle. Confirm the
-   vocabulary ID against the spelling and contextual sense.
+   cues. Use context to choose the sense, then gloss only what the highlight
+   contributes. For example, when `開く` is highlighted in `この箱、開くの？`,
+   teach “to open”. The subject and question belong to the full subtitle.
+   Apply this check to reused questions too. Approval rejects English questions
+   ending in a question mark for dictionary-form verb glosses, and saved matches
+   with those answers return to review. Keep adjacent punctuation in the line
+   outside the highlight. Check plausible alternatives in the same form and
+   discard options that would also fit or match a word or lookup gloss elsewhere
+   in the subtitle. Confirm the vocabulary ID against the spelling and
+   contextual sense.
    When a tokenizer ID combines separate dictionary entries, use the entry
    that supplies the tested sense. Use verified `practice.readings` or
    `practice.segments` corrections

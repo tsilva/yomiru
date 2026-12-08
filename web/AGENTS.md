@@ -203,16 +203,16 @@ Apply Japanese highlights to the main reading and rōmaji. Keep
 the full subtitles visible in episode Multiple choice. In Recall the Japanese,
 reuse the available reviewed forms for distinct choices. Use Japanese-to-English
 when there are too few plausible Japanese distractors. Place the question
-instruction just above the choices. In Japanese-to-English
+instruction just above the choices and prefix the replay instruction with “Again:”. In Japanese-to-English
 questions, use dotted underlines for words that support peeking. In
 English-to-Japanese questions, render the Japanese lines as plain text.
 Hover or focus highlights the matching word in both lines. Click or tap either
-spelling to open a tooltip anchored to the matching rōmaji word and reset the
-combo silently. Share the word card between the lookup tooltip and mastery
-notification. Align furigana over the kanji and mastery at the right of the
-heading. Place the gloss and mastery bar above the part of speech and rōmaji.
-In the lookup, add the conjugation class inline for verbs when known, show
-mastery for practised particles and place the Ask action below the metadata.
+spelling to outline the selected spans and open a compact tooltip above the
+matching rōmaji word when it fits. Reset the combo silently. Keep the subtitle
+readings in the prompt. Give the tooltip a quiet top row for the part of speech
+or known verb class, Ask, and a mastery ring. Show mastery for practised particles.
+Put a distinct dictionary verb form on its own wrapping line below the class.
+Place the contextual meaning in larger, brighter text at the bottom of the card.
 Let prompts and answer labels wrap without their own scroll areas. Let the whole
 Practice screen scroll if the contents still exceed an extremely small viewport
 or the learner enlarges the text.

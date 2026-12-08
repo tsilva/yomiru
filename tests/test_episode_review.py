@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from yomiru.practice_discovery import discover
 from yomiru.practice_lexemes import (
     EXPRESSIONS,
     duplicate_credits,
@@ -86,6 +87,46 @@ class EpisodeReviewTests(unittest.TestCase):
             target["choices"].extend(["swam", "laughed"] if target["wordId"] == "run"
                                      else ["rabbit", "bear"])
         return practice
+
+    def plain_verb_question_fixture(self):
+        practice = self.type_questions()
+        self.source["cues"][0].update(
+            japanese="猫が走るの?", reading_source="猫が走るの？",
+            tokens=[[0, 1, 0], [1, 2, 1], [2, 4, 2], [4, 5, 4], [5, 6, None]],
+        )
+        self.source["wordIds"].append("ending")
+        self.vocab["words"].append({"id": "ending", "pos": "助詞", "meanings": {"eng": []}})
+        self.source["anchor"] = self.vocab["anchor"] = anchor_identity(self.source["cues"])
+        self.translation["cues"][0]["text"] = "Will the cat run?"
+        self.review.update(reviewer.identity(
+            self.corpus["titles"][0], self.source, self.translation, self.vocab, self.revision,
+        ))
+        target = practice["targets"][1]
+        target.update(
+            form="走る", end=4, choices=["does it run?", "to stop", "to swim", "to laugh"],
+        )
+        return practice, target
+
+    def test_release_requires_a_verb_gloss_for_a_dictionary_form_highlight(self):
+        _, target = self.plain_verb_question_fixture()
+        with self.assertRaisesRegex(ValueError, "c00001: replace the English question.*走る"):
+            self.finish()
+        target["choices"][0] = "to run"
+        approved = self.finish()["practice"]
+        self.assertEqual(approved["cues"][0][4], "Will the cat run?")
+        self.assertEqual(approved["cues"][0][5][1][5][0], "to run")
+
+    def test_saved_question_gloss_does_not_prefill_or_supply_a_verb_hint(self):
+        practice, target = self.plain_verb_question_fixture()
+        compiled = prepare(self.source, self.translation, self.vocab, practice)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            legacy = {"practice": compiled, "reviewId": "e" * 64}
+            remember(path / "cache", self.source, self.translation, self.vocab, self.review, legacy)
+            reviewer.draft(self.corpus, self.vocab, self.revision, path / "draft", path / "cache")
+            matches = (path / "draft/practice-matches.json").read_text()
+            self.assertEqual(json.loads(matches)["reusedCues"], ["c00002"])
+            self.assertNotIn(target["choices"][0], matches)
 
     def test_typed_review_can_credit_a_word_and_a_grammar_pattern_on_the_same_span(self):
         practice = self.type_questions()
@@ -500,6 +541,64 @@ class EpisodeReviewTests(unittest.TestCase):
             self.assertEqual(draft["cues"]["c00002"]["translation"], "pending")
             with self.assertRaisesRegex(ValueError, "unresolved for c00001"):
                 reviewer.finish(self.corpus, self.vocab, self.revision, draft)
+
+    def test_source_first_discovery_surfaces_unindexed_multi_token_expressions(self):
+        source, translation = self.source, self.translation
+        source["wordIds"].extend(["like", "ni"])
+        source["cues"][0].update(
+            japanese="猫みたいに走った。", reading_source="猫みたいに走った。",
+            tokens=[[0, 1, 0], [1, 4, 4], [4, 5, 5], [5, 7, 2], [7, 8, 3], [8, 9, None]],
+        )
+        source["anchor"] = self.vocab["anchor"] = anchor_identity(source["cues"])
+        self.vocab["words"].extend([
+            {"id": "like", "word": "みたい", "reading": "みたい", "romaji": "mitai",
+             "pos": "形状詞", "meanings": {"eng": ["similar"]}},
+            {"id": "ni", "word": "に", "reading": "に", "romaji": "ni",
+             "pos": "助詞", "meanings": {"eng": []}},
+        ])
+        translation["cues"][0]["text"] = "They ran like a cat."
+        result = [
+            ["c00001", [["みたいに", "expression", ["like", "despite", "across", "after"]],
+                        ["泳いだ", "word", ["swam", "walked", "flew", "slept"]]]],
+            ["c00002", [["猫", "word", ["cat", "dog", "bird", "fish"]]]],
+        ]
+        requests = []
+
+        def call(payload):
+            batch, = payload["batches"]
+            requests.append(json.loads(batch["prompt"])["targets"])
+            return {"batches": [{
+                "id": batch["id"], "status": "completed", "output": json.dumps(result),
+            }]}
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            discovery = discover(source, translation, root / "discovery", call, model="codex/test")
+            self.assertEqual(discover(
+                source, translation, root / "discovery", call, model="codex/test",
+            ), discovery)
+            self.assertEqual(len(requests), 1)
+            self.assertEqual(requests[0][0], {
+                "id": "c00001", "ja": "猫みたいに走った。", "en": "They ran like a cat.",
+            })
+            reviewer.draft(
+                self.corpus, self.vocab, self.revision, root / "draft", discovery=discovery,
+            )
+            comparison = json.loads((root / "draft/practice-discovery.json").read_bytes())["cues"]
+            authored = json.loads((root / "draft/review.json").read_bytes())
+
+        expression, invalid = comparison["c00001"]["proposals"]
+        self.assertEqual(expression["status"], "drafted-expression")
+        self.assertFalse(expression["matcherSuggested"])
+        self.assertEqual(expression["span"], [1, 5])
+        self.assertEqual(invalid["status"], "missing-source-span")
+        self.assertEqual(comparison["c00002"]["proposals"][0]["status"], "drafted")
+        self.assertEqual(authored["cues"]["c00001"]["practice"], "pending")
+        practice = authored["practice"]
+        approved = prepare(source, translation, self.vocab, practice, check_aliases=True)
+        question, = approved["cues"][0][5]
+        self.assertEqual(question[5:], [["like", "despite", "across", "after"], [1, 5],
+                                         "expression-meaning"])
 
     def test_longer_contextual_match_wins_without_clipping_an_inflection(self):
         words = {word["id"]: word for word in self.vocab["words"]}

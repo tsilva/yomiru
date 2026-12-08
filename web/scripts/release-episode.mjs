@@ -26,8 +26,8 @@ const limit = 16 * 1024 * 1024;
 const digest = value => createHash("sha256").update(value).digest("hex");
 const identity = value => digest(JSON.stringify(value));
 
-function run(executable, args, input, { review = false } = {}) {
-  const result = spawnSync(executable, args, { cwd: root, input, timeout: 90000, maxBuffer: limit });
+function run(executable, args, input, { review = false, timeout = 90000 } = {}) {
+  const result = spawnSync(executable, args, { cwd: root, input, timeout, maxBuffer: limit });
   if (result.status !== 0) {
     const diagnostic = review && result.stderr?.toString().match(/^Review rejected: (.*)$/m)?.[1];
     throw new Error(diagnostic || `${path.basename(executable)} failed preparing the episode`);
@@ -41,6 +41,16 @@ function verifyRenditions(bundle, python, source, translation, subtitleReadings)
       JSON.stringify({ source, translation, script: item.script, subtitleReadings, playbackReady: item.playbackReady }));
     if (!ass.equals(decodeStoredAss(bundle.assets.get(item.path)))) throw new Error("Cue rendering differs from the staged subtitle");
   }
+}
+
+function prepareCorpus(executor, packed, videoId, reviewId) {
+  if (!executor || !path.isAbsolute(executor)) throw new Error("Supply the approved absolute corpus executor");
+  const response = run(executor, [], packed).toString("utf8").split("\n")
+    .filter(line => line.startsWith("YOMIRU_CORPUS ")).map(line => line.slice("YOMIRU_CORPUS ".length)).join("");
+  const canonical = JSON.parse(Buffer.from(response, "base64").toString("utf8"));
+  assert.equal(canonical.videoId, videoId);
+  if (canonical.reviewId !== reviewId) throw new Error("Database did not confirm the reviewed episode");
+  return canonical;
 }
 
 async function readLive(resource, { withPublication, ...options } = {}) {
@@ -235,11 +245,21 @@ export async function release(values) {
     pairs, "corpus-executor": executor, "dry-run": dryRun, deployment,
     "prepare-review": reviewOutput, review, "matches-dir": matchesDir, "save-reviewed-matches": saveMatches,
     "resume-dir": resumeDirectory, "review-packet": packet, "baseline-packet": baseline,
-    "verify-only": verifyOnly, preflight, artwork } = values;
+    "verify-only": verifyOnly, preflight, artwork,
+    "practice-discovery-dir": discoveryDirectory, "agentbridge-port": agentbridgePort,
+    "practice-parent": practiceParent, "practice-base": practiceBase } = values;
+  const practiceOnly = practiceParent !== undefined || practiceBase !== undefined;
+  if (practiceOnly && (!review || packet || artwork || values.executor || deployment
+    || !/^[a-f0-9]{64}$/.test(practiceParent ?? "") || !/^[a-f0-9]{64}$/.test(practiceBase ?? ""))) {
+    throw new Error("Practice-only publication requires --review, --practice-parent and --practice-base");
+  }
   if (Boolean(reviewOutput) === Boolean(review) || (reviewOutput && (executor || values.executor || deployment))) {
     throw new Error("Choose --prepare-review for a private draft or --review for validation and release");
   }
   if (reviewOutput && saveMatches) throw new Error("Saving matches requires a completed review");
+  if (!reviewOutput && (discoveryDirectory || agentbridgePort)) {
+    throw new Error("Practice discovery options require --prepare-review");
+  }
   if ([reviewOutput, dryRun, preflight, verifyOnly, packet].filter(Boolean).length > 1 || (baseline && !packet)) {
     throw new Error("Choose one episode operation; --baseline-packet requires --review-packet");
   }
@@ -265,6 +285,12 @@ export async function release(values) {
   }
   const before = await readLive("/library/index.json?check=corpus-release");
   const alreadyLive = hasEpisode(before, bundle);
+  if (practiceOnly && (!alreadyLive || track.lang !== "eng")) {
+    throw new Error("Practice-only publication requires the exact live English tracks");
+  }
+  if (practiceOnly && dryRun && before.revision !== practiceBase) {
+    throw new Error("The live library revision changed; refresh the Practice publication base");
+  }
   if (verifyOnly && !alreadyLive) throw new Error("The exact staged tracks and artwork are not live");
   const active = before.vocabulary.find(item => item.videoIds.includes(videoId));
   const paired = await readFile(path.resolve(pairs));
@@ -312,7 +338,10 @@ export async function release(values) {
     const reviewArgs = [path.join(root, "scripts/prepare-episode-review.py"), file("corpus.json.gz"),
       file(`${track.anchor}.json`), vocabularyRevision];
     if (reviewOutput) {
-      run(python, [...reviewArgs, "--draft", path.resolve(reviewOutput), "--matches-dir", matches], undefined, { review: true });
+      run(python, [...reviewArgs, "--draft", path.resolve(reviewOutput), "--matches-dir", matches,
+        ...(discoveryDirectory ? ["--discovery-dir", path.resolve(discoveryDirectory)] : []),
+        ...(agentbridgePort ? ["--agentbridge-port", agentbridgePort] : []),
+      ], undefined, { review: true, timeout: 0 });
       return { videoId, review: "pending", cues: sources[0].cues.length, reused };
     }
     await writeFile(file("review.json"), reviewBytes, { flag: "wx", mode: 0o600 });
@@ -343,7 +372,7 @@ export async function release(values) {
     const { releaseReview } = JSON.parse(packed);
     const questions = releaseReview.practice ? verifyPreparedPractice(releaseReview.practice, vocabulary) : 0;
     const subtitleReadings = releaseReview.practice?.subtitleReadings;
-    if (subtitleReadings || bundle.index.tracks.some(item => item.script === "furigana")) {
+    if (subtitleReadings || practiceOnly || bundle.index.tracks.some(item => item.script === "furigana")) {
       if (!bundle.index.tracks.some(item => ["furigana", "kana"].includes(item.script))) {
         throw new Error("Reviewed readings require a Furigana or Kana track");
       }
@@ -360,16 +389,33 @@ export async function release(values) {
     timings.compileAndReplay = Math.round(performance.now() - compileStart);
     if (dryRun) return { valid: true, videoId, reviewId: releaseReview.reviewId, questions, reused, timings };
 
-    if (!alreadyLive || preflight) {
+    if (practiceOnly && !verifyOnly) {
       const publishStart = performance.now();
-      if (!executor || !path.isAbsolute(executor)) throw new Error("Supply the approved absolute corpus executor");
+      const document = JSON.parse(packed);
+      const submit = action => {
+        const canonical = prepareCorpus(executor, Buffer.from(JSON.stringify({
+          ...document, practiceUpdate: {
+            action, previousPublication: practiceBase, previousReviewId: practiceParent,
+          },
+        })), videoId, releaseReview.reviewId);
+        const result = canonical.practiceUpdate;
+        if (!/^[a-f0-9]{64}$/.test(result?.revision ?? "") || typeof result.unchanged !== "boolean") {
+          throw new Error("Database did not confirm the Practice-only operation");
+        }
+        return canonical;
+      };
+      const staged = submit("stage");
+      verifyRenditions(bundle, python, staged.source, staged.translation, subtitleReadings);
+      if (preflight) return {
+        staged: true, videoId, reviewId: releaseReview.reviewId, questions, ...staged.practiceUpdate,
+      };
+      submit("activate");
+      timings.preflightAndPublication = Math.round(performance.now() - publishStart);
+    } else if (!alreadyLive || preflight) {
+      const publishStart = performance.now();
       const admin = createAdminExecutor(values.executor, deployment);
       // Capture its protected cue output instead of logging subtitle text.
-      const response = run(executor, [], packed).toString("utf8").split("\n")
-        .filter(line => line.startsWith("YOMIRU_CORPUS ")).map(line => line.slice("YOMIRU_CORPUS ".length)).join("");
-      const canonical = JSON.parse(Buffer.from(response, "base64").toString("utf8"));
-      assert.equal(canonical.videoId, videoId);
-      if (canonical.reviewId !== releaseReview.reviewId) throw new Error("Database did not confirm the reviewed episode");
+      const canonical = prepareCorpus(executor, packed, videoId, releaseReview.reviewId);
       verifyRenditions(bundle, python, canonical.source, canonical.translation, subtitleReadings);
       const result = await uploadEpisode(staged, async body => {
         if (body.incremental?.action === "preflight-episode") {
@@ -428,6 +474,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     "matches-dir": { type: "string" }, "save-reviewed-matches": { type: "boolean" },
     "resume-dir": { type: "string" }, "verify-only": { type: "boolean" }, preflight: { type: "boolean" },
     "review-packet": { type: "string" }, "baseline-packet": { type: "string" }, artwork: { type: "string" },
+    "practice-discovery-dir": { type: "string" }, "agentbridge-port": { type: "string" },
+    "practice-parent": { type: "string" }, "practice-base": { type: "string" },
   } });
   console.log(JSON.stringify(await release(values)));
 }

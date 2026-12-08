@@ -1,0 +1,524 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { mountEpisodeQuiz } from "./player.mjs";
+
+class Element extends EventTarget {
+  children = [];
+  dataset = {};
+  attributes = new Map();
+  classList = { add() {}, remove() {} };
+  style = new Map();
+  bounds = { top: 0, bottom: 500, height: 500, left: 0, width: 700 };
+
+  constructor() {
+    super();
+    this.style.setProperty = this.style.set.bind(this.style);
+  }
+
+  append(...children) {
+    for (const child of children) {
+      child.remove();
+      child.parentElement = this;
+      this.children.push(child);
+    }
+  }
+  replaceChildren(...children) { this.children = children; }
+  contains(element) { return this === element || this.children.some(child => child.contains(element)); }
+  getBoundingClientRect() { return this.bounds; }
+  setAttribute(name, value) { this.attributes.set(name, value); }
+  removeAttribute(name) { this.attributes.delete(name); }
+  focus() {}
+  remove() {
+    if (!this.parentElement) return;
+    const siblings = this.parentElement.children;
+    const index = siblings.indexOf(this);
+    if (index !== -1) siblings.splice(index, 1);
+    this.parentElement = null;
+  }
+  click() { if (!this.disabled) this.dispatchEvent(new Event("click")); }
+}
+
+class Media extends EventTarget {
+  paused = true;
+  duration = 54;
+  seeks = [];
+  time = 0;
+
+  get currentTime() { return this.time; }
+  set currentTime(time) {
+    this.time = time;
+    this.seeks.push(time);
+    this.seeking = true;
+    this.dispatchEvent(new Event("seeking"));
+    this.seeking = false;
+    this.dispatchEvent(new Event("seeked"));
+  }
+
+  async play() {
+    this.paused = false;
+    this.dispatchEvent(new Event("play"));
+  }
+  pause() { this.paused = true; }
+  playTo(time) {
+    this.time = time;
+    this.dispatchEvent(new Event("timeupdate"));
+  }
+}
+
+const translations = [
+  "Clouds cover the mountains.",
+  "Flowers bloom near home.",
+  "Snow melts under sunlight.",
+  "The path leads uphill.",
+  "Birds circle the tower.",
+  "Music fills the hall.",
+  "Waves reach the shore.",
+];
+const english = translations.map((text, i) => ({ start: i * 8 + 1, end: i * 8 + 3, text }));
+const japanese = ["山は曇り", "花が咲く", "雪が溶ける", "坂を登る", "鳥が飛ぶ", "音が響く", "波が寄せる"]
+  .map((text, i) => ({ ...english[i], text }));
+const texts = element => [element.textContent, ...element.children.flatMap(texts)].filter(Boolean);
+const flush = () => new Promise(resolve => setImmediate(resolve));
+
+async function fixture(t, { native = false, getScrubber, dictionary, quizToolbar, showEnglishInWatch, mountChat } = {}) {
+  let resize;
+  const globals = {
+    document: Object.assign(new EventTarget(), {
+      body: new Element(),
+      createElement: () => new Element(),
+      createTextNode: textContent => Object.assign(new Element(), { textContent }),
+    }),
+    ResizeObserver: class { constructor(callback) { resize = callback; } observe() {} unobserve() {} disconnect() {} },
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame: () => {},
+  };
+  const previous = Object.getOwnPropertyDescriptors(globalThis);
+  let quiz;
+  t.after(() => {
+    quiz?.close();
+    for (const key of Object.keys(globals)) {
+      if (previous[key]) Object.defineProperty(globalThis, key, previous[key]);
+      else delete globalThis[key];
+    }
+  });
+  for (const [key, value] of Object.entries(globals)) {
+    Object.defineProperty(globalThis, key, { value, writable: true, configurable: true });
+  }
+  const host = new Element();
+  const shell = new Element();
+  document.body.append(shell);
+  shell.append(host);
+  const media = new Media();
+  const controls = [];
+  const playback = native ? {
+    async seek(time) { controls.push(["seek", time]); media.currentTime = time; },
+    async play() { controls.push(["play"]); await media.play(); },
+  } : undefined;
+  quiz = mountEpisodeQuiz({ host, media, playback, getScrubber, quizToolbar, showEnglishInWatch, mountChat, mode: quizToolbar ? "watch" : "quiz",
+    io: { tracks: async () => ({ japanese, english }), analyze: async () => [], ...dictionary, close() {} } });
+  await flush();
+  const [root] = host.children;
+  const [, panel, captions, start, hint, toolbarControls] = root.children;
+  const [[subtitle, replay], [, choices, result]] = [captions.children[0].children, panel.children];
+  return { media, controls, root, captions, subtitle, panel, start, hint, result, choices, replay, resize,
+    toolbarControls, host, shell, close() { quiz.close(); quiz = undefined; } };
+}
+
+test("chat stays outside the player, follows fullscreen, and is removed when playback ends", async t => {
+  const drawer = Object.assign(new Element(), { id: "chat", hidden: true });
+  const { host, shell, root, toolbarControls, media, close } = await fixture(t, {
+    quizToolbar: { iconUrl: "fox.svg", onToggle() {} },
+    mountChat: () => ({ element: drawer, show() { drawer.hidden = false; }, hide() { drawer.hidden = true; } }),
+  });
+  document.activeElement = drawer;
+  const [fox, toolbar] = toolbarControls.children;
+  await media.play();
+  fox.click();
+  toolbar.children[1].click();
+  assert.equal(drawer.hidden, false);
+  assert.equal(drawer.parentElement, document.body);
+  assert.equal(host.contains(drawer), false);
+
+  for (const [fullscreen, parent] of [[shell, shell], [host, host], [null, document.body]]) {
+    document.fullscreenElement = fullscreen;
+    document.dispatchEvent(new Event("fullscreenchange"));
+    assert.equal(drawer.parentElement, parent);
+    assert.equal(drawer.hidden, false);
+    assert.equal(root.dataset.chatOpen, "true");
+  }
+  assert.equal(media.paused, false);
+  close();
+  assert.equal(drawer.parentElement, null);
+  document.fullscreenElement = shell;
+  document.dispatchEvent(new Event("fullscreenchange"));
+  assert.equal(drawer.parentElement, null);
+});
+
+test("starts bilingual captions when tracks arrive during the initial attempt, even without quiz choices", async t => {
+  let notify, fail, loads = 0;
+  const waiting = new Promise((_, reject) => { fail = reject; });
+  const { media, root, captions, subtitle, start } = await fixture(t, { dictionary: {
+    onTracksAvailable(callback) { notify = callback; },
+    tracks() {
+      loads++;
+      return loads === 1 ? waiting : Promise.resolve({ japanese: japanese.slice(0, 1), english: english.slice(0, 1) });
+    },
+  } });
+  notify();
+  fail(new Error("Waiting for the tracks"));
+  await flush();
+  assert.equal(loads, 2);
+  assert.equal(root.dataset.enabled, "true");
+  await media.play();
+  media.playTo(2);
+  assert.equal(subtitle.textContent, japanese[0].text);
+  assert.equal(captions.children[1].textContent, english[0].text);
+  media.playTo(4);
+  assert.equal(media.paused, false);
+  assert.equal(start.hidden, true);
+});
+
+test("the sad fox reveals the unavailable track message and becomes the Quiz control when tracks arrive", async t => {
+  const message = "Netflix Japanese text track unavailable. If it’s listed in Audio & Subtitles, select it there.";
+  let available, notify;
+  const { root, toolbarControls } = await fixture(t, {
+    quizToolbar: { iconUrl: "fox.svg", unavailableIconUrl: "fox-sad.svg", onToggle() {} },
+    dictionary: {
+      onTracksAvailable(callback) { notify = callback; },
+      async tracks() {
+        if (available) return { japanese, english };
+        throw Object.assign(new Error(message), { code: "japanese-track-unavailable" });
+      },
+    },
+  });
+  const [status] = root.children;
+  const [fox, toolbar, tooltip] = toolbarControls.children;
+  assert.equal(status.textContent, "");
+  assert.equal(fox.children[0].src, "fox-sad.svg");
+  assert.equal(tooltip.hidden, true);
+  assert.equal(fox.attributes.get("aria-expanded"), "false");
+  fox.click();
+  assert.equal(tooltip.hidden, false);
+  assert.equal(tooltip.textContent, message);
+  assert.equal(toolbar.hidden, true);
+  assert.equal(fox.attributes.get("aria-describedby"), tooltip.id);
+  document.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape" }));
+  assert.equal(tooltip.hidden, true);
+  fox.click();
+
+  available = true;
+  notify();
+  await flush();
+  assert.equal(tooltip.hidden, true);
+  assert.equal(fox.children[0].src, "fox.svg");
+  fox.click();
+  assert.equal(toolbar.hidden, false);
+  assert.equal(tooltip.hidden, true);
+});
+
+test("retries a transient reading failure for the current subtitle", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let fail, calls = 0;
+  const waiting = new Promise((_, reject) => { fail = reject; });
+  const { media, subtitle } = await fixture(t, { dictionary: {
+    analyze: async texts => {
+      if (++calls === 1) return waiting;
+      return texts.map(text => ({ parts: [{ units: [{ parts: [{ text }], romaji: "yama" }] }] }));
+    },
+  } });
+  media.playTo(2);
+  fail(new Error("Dictionary interrupted"));
+  await flush();
+  t.mock.timers.tick(250);
+  await flush();
+  assert.equal(calls, 2);
+  assert.equal(subtitle.children[0].children[1].textContent, "yama");
+});
+
+test("the Quiz switch asks immediately after a phrase and turning it off resumes playback", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const toggles = [];
+  const { media, controls, captions, subtitle, panel, start, choices, replay, toolbarControls } = await fixture(t, {
+    native: true,
+    showEnglishInWatch: false,
+    quizToolbar: { iconUrl: "fox.png", onToggle: enabled => toggles.push(enabled) },
+  });
+  const [fox, toolbar] = toolbarControls.children;
+  const [quizSwitch] = toolbar.children;
+  assert.equal(fox.attributes.get("aria-expanded"), "false");
+  assert.equal(quizSwitch.attributes.get("aria-checked"), "false");
+  assert.equal(toolbar.hidden, true);
+
+  await media.play();
+  media.playTo(3.2);
+  assert.equal(media.paused, false);
+  assert.equal(panel.hidden, true);
+  assert.equal(replay.hidden, true);
+  media.playTo(10);
+  assert.equal(subtitle.textContent, japanese[1].text);
+  assert.equal(captions.children[1].textContent, "");
+  fox.click();
+  assert.equal(fox.attributes.get("aria-expanded"), "true");
+  assert.equal(toolbar.hidden, false);
+  quizSwitch.click();
+  assert.equal(quizSwitch.attributes.get("aria-checked"), "true");
+  assert.equal(captions.children[1].textContent, "");
+  media.playTo(10.9);
+  assert.equal(panel.hidden, true);
+
+  media.playTo(11.2);
+  assert.equal(media.paused, true);
+  assert.equal(panel.hidden, false);
+  assert.equal(replay.hidden, false);
+  assert.equal(start.hidden, true);
+  assert.equal(subtitle.textContent, japanese[1].text);
+  assert.deepEqual(controls, []);
+  choices.children.find(choice => texts(choice).includes(translations[1])).click();
+  t.mock.timers.tick(2000);
+  await flush();
+  assert.equal(media.currentTime, 11.2);
+  assert.equal(media.paused, false);
+  assert.equal(panel.hidden, true);
+  assert.equal(replay.hidden, true);
+  assert.deepEqual(controls, [["play"]]);
+
+  media.playTo(19.2);
+  assert.equal(subtitle.textContent, japanese[2].text);
+  replay.click();
+  await flush();
+  assert.equal(media.currentTime, japanese[2].start);
+  assert.equal(media.paused, false);
+  media.playTo(19.2);
+  assert.equal(subtitle.textContent, japanese[2].text);
+  choices.children[0].click();
+  quizSwitch.click();
+  assert.equal(quizSwitch.attributes.get("aria-checked"), "false");
+  assert.equal(panel.hidden, true);
+  assert.equal(media.paused, false);
+  t.mock.timers.tick(2000);
+  await flush();
+  assert.deepEqual(controls, [["play"], ["seek", 17], ["play"], ["play"]]);
+  media.playTo(26);
+  assert.equal(subtitle.textContent, japanese[3].text);
+  assert.equal(captions.children[1].textContent, "");
+  media.playTo(27.1);
+  assert.equal(media.paused, false);
+  assert.equal(panel.hidden, true);
+  assert.deepEqual(toggles, [true, false]);
+});
+
+test("replays the current phrase and advances after showing each answer for two seconds", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { media, controls, captions, subtitle, panel, start, result, choices, replay, resize } = await fixture(t, { native: true });
+  captions.bounds = { top: 400, bottom: 445, height: 45 };
+  await media.play();
+  media.playTo(2);
+  assert.equal(subtitle.textContent, japanese[0].text);
+  for (const time of [3.2, 11.1]) {
+    media.playTo(time);
+    assert.equal(media.paused, false);
+    assert.equal(panel.hidden, true);
+    assert.equal(start.hidden, true);
+  }
+
+  media.playTo(19.2);
+  await flush();
+  assert.equal(media.paused, true);
+  assert.equal(media.currentTime, 19.2);
+  assert.equal(start.hidden, false);
+  assert.equal(panel.hidden, true);
+  assert.deepEqual(controls, []);
+  await media.play();
+  assert.equal(media.paused, true);
+
+  start.click();
+  await flush();
+  assert.equal(media.paused, false);
+  assert.equal(media.currentTime, 1);
+  assert.equal(start.hidden, true);
+  assert.equal(panel.hidden, true);
+  assert.equal(subtitle.textContent, japanese[0].text);
+
+  for (let i = 0; i < 3; i++) {
+    assert.equal(media.currentTime, japanese[i].start);
+    assert.equal(media.paused, false);
+    media.playTo(japanese[i].end - 0.1);
+    assert.equal(panel.hidden, true);
+    media.playTo(japanese[i].end);
+    assert.equal(panel.hidden, false);
+    assert.equal(media.paused, true);
+    assert.equal(subtitle.textContent, japanese[i].text);
+    if (i === 0) {
+      assert.equal(panel.style.get("--quiz-panel-offset"), "108px");
+      captions.bounds = { top: 290, bottom: 330, height: 40 };
+      resize();
+      assert.equal(panel.style.get("--quiz-panel-offset"), "218px");
+      assert.equal(panel.style.get("--quiz-panel-room"), "274px");
+      const currentChoices = choices.children;
+      assert.equal(replay.attributes.get("aria-label"), "Replay phrase");
+      assert.deepEqual(texts(replay), ["↺"]);
+      replay.click();
+      await flush();
+      assert.equal(media.currentTime, japanese[0].start);
+      assert.equal(media.paused, false);
+      assert.equal(panel.hidden, true);
+      assert.equal(replay.hidden, true);
+      currentChoices[0].click();
+      media.playTo(japanese[0].end);
+      assert.equal(media.paused, true);
+      assert.equal(panel.hidden, false);
+      assert.equal(replay.hidden, false);
+      assert.equal(choices.children, currentChoices);
+    }
+    const answer = choices.children.find(choice => texts(choice).includes(translations[i]));
+    assert.ok(answer);
+    const selected = i === 1 ? choices.children.find(choice => choice !== answer) : answer;
+    selected.click();
+    assert.equal(answer.dataset.result, "correct");
+    assert.equal(choices.children.filter(choice => choice.dataset.result === "wrong").length, i === 1 ? 1 : 0);
+    if (i === 1) {
+      assert.equal(selected.dataset.result, "wrong");
+      assert.match(result.textContent, /^Incorrect/u);
+    }
+    assert.equal(replay.disabled, true);
+    t.mock.timers.tick(1999);
+    assert.equal(media.paused, true);
+    assert.equal(panel.hidden, false);
+    assert.equal(media.currentTime, japanese[i].end);
+    t.mock.timers.tick(1);
+    await flush();
+  }
+  assert.equal(media.paused, false);
+  assert.equal(media.currentTime, 19.2);
+  assert.equal(panel.hidden, true);
+  assert.equal(start.hidden, true);
+  assert.deepEqual(controls, [["seek", 1], ["play"], ["seek", 1], ["play"], ["seek", 9], ["play"],
+    ["seek", 17], ["play"], ["seek", 19.2], ["play"]]);
+});
+
+test("a manual seek clears the old batch and reviews the final partial batch", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { media, subtitle, panel, choices, start } = await fixture(t);
+  await media.play();
+  media.playTo(3.2);
+  media.currentTime = 39;
+  media.playTo(43.1);
+  assert.equal(panel.hidden, true);
+  media.playTo(51.1);
+  assert.deepEqual(media.seeks, [39]);
+  start.click();
+  await flush();
+  assert.deepEqual(media.seeks, [39, 41]);
+  media.playTo(43);
+  assert.equal(subtitle.textContent, japanese[5].text);
+  assert.equal(panel.hidden, false);
+  choices.children[0].click();
+  t.mock.timers.tick(2000);
+  await flush();
+  media.playTo(51);
+  assert.equal(subtitle.textContent, japanese[6].text);
+  assert.equal(panel.hidden, false);
+  choices.children[0].click();
+  t.mock.timers.tick(2000);
+  await flush();
+  assert.equal(media.paused, false);
+  assert.deepEqual(media.seeks, [39, 41, 49, 51.1]);
+});
+
+test("seeking during feedback cancels the queued phrase", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { media, start, panel, choices } = await fixture(t);
+  await media.play();
+  media.playTo(19.2);
+  start.click();
+  await flush();
+  media.playTo(3);
+  choices.children[0].click();
+  media.currentTime = 31;
+  t.mock.timers.tick(2000);
+  await flush();
+  assert.equal(panel.hidden, true);
+  assert.deepEqual(media.seeks, [1, 31]);
+});
+
+test("peeking during a question leaves subtitle and scrubber geometry and the answer state alone", async t => {
+  let scrubber = Object.assign(new Element(), { bounds: { top: 426, width: 400, height: 6 } });
+  const { media, root, captions, subtitle, panel, start, hint, result, resize } = await fixture(t, {
+    getScrubber: () => scrubber,
+    dictionary: {
+      analyze: async lines => lines.map(text => text === japanese[0].text ? {
+        parts: [
+          { lemma: "山", type: "Noun", units: [{ parts: [{ text: "山", reading: "やま" }], romaji: "yama" }] },
+          { units: [
+            { parts: [{ text: "は" }], romaji: "wa" },
+            { parts: [{ text: "曇", reading: "くも" }, { text: "り" }], romaji: "kumori" },
+          ] },
+        ],
+      } : undefined),
+      hint: async () => ({ glosses: ["mountain"] }),
+    },
+  });
+  await media.play();
+  media.playTo(19.2);
+  start.click();
+  await flush();
+  media.playTo(3);
+  const [mountain, topic, cloudy] = subtitle.children;
+  assert.deepEqual(texts(mountain), ["山", "やま", "yama"]);
+  assert.deepEqual(texts(topic), ["は", "wa"]);
+  assert.deepEqual(texts(cloudy), ["曇", "くも", "り", "kumori"]);
+  captions.bounds = { top: 365, bottom: 406, height: 41 };
+  subtitle.children[0].bounds = { top: 373, left: 200, width: 40 };
+  hint.bounds = { width: 100 };
+  resize();
+  const offset = panel.style.get("--quiz-panel-offset");
+  subtitle.children[0].click();
+  await flush();
+  assert.equal(hint.hidden, false);
+  assert.deepEqual(texts(hint), ["Noun", "mountain"]);
+  assert.equal(hint.style.left, "170px");
+  assert.equal(hint.style.bottom, "134px");
+  assert.ok(!captions.children.includes(hint));
+  assert.equal(root.style.get("--quiz-caption-floor"), "82px");
+  assert.equal(panel.style.get("--quiz-panel-offset"), offset);
+  assert.equal(media.currentTime, 3);
+  assert.equal(result.textContent, "");
+  subtitle.children[0].click();
+  assert.equal(hint.hidden, true);
+  scrubber = undefined;
+  resize();
+  assert.equal(root.style.get("--quiz-caption-floor"), "82px");
+});
+
+test("verb peeks stack quiet dictionary details above the conjugated meaning and retain mastery", async t => {
+  const { media, subtitle, hint, resize } = await fixture(t, { dictionary: {
+    analyze: async lines => lines.map(() => ({ parts: [{
+      lemma: "曇る", type: "Godan verb", form: "Plain past", glossForm: "past",
+      units: [{ parts: [{ text: "曇", reading: "くも" }, { text: "った" }], romaji: "kumotta" }],
+    }] })),
+    hint: async input => {
+      assert.equal(input.glossForm, "past");
+      return { formGloss: "clouded over", glosses: ["to cloud over"], mastery: 64 };
+    },
+  } });
+  media.playTo(2);
+  await flush();
+  const [word] = subtitle.children;
+  word.bounds = { left: 620, top: 23, bottom: 55, width: 65 };
+  hint.bounds = { width: 150 };
+  hint.children[0].scrollHeight = 86;
+  word.click();
+  await flush();
+  const [header, dictionary, meaning] = hint.children[0].children;
+  assert.deepEqual(texts(header), ["Godan verb", "64%"]);
+  assert.equal(header.children[1].attributes.get("aria-label"), "Mastery 64%");
+  assert.equal(dictionary.textContent, "曇る");
+  assert.equal(dictionary.lang, "ja");
+  assert.equal(meaning.textContent, "clouded over");
+  assert.equal(hint.dataset.placement, "below");
+  assert.equal(hint.style.left, "542px");
+  assert.equal(hint.style.top, "62px");
+  word.bounds = { ...word.bounds, top: 230, bottom: 262 };
+  resize();
+  assert.equal(hint.dataset.placement, "above");
+});

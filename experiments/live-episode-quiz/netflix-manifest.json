@@ -1,0 +1,37 @@
+{
+  "manifest_version": 3,
+  "name": "Yomiru",
+  "version": "0.4.0",
+  "minimum_chrome_version": "116",
+  "description": "Clickable Japanese subtitles, short quizzes, and a subtitle-aware Japanese tutor for Netflix.",
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
+  "background": { "service_worker": "quiz/netflix-worker.mjs", "type": "module" },
+  "permissions": ["storage"],
+  "host_permissions": ["https://yomiru.tsilva.eu/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://yomiru.tsilva.eu/*"],
+      "js": ["quiz/site-mastery.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.netflix.com/*"],
+      "js": ["quiz/netflix-source.js"],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://www.netflix.com/*"],
+      "js": ["quiz/netflix.js"],
+      "css": ["quiz/quiz.css", "quiz/netflix.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [{
+      "resources": ["quiz/player.mjs", "quiz/cues.mjs", "quiz/mastery.mjs", "quiz/netflix-adapter.mjs", "quiz/netflix-captions.mjs", "quiz/netflix-chat.mjs", "quiz/netflix-chat-drawer.mjs", "quiz/netflix-chat-protocol.mjs", "assets/fox-outline.svg", "assets/fox-sad.svg", "assets/practice-chat-fox.webp", "assets/practice-chat-student.webp", "assets/send-fill.svg"],
+    "matches": ["https://www.netflix.com/*"]
+  }]
+}

@@ -232,13 +232,13 @@ function practicePeekVerbSources(sql) {
     CROSS JOIN LATERAL jsonb_array_elements(source.detail->'jmdictSenses') AS sense(item)
     LEFT JOIN LATERAL (
       SELECT form->>'kana' AS kana
-      FROM jsonb_array_elements(source.detail->'conjugations'->resolved.written) AS form
+      FROM jsonb_array_elements(source.detail->'conjugations'->resolved.dictionary_form) AS form
       WHERE form->>'id' = 'polite-nonpast'
     ) AS prepared ON true
     WHERE source.detail ? 'jmdictSenses'
       AND source.detail->>'reading' = resolved.reading
       AND (lookup.jmdict_entry_id IS NULL OR source.jmdict_entry_id = lookup.jmdict_entry_id)
-      AND sense.item->'forms' ? resolved.written AND sense.item->'pos' ? '動詞'
+      AND sense.item->'forms' ? resolved.dictionary_form AND sense.item->'pos' ? '動詞'
   )) END`;
 }
 
@@ -247,13 +247,14 @@ export function practiceWordPeeks(sql, target, supplemental = sql`'{}'::jsonb`, 
   return sql`coalesce((
     SELECT jsonb_build_array(jsonb_agg(jsonb_build_array(
       meaning.id, meaning.gloss, span.item->1, span.item->2, span.item->3, span.item->4, meaning.written
-      ${grammar ? sql`, meaning.pos, meaning.verb_sources` : sql``})
+      ${grammar ? sql`, meaning.pos, meaning.verb_sources, meaning.dictionary_form` : sql``})
       ORDER BY span.position))
     FROM jsonb_array_elements(nullif(to_jsonb(cue)->'word_peeks', 'null'::jsonb))
       WITH ORDINALITY AS span(item, position)
     CROSS JOIN LATERAL (
       SELECT span.item->>0 AS id, resolved.gloss, resolved.written
-        ${grammar ? sql`, resolved.pos, ${practicePeekVerbSources(sql)} AS verb_sources` : sql``}
+        ${grammar ? sql`, resolved.pos, ${practicePeekVerbSources(sql)} AS verb_sources,
+          resolved.dictionary_form` : sql``}
       FROM (SELECT 1) AS word
       LEFT JOIN LATERAL (
         SELECT meaning.gloss, dictionary.detail->>'word' AS written
@@ -271,11 +272,12 @@ export function practiceWordPeeks(sql, target, supplemental = sql`'{}'::jsonb`, 
         SELECT coalesce(span.item->>6, lookup.gloss, (${supplemental}::jsonb->(span.item->>0))->>0) AS gloss,
           coalesce(span.item->>5, lookup.written, (${supplemental}::jsonb->(span.item->>0))->>1) AS written
           ${grammar ? sql`, coalesce(lookup.pos, (${supplemental}::jsonb->(span.item->>0))->>2) AS pos,
-            coalesce(lookup.reading, (${supplemental}::jsonb->(span.item->>0))->>3) AS reading` : sql``}
+            coalesce(lookup.reading, (${supplemental}::jsonb->(span.item->>0))->>3) AS reading,
+            coalesce(lookup.written, (${supplemental}::jsonb->(span.item->>0))->>1) AS dictionary_form` : sql``}
       ) AS resolved
       WHERE jsonb_typeof(span.item->0) = 'string'
       UNION ALL
-      SELECT name.id, name.gloss, span.item->0->>0 ${grammar ? sql`, '名詞', NULL::jsonb` : sql``}
+      SELECT name.id, name.gloss, span.item->0->>0 ${grammar ? sql`, '名詞', NULL::jsonb, NULL::text` : sql``}
       FROM LATERAL ${practiceNameMeaning(sql, sql`(span.item->0)`)} AS name
       WHERE jsonb_typeof(span.item->0) = 'array'
     ) AS meaning

@@ -1,0 +1,113 @@
+import { constants } from "node:fs";
+import { access, copyFile, cp, lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { stageBrowserModule, stageEnglishGloss } from "./stage-gloss.mjs";
+
+const args = process.argv.slice(2);
+const options = new Map();
+for (let index = 0; index < args.length; index += 2) {
+  const [flag, value] = args.slice(index, index + 2);
+  if (!["--research-stage", "--chat-origin"].includes(flag) || !value || options.has(flag)) {
+    throw new Error("Usage: node experiments/live-episode-quiz/stage-netflix.mjs [--research-stage NAME] [--chat-origin http://127.0.0.1:PORT]");
+  }
+  options.set(flag, value);
+}
+const researchName = options.get("--research-stage");
+if (researchName && !/^[a-z0-9][a-z0-9-]{0,62}$/u.test(researchName)) throw new Error("Invalid research stage name.");
+const localChat = options.get("--chat-origin");
+const port = localChat && /^http:\/\/127\.0\.0\.1:(\d{1,5})$/u.exec(localChat)?.[1];
+if (localChat && (!port || Number(port) < 1 || Number(port) > 65535)) throw new Error("Use a loopback chat origin with an explicit port.");
+const chatOrigin = localChat ?? "https://yomiru.tsilva.eu";
+const root = dirname(fileURLToPath(import.meta.url));
+const local = resolve(root, "../../.local");
+// Chrome derives the unpacked extension ID from this directory's path.
+const output = researchName ? resolve(local, "parser-research/stages", researchName) : resolve(local, "chrome-extension");
+const shared = resolve(local, "netflix-extension-assets");
+const build = researchName ? resolve(dirname(output), `.${researchName}-build`) : resolve(local, ".chrome-extension-build");
+const candidate = resolve(build, "candidate");
+const previous = resolve(build, "previous");
+const copyOptions = { recursive: true, mode: constants.COPYFILE_FICLONE };
+const jobs = [[resolve(root, "fox-outline.svg"), "assets/fox-outline.svg"],
+  [resolve(root, "fox-sad.svg"), "assets/fox-sad.svg"],
+  [resolve(root, "../../web/src/practice-chat-fox.webp"), "assets/practice-chat-fox.webp"],
+  [resolve(root, "../../web/src/practice-chat-student.webp"), "assets/practice-chat-student.webp"],
+  [resolve(root, "../../web/src/icons/send-fill.svg"), "assets/send-fill.svg"],
+  [resolve(root, "../../web/lib/netflix-chat-protocol.mjs"), "quiz/netflix-chat-protocol.mjs"]];
+for (const name of ["quiz.css", "netflix.css", "netflix-source.js", "netflix.js", "netflix-worker.mjs", "netflix-dictionary.mjs",
+  "netflix-adapter.mjs", "netflix-captions.mjs", "cues.mjs", "player.mjs", "io.mjs", "morphology.mjs", "reader.mjs",
+  "peek-recovery.mjs", "netflix-capture.mjs", "netflix-chat.mjs", "netflix-chat-drawer.mjs", "netflix-chat-worker.mjs"]) {
+  jobs.push([resolve(root, name), `quiz/${name}`]);
+}
+for (const name of ["matcher.mjs", "lexicon.mjs", "ranker.mjs"]) {
+  jobs.push([resolve(root, "../live-spans", name), `live-spans/${name}`]);
+}
+for (const name of ["span-index.json", "ranker.json"]) {
+  jobs.push([resolve(shared, name), `assets/${name}`]);
+}
+for (const name of ["wanakana.min.js", "wanakana.LICENSE"]) {
+  jobs.push([resolve(root, "../../stremio-web-extension/vendor", name), `assets/${name}`]);
+}
+
+await mkdir(dirname(output), { recursive: true });
+try {
+  await mkdir(build);
+} catch (error) {
+  if (error.code !== "EEXIST") throw error;
+  throw new Error(`Another build is using ${build}, or a previous build was interrupted. Check that directory before retrying.`);
+}
+
+let keepRecoveryFiles = false;
+try {
+  const installed = await lstat(output).catch(error => {
+    if (error.code !== "ENOENT") throw error;
+    return undefined;
+  });
+  if (researchName && installed) throw new Error(`Research stage already exists: ${output}`);
+  if (installed && (!installed.isDirectory() ||
+      JSON.parse(await readFile(resolve(output, "manifest.json"), "utf8")).name !== "Yomiru")) {
+    throw new Error(`Expected a Yomiru build at ${output}`);
+  }
+  await access(resolve(shared, "gloss/mastery")).catch(() => {
+    throw new Error(`Build ${resolve(shared, "gloss")} with build-glosses.py to include mastery identities.`);
+  });
+  await mkdir(candidate);
+  for (const name of ["quiz", "live-spans", "assets"]) await mkdir(resolve(candidate, name));
+  const manifest = JSON.parse(await readFile(resolve(root, "netflix-manifest.json"), "utf8"));
+  if (localChat) manifest.host_permissions = ["http://127.0.0.1/*"];
+  // Wait for every copy and bundle to finish before publishing or cleaning up.
+  const results = await Promise.allSettled([
+    ...jobs.map(([source, destination]) => copyFile(source, resolve(candidate, destination), constants.COPYFILE_FICLONE)),
+    cp(resolve(root, "../../stremio-web-extension/icons"), resolve(candidate, "icons"), copyOptions),
+    ...["ipadic", "wasm", "gloss"].map(name => cp(resolve(shared, name), resolve(candidate, `assets/${name}`), copyOptions)),
+    stageEnglishGloss(resolve(candidate, "assets")),
+    stageBrowserModule(new URL("./mastery.mjs", import.meta.url), resolve(candidate, "quiz/mastery.mjs")),
+    stageBrowserModule(new URL("./site-mastery.mjs", import.meta.url), resolve(candidate, "quiz/site-mastery.js"), "iife"),
+    writeFile(resolve(candidate, "package.json"), '{"private":true,"type":"module"}\n'),
+    writeFile(resolve(candidate, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n"),
+    writeFile(resolve(candidate, "quiz/netflix-chat-config.mjs"), `export const chatOrigin = ${JSON.stringify(chatOrigin)};\n`),
+  ]);
+  const failures = results.filter(result => result.status === "rejected");
+  if (failures.length) throw new AggregateError(failures.map(result => result.reason), "Could not build Yomiru for Chrome");
+
+  await Promise.all([
+    manifest.background.service_worker, ...Object.values(manifest.icons),
+    ...manifest.content_scripts.flatMap(({ js, css }) => [...(js ?? []), ...(css ?? [])]),
+    ...manifest.web_accessible_resources.flatMap(({ resources }) => resources),
+  ].map(path => access(resolve(candidate, path))));
+
+  if (installed) await rename(output, previous);
+  try {
+    await rename(candidate, output);
+  } catch (error) {
+    if (installed) {
+      keepRecoveryFiles = true;
+      await rename(previous, output);
+      keepRecoveryFiles = false;
+    }
+    throw error;
+  }
+  console.log(`Yomiru ${manifest.version} built to ${output}`);
+} finally {
+  if (!keepRecoveryFiles) await rm(build, { recursive: true });
+}

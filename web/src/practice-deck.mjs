@@ -12,6 +12,35 @@ export const isPracticeGrammar = type => type === "verb-form" || type === "gramm
 
 export const subtitleCueId = cue => cue.slice(cue.lastIndexOf(":") + 1);
 
+export function createPracticePageCache(read) {
+  const pages = new Map(), pending = new Map();
+  const preloadLimit = 3;
+
+  function get(after) {
+    const key = JSON.stringify(after);
+    if (pages.has(key)) return Promise.resolve(pages.get(key));
+    if (pending.has(key)) return pending.get(key);
+    const request = Promise.resolve().then(() => read(after)).then(page => {
+      pages.set(key, page);
+      return page;
+    }).finally(() => pending.delete(key));
+    pending.set(key, request);
+    return request;
+  }
+
+  function preload(cues) {
+    for (const { after } of cues) {
+      if (pending.size >= preloadLimit) break;
+      const key = JSON.stringify(after);
+      if (pages.has(key) || pending.has(key)) continue;
+      // The foreground request can retry when a speculative read fails.
+      void get(after).catch(() => {});
+    }
+  }
+
+  return { get, preload };
+}
+
 export function episodeShuffleCues({ timeline, phrases, next }) {
   if (timeline?.cues?.length) return timeline.cues.map((cue, index) => {
     const start = index - index % practicePageSize;

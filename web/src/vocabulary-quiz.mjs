@@ -16,9 +16,9 @@ export function episodeStopAt(stops, time) {
 export function quizContextSpans(example, targetId, answer) {
   const [, , , kanaStart, kanaEnd, romajiStart, romajiEnd, peeks] = example;
   const target = { kana: [kanaStart, kanaEnd], romaji: [romajiStart, romajiEnd] };
-  const words = (peeks ?? []).map(([id, meaning, hs, he, rs, re, written, pos, verbGroup]) =>
+  const words = (peeks ?? []).map(([id, meaning, hs, he, rs, re, written, pos, verbGroup, dictionaryForm]) =>
     ({ id, meaning, written, kana: [hs, he], romaji: [rs, re],
-      ...(pos && { pos }), ...(verbGroup && { verbGroup }) }));
+      ...(pos && { pos }), ...(verbGroup && { verbGroup }), ...(dictionaryForm && { dictionaryForm }) }));
   const overlaps = (a, b) => ["kana", "romaji"].some(script =>
     a[script][0] < b[script][1] && b[script][0] < a[script][1]);
   const blocked = [target, ...words.filter(word => word.id === targetId)];

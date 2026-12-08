@@ -4,7 +4,8 @@ import { gradePracticeCard, markPracticeTaught, masteryAt, nextPracticeCards, pr
   recallReviewDue, selectionPracticeStats, upgradePracticeProgress } from "../src/vocabulary-practice.mjs";
 import { createSubtitlePractice, createSubtitleRetries, episodeStopAt, japaneseRecallQuestion, nextPhraseQuestion,
   quizChatQuestion, subtitleOccurrence, subtitlePhraseQuestion } from "../src/vocabulary-quiz.mjs";
-import { deckPracticeStats, episodePracticePhrases, episodeShuffleCues, toPracticeCard } from "../src/practice-deck.mjs";
+import { createPracticePageCache, deckPracticeStats, episodePracticePhrases, episodeShuffleCues, toPracticeCard }
+  from "../src/practice-deck.mjs";
 import { reviewedVocabularyProgress, vocabularyProgressForWords } from "../src/library-mastery.mjs";
 
 const day = 86_400_000;
@@ -50,6 +51,32 @@ test("episode shuffle keeps every reviewed cue addressable through its existing 
   assert.deepEqual(episodeShuffleCues({ timeline: { stops } }), [queued[0], queued[24]]);
   assert.deepEqual(episodeShuffleCues({ phrases: [{ cue: `source:${cues[0]}` }] }), [queued[0]]);
   assert.deepEqual(episodeShuffleCues({ phrases: [], next: [1, cues[23]] }), []);
+});
+
+test("shuffle preloads a bounded set of pages and shares in-flight reads with foreground requests", async () => {
+  const requested = [];
+  const cache = createPracticePageCache(after => new Promise((resolve, reject) => {
+    requested.push({ after, resolve, reject });
+  }));
+  const cues = [null, [1, "c00024"], [1, "c00048"], [1, "c00072"]].map(after => ({ after }));
+  cache.preload([cues[0], ...cues]);
+  const first = cache.get(null);
+  assert.equal(first, cache.get(null));
+  await Promise.resolve();
+  assert.deepEqual(requested.map(({ after }) => after), cues.slice(0, 3).map(({ after }) => after));
+
+  requested[0].resolve({ phrases: ["first"] });
+  assert.deepEqual(await first, { phrases: ["first"] });
+  await cache.get(null);
+  const failed = cache.get(cues[1].after);
+  requested[1].reject(new Error("temporary failure"));
+  await assert.rejects(failed, /temporary failure/);
+  const retried = cache.get(cues[1].after);
+  requested[2].resolve({ phrases: ["third"] });
+  await Promise.resolve();
+  assert.equal(requested.length, 4);
+  requested[3].resolve({ phrases: ["second"] });
+  assert.deepEqual(await retried, { phrases: ["second"] });
 });
 
 test("Japanese recall uses the reviewed form and rejects homophones, synonyms and words visible in the cue", () => {

@@ -114,6 +114,15 @@ def choice_key(label):
     return re.sub(r"^(?:to|a|an|the) ", "", key)
 
 
+def bare_verb_question_gloss(target, spelling, reading, pos):
+    return (
+        target.get("type") in (None, "word-meaning")
+        and pos.split("/", 1)[0] == "動詞"
+        and target["form"] in (spelling, reading)
+        and target["choices"][0].strip().endswith(("?", "？"))
+    )
+
+
 def reviewed_particle_card(item):
     # Keep the dictionary definition for mastery and carry the answer on each cue.
     glosses = [text.strip() for text in item["meanings"]["eng"] if text.strip()]
@@ -273,6 +282,12 @@ def prepare(source, translation, vocabulary, review, *, check_aliases=False):
                            for text in choices)
                     or len({gloss_key(choice) for choice in choices}) != len(choices)):
                 raise ValueError(f"Invalid choices for {cue_id}")
+            if check_aliases and target_type == "word-meaning" and bare_verb_question_gloss(
+                target, item.get("word"), item.get("reading"), item["pos"],
+            ):
+                raise ValueError(
+                    f"{cue_id}: replace the English question with a verb gloss for {target['form']}"
+                )
             mastery_id = grammar_id or word_id
             question_key = (start, end, target_type, mastery_id)
             if question_key in question_keys:

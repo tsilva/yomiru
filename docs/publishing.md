@@ -189,6 +189,9 @@ node web/scripts/release-episode.mjs --prepare-review .local/episode-review \
 ```
 
 Complete `review.json` using the [episode review procedure](subtitle-quality.md#episode-release-review).
+English draft preparation uses the local AgentBridge endpoint on port 8082.
+Use `--agentbridge-port PORT` for another local instance or
+`--practice-discovery-dir PATH` to select the private checkpoint directory.
 Validate it against the staged episode before using the executors.
 
 ```sh
@@ -260,6 +263,33 @@ Practice reviews. Review the plan before applying its fingerprint against that
 same revision. If cleanup is interrupted, rerun with the original inputs to
 resume from the database receipt. The workflow verifies the retained titles
 and checks that withdrawn titles remain visible without subtitles or Practice.
+
+### Practice-only updates
+
+Apply the [Practice-only publisher migration](#database-migrations-with-sqitch)
+as the database owner. Practice-only updates then use the existing approved
+corpus executor.
+Reuse the exact live English assets, source archive, and paired English with
+the new completed review. Provide the current review ID and public library
+revision. The dry run renders both subtitle files and replays all questions.
+
+```sh
+node web/scripts/release-episode.mjs --dry-run --review PATH_TO_REVIEW \
+  --library-dir PATH_TO_LIVE_LIBRARY --archive-dir PATH_TO_ARCHIVE \
+  --archive-manifest MANIFEST_SHA256 --pairs PATH_TO_PAIRS \
+  --resume-dir PATH_TO_CHECKPOINTS \
+  --practice-parent ACTIVE_REVIEW_ID --practice-base PUBLIC_LIBRARY_REVISION
+```
+
+For preflight, replace `--dry-run` with `--preflight` and supply the
+approved `--corpus-executor`. This stages the immutable review and verifies
+the canonical subtitle renditions. To publish, rerun with the same inputs
+and executor and omit `--preflight`. Activation checks that the staged
+review and its parent still match, refreshes the Practice index, and
+advances the public library revision. Subtitle objects, tracks, and
+vocabulary stay in place. The command replays the live Practice exercise and
+verifies both Stremio subtitle downloads. Retry with the identical review
+and base after an interrupted activation.
 
 For standalone rōmaji and maintenance operations, use
 `node web/scripts/upload-episode.mjs` with its documented arguments. Its
@@ -602,6 +632,54 @@ incremental bootstraps install these migrations automatically.
 An unconfigured deployment still uses its legacy Blob bindings. A deployment
 with either Neon or R2 selected requires both connections. Keep Preview and
 Development credentials separate from Production.
+
+## Database migrations with Sqitch
+
+The [Sqitch plan](../web/db/sqitch.plan) tracks the corpus publisher. The
+baseline checks the existing corpus schema, publisher grants, and Practice
+index. Install those prerequisites using the setup above for a fresh database.
+Sqitch runs as the owner of the publisher and corpus objects. Episode publishing
+continues to use the restricted ingest role.
+
+Use a disposable Neon **schema-only** branch and its direct PostgreSQL endpoint
+for a rehearsal. Verify the branch and compute in Neon before connecting. Give
+the connection a branch-specific credential through your approved access route.
+In these commands, `YOMIRU_SQITCH_TARGET` holds a credential-free Sqitch
+PostgreSQL URI such as `db:pg://OWNER@DIRECT_TEST_HOST/DATABASE?sslmode=verify-full`.
+Configure the connection's credential and certificate trust separately.
+
+```sh
+cd web/db
+sqitch deploy --verify --to-change corpus-publisher-baseline "$YOMIRU_SQITCH_TARGET"
+sqitch deploy --verify "$YOMIRU_SQITCH_TARGET"
+sqitch check "$YOMIRU_SQITCH_TARGET"
+sqitch revert --to-change corpus-publisher-baseline "$YOMIRU_SQITCH_TARGET"
+sqitch verify "$YOMIRU_SQITCH_TARGET"
+sqitch deploy --verify "$YOMIRU_SQITCH_TARGET"
+```
+
+The revert restores the earlier publisher and disables further Practice-only
+publications. It preserves the active Practice review, saved review history,
+and subtitle tracks. The baseline predates Sqitch and cannot be reverted.
+
+If the exact migration was already applied outside Sqitch, run both SQL
+verifications against that database as its owner before registering the
+change. With `YOMIRU_PG_TARGET` set to the same credential-free PostgreSQL URI
+using `postgresql://`, run the following from `web/db`.
+
+```sh
+psql -X -v ON_ERROR_STOP=1 "$YOMIRU_PG_TARGET" -f corpus-publisher-baseline.sql
+psql -X -v ON_ERROR_STOP=1 "$YOMIRU_PG_TARGET" -f verify/episode-corpus-publisher.sql
+sqitch deploy --log-only --to-change episode-corpus-publisher "$YOMIRU_SQITCH_TARGET"
+sqitch check "$YOMIRU_SQITCH_TARGET"
+sqitch verify "$YOMIRU_SQITCH_TARGET"
+```
+
+`--log-only` records deployed changes without running their SQL. Keep deployed
+scripts immutable and add subsequent changes to the plan with deploy, revert,
+and verify SQL. Use `sqitch check` to detect edits to deployed scripts. Keep
+database migration execution separate from the application build and subtitle
+publication commands.
 
 ## Source observations and feedback
 

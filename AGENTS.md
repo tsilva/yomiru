@@ -30,6 +30,19 @@ source-specific merged tracks in Stremio's subtitle picker. Never silently switc
 away from a chosen base source when its download fails. The add-on cannot wrap
 another add-on's currently selected track or access the player's internal state.
 
+## Local Chrome extension
+
+Edit the Netflix extension source in `experiments/live-episode-quiz/`. After
+changes, run `node experiments/live-episode-quiz/stage-netflix.mjs` in the
+checkout used by Chrome. Keep Chrome pointed at the Git-ignored
+`.local/chrome-extension/` bundle and reload the same extension entry after each
+build. See the [local Chrome workflow](experiments/live-episode-quiz/README.md#yomiru-extension)
+for dictionary inputs and worktree use.
+
+Use [yomiru_research-parser](.codex/skills/yomiru_research-parser/SKILL.md) for
+Netflix lookup parser research rounds that import captures, review reference
+spans, and compare candidates on the accumulated private corpus.
+
 ## Neon compute
 
 Minimize Neon compute usage whenever changing a database-backed path. Prefer

@@ -1,0 +1,48 @@
+version = 1
+revision = 3
+requires-python = ">=3.12, <3.13"
+
+[options]
+exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for backwards compatibility when using relative exclude-newer values.
+exclude-newer-span = "P7D"
+
+[options.exclude-newer-package]
+mlflow-skinny = "2026-10-21T02:08:46Z"
+env-vizdoom-turbo = false
+mlflow-tracing = "2026-10-21T02:08:46Z"
+env-breakoutatari2600-turbo-native = false
+env-gradoom-turbo-torch = false
+env-supermariobrosnes-turbo-emu = false
+unsloth-zoo = false
+mlflow = "2026-10-21T02:08:46Z"
+env-stableretro-turbo = false
+unsloth = false
+gradlab = false
+
+[manifest]
+requirements = [{ name = "dfindexeddb", specifier = "==20260210" }]
+
+[[package]]
+name = "dfindexeddb"
+version = "20260210"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "python-snappy" },
+    { name = "zstd" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/45/9f/5010f380e5300083628321935737a6cb34c7a943bd65d1ab64efcdb0452e/dfindexeddb-20260210.tar.gz", hash = "sha256:e1a8447b82e9a21d28a8647a908ec9d471067ef295133bb7a90fb7ca480577f6", size = 69327, upload-time = "2026-02-10T09:19:22.58Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c8/10/2912124299c87e7184bcee47f3895d23d11571b877e3dface338f510bb8b/dfindexeddb-20260210-py3-none-any.whl", hash = "sha256:c037eb764b8bc437e2052d9d54952de1ef97aec4c81d5676b490a2901fdf4290", size = 91178, upload-time = "2026-02-10T09:19:21.039Z" },
+]
+
+[[package]]
+name = "python-snappy"
+version = "0.6.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/98/7a/44a24bad98335b2c72e4cadcdecf79f50197d1bab9f22f863a274f104b96/python-snappy-0.6.1.tar.gz", hash = "sha256:b6a107ab06206acc5359d4c5632bd9b22d448702a79b3169b0c62e0fb808bb2a", size = 24110, upload-time = "2022-02-22T15:54:07.129Z" }
+
+[[package]]
+name = "zstd"
+version = "1.5.5.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/ba/b4/bf8c6a6b73c6b267a13df955f821f041fcc770b56820b135849f33e3b888/zstd-1.5.5.1.tar.gz", hash = "sha256:1ef980abf0e1e072b028d2d76ef95b476632651c96225cf30b619c6eef625672", size = 1106585, upload-time = "2023-04-05T23:32:37.801Z" }

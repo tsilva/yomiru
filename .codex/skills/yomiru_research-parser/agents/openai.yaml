@@ -1,0 +1,4 @@
+interface:
+  display_name: "yomiru: Research Parser"
+  short_description: "Review and benchmark Netflix subtitle spans"
+  default_prompt: "Use $yomiru_research-parser to import new captures and run one reviewed parser improvement round."

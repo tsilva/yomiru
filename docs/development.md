@@ -3,6 +3,9 @@
 See the [landing page guide](website.md) for the frontend build and deployment
 boundary.
 
+Use the [local Chrome workflow](../experiments/live-episode-quiz/README.md#yomiru-extension)
+to rebuild and reload the Netflix extension.
+
 The [published library](publishing.md) adds administrator preparation, a public
 read-only Vercel subtitle endpoint and content-addressed ASS assets. `publication`
 validates complete translation pairs and renders three display modes.

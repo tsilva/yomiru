@@ -898,11 +898,94 @@ p.practice__review-result { margin: 0; }
   color: var(--focus-text);
 }
 
+.practice__peek-word[aria-expanded="true"] {
+  border-radius: 0;
+  outline: 2px solid #d6b9ff;
+  outline-offset: 2px;
+  text-decoration-color: #b78de8;
+}
+
 .practice__peek-tooltip {
+  --word-card-border: #b78de8;
   position: absolute;
   z-index: 1;
   top: var(--peek-top, calc(100% + 9px));
   left: var(--peek-left, 0px);
+  width: max-content;
+  max-width: min(100%, 16rem);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding: 8px 10px 9px;
+  border-radius: 9px;
+  text-align: start;
+}
+
+.practice__peek-details {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.practice__peek-details, .practice__peek-dictionary {
+  color: #bdb1cf;
+  font-size: .8125rem;
+}
+
+.practice__peek-dictionary {
+  line-break: strict;
+}
+
+.practice__peek-tooltip .practice-chat__word {
+  min-block-size: 32px;
+  padding-inline: 5px;
+  margin-inline-start: auto;
+  color: inherit;
+  font-size: inherit;
+}
+
+.practice__peek-mastery {
+  --ring-fill: #d6aaff;
+  --ring-track: #514561;
+  --ring-center: var(--word-card-background);
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 2rem;
+  aspect-ratio: 1;
+  margin-inline-start: auto;
+  border-radius: 50%;
+  background: conic-gradient(var(--ring-fill) var(--mastery), var(--ring-track) 0);
+}
+
+.practice__peek-mastery > span {
+  display: grid;
+  place-items: center;
+  width: calc(100% - 4px);
+  aspect-ratio: 1;
+  border-radius: inherit;
+  background: var(--ring-center);
+  color: #faf9ff;
+  font-size: .625rem;
+  line-height: 1;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (forced-colors: active) {
+  .practice__peek-mastery {
+    --ring-fill: Highlight;
+    --ring-track: GrayText;
+    --ring-center: Canvas;
+    forced-color-adjust: none;
+  }
+  .practice__peek-mastery > span { color: CanvasText; }
+}
+
+.practice__peek-meaning {
+  margin-block-start: 2px;
+  color: #fff3dc;
+  font-size: 1.0625rem;
+  line-height: 1.25;
 }
 
 .practice__peek-tooltip::before {
@@ -925,6 +1008,10 @@ p.practice__review-result { margin: 0; }
 }
 
 .practice__quiz-instruction {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 12px;
   margin: 0 0 clamp(4px, 1svh, 10px);
   color: #ddd5e8;
   text-align: center;
@@ -942,7 +1029,6 @@ p.practice__review-result { margin: 0; }
 }
 
 .practice__quiz-replay {
-  min-block-size: 1lh;
   color: #cbb4ff;
 }
 

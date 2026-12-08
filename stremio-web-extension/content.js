@@ -64,42 +64,46 @@
     element.title = text;
   }
 
-  function lookupCard(word, showRomaji) {
+  function lookupCard(word, mode) {
     const card = node("li", "word-card");
-    const written = word.word || word.reading || word.romaji || "";
-    const title = node("strong", "word-card-title");
-    title.lang = "ja";
-    const parts = word.inlineFurigana ? null : wordFurigana(written, word.reading);
-    for (const part of parts ?? [{ text: written }]) {
-      if (part.reading) {
-        const ruby = node("ruby", "word-card-ruby", part.text);
-        ruby.append(node("rt", "word-card-furigana", part.reading));
-        title.append(ruby);
-      } else {
-        title.append(document.createTextNode(part.text));
+    const header = node("div", "word-card-header");
+    let reading;
+    if (mode === "romaji") {
+      const written = word.word || word.reading || "";
+      if (written) {
+        const title = node("strong", "word-card-title");
+        title.lang = "ja";
+        const parts = wordFurigana(written, word.reading);
+        for (const part of parts ?? [{ text: written }]) {
+          if (part.reading) {
+            const ruby = node("ruby", "word-card-ruby", part.text);
+            ruby.append(node("rt", "word-card-furigana", part.reading));
+            title.append(ruby);
+          } else {
+            title.append(document.createTextNode(part.text));
+          }
+        }
+        header.append(title);
+        if (!parts && word.reading && written !== word.reading && /\p{Script=Han}/u.test(written)) {
+          reading = node("span", "word-card-reading", word.reading);
+          reading.lang = "ja";
+        }
+      }
+    } else {
+      const spelling = word.romaji?.trim();
+      if (spelling) {
+        const title = node("strong", "word-card-title", spelling.toLowerCase());
+        title.lang = "ja-Latn";
+        header.append(title);
       }
     }
-    card.append(title);
-    if (!word.inlineFurigana && !parts && word.reading && written !== word.reading && /\p{Script=Han}/u.test(written)) {
-      const reading = node("span", "word-card-reading", word.reading);
-      reading.lang = "ja";
-      card.append(reading);
-    }
+    const category = lookupCategory(word);
+    if (category) header.append(node("small", "word-card-category", category));
+    if (header.children.length) card.append(header);
+    if (reading) card.append(reading);
     const meaning = node("span", "word-card-meaning", word.meanings.slice(0, 3).join(", ") || "Meaning unavailable");
     meaning.lang = "en";
     card.append(meaning);
-    const category = lookupCategory(word);
-    const spelling = showRomaji ? word.romaji?.trim() : null;
-    if (category || spelling) {
-      const footer = node("small", "word-card-footer");
-      if (category) footer.append(node("span", "word-card-category", category));
-      if (spelling) {
-        const romaji = node("span", "word-card-romaji", spelling.toLowerCase());
-        romaji.lang = "ja-Latn";
-        footer.append(romaji);
-      }
-      card.append(footer);
-    }
     return card;
   }
 
@@ -340,8 +344,7 @@
       closeLookup();
       lookupButton = trigger;
       trigger.setAttribute("aria-expanded", "true");
-      const showRomaji = displayMode !== "romaji";
-      words.replaceChildren(...candidates.map(word => lookupCard(word, showRomaji)));
+      words.replaceChildren(...candidates.map(word => lookupCard(word, displayMode)));
       words.hidden = false;
       placeLookup();
     }

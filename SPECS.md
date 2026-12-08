@@ -53,23 +53,70 @@ The optional Stremio Web extension starts supported episodes in Furigana
 with English. Keep kanji and kana the same size in the main line, with
 smaller kana readings above their kanji. The picker also offers Romaji. Both
 displays use the episode's reviewed Practice targets for clickable spans, with
-compact lookups anchored above the selected span. Include readings in the lookup
-when they are missing from the subtitle for that span. Replay
+compact lookups anchored above the selected span. In Furigana mode, show
+romaji above the meaning. In Romaji mode, show the Japanese spelling and
+reading above the meaning. Put the part of speech in smaller type at the
+top right of both cards. Replay
 follows the selected cue and the player's subtitle delay. Keep the subtitle
 stack and toolbar compact. Support the premieres of Neon Genesis Evangelion,
 Grand Blue Dreaming, and Doraemon (2005) in the prototype.
 
-### Netflix extension chat
-
+In the experimental in-player quiz, keep furigana above the kanji and center
+smaller romaji directly below each word or particle with a known pronunciation.
+Keep the subtitle card compact and preserve the existing clickable lookup spans.
+Outline the selected span in lavender. Keep its readings in the subtitle and
+put the contextual meaning in prominent text at the bottom of the lookup.
+Place the quieter word type or verb class at the top beside a small mastery
+ring. Give a distinct dictionary verb form a separate wrapping line. Use an
+empty mastery ring when the extension has no score.
+Keep the Japanese caption anchored as the quiz opens, shows answer feedback,
+and closes. Show the answer choices above it and place replay beside it.
+Clicks within visible caption cards, including their padding, leave playback alone.
+In Yomiru on Netflix, align a white fox icon with the native icons beside
+Audio & Subtitles in the bottom playback controls. Open the Quiz toggle
+above the fox. Match the native playback controls' visibility and keep the
+fox and toggle available during interaction. Keep Japanese captions close
+above the scrubber in both watch and quiz modes.
+Automatically select Japanese audio and full Japanese subtitles when Netflix
+offers them for the current title. When Yomiru cannot load the Japanese text
+track, show a sad fox at the bottom of the player. Reveal the track message
+above the fox when the viewer clicks it.
+Start with Quiz off and show Japanese captions with word lookups. Keep English
+translations available for quiz answers and out of the caption overlay. With
+Quiz on, pause as each eligible phrase ends and ask about that phrase. Resume at
+the current position after answer feedback, or immediately when Quiz is switched off.
+Replay the current phrase only when the viewer requests it.
 Offer **Chat with Yomiru** alongside the Quiz toggle in the Netflix fox menu.
-Open a drawer in the player from either watch or quiz mode without changing
-playback. Keep one conversation per Netflix title or episode across drawer
-opens. Attach the playback timestamp at submission to each learner message
-and show it in the transcript. Give the tutor a read-only subtitle lookup
+Open chat from either watch or quiz mode without changing playback. Put chat
+in a full-height sidebar on wide windows and below the player on narrow windows.
+Fit the whole picture in the remaining space. Put the send icon inside the
+rounded message field. Keep one conversation per Netflix title or episode across
+drawer opens. Attach the playback timestamp at submission to each learner message
+and show it in the transcript. Identify both speakers by their avatars. While a
+reply is pending, show the fox beside a three-dot bubble in the transcript and
+announce the wait to screen readers. Keep the dots still with reduced motion.
+Give the tutor a read-only subtitle lookup
 tool for the episode's timed text. Query short excerpts only when needed.
 When the timestamp falls in a gap, prefer the most recent prior subtitle
 and report its actual timing. Let the tutor request another time range when
 needed. Avoid showing later dialogue unless the viewer asks about it.
+Read personal mastery from Yomiru's website in the same browser profile.
+Cache the browser-local snapshot and reuse scores across repeated subtitle
+words. Show scores only for identifiable vocabulary. As mastery rises, tint
+the filled tooltip ring and the dotted subtitle underline from violet to gold.
+Automatically save Japanese Netflix text tracks in the extension's IndexedDB.
+Capture the current episode ID, original Japanese track and timed cues with
+source furigana when available. Keep one record per Netflix episode ID for
+local retrieval. Capture works independently of English subtitles and Quiz,
+without download permissions or prompts.
+
+For Netflix lookups, cover as much meaningful Japanese as possible. Keep
+compounds and constructions together when the combined expression is the useful
+lookup, and retain separate targets for independently meaningful words. Improve
+the parser against cue-by-cue reviewed references kept with the private capture
+corpus. Compare candidates on the accumulated corpus by exact span F1 using
+source boundaries and dictionary lemma. When accuracy is comparable, prefer
+speed, then simpler code.
 
 ## Relative caption timing
 
@@ -202,6 +249,10 @@ dictionary before activation and identify any conflicts by cue and vocabulary
 ID. Resume interrupted preparation from verified inputs and outputs. Reuse the
 provisioned publisher for successive episodes without per-episode credentials
 or setup.
+Keep corpus publisher migrations in the repository with verifiable forward
+and backward steps. Rehearse database changes on an isolated branch before
+production use. Reverting the publisher preserves the active Practice review
+and saved review history.
 Generate exactly two bilingual tracks for each new or regenerated episode or
 movie, Furigana + English and Romaji + English. Generate both from the same
 Japanese source, cue timings, and paired translation. Match the approved Eva 01
@@ -394,6 +445,8 @@ independent of the enabled answer formats. Shuffle draws cues from across the ep
 each cue's questions and teaching replay together. Use the existing reviewed
 questions and revisit misses between shuffled cues. Show the current source time in both orders and
 enable timeline seeking in Subtitle order.
+Preload upcoming shuffle pages and keep the current question visible until the
+next question is ready.
 
 Use question cards in Ask for Practice subtitles and Review.
 Number completed questions in order and give the current question the next
@@ -463,8 +516,17 @@ that fits that occurrence. Prepare the answer and alternatives before serving.
 Credit the dictionary word ID for that meaning question. Pair the English
 line to the source cue ID and count each distinct playable word, expression,
 or grammar pattern once in the episode's Practice mastery total.
-When preparing Practice, consider the longest plausible source span and use
-the Japanese and paired English to resolve its meaning and credited entry.
+Allow an approved Practice review to be revised independently of the subtitle
+files and vocabulary. Retain the prior review, require the exact active
+review and library revision for activation, and advance the public revision
+so learners receive the new questions together.
+When preparing Practice, have the authoring agent propose targets from the
+complete Japanese cue and its paired English before it sees tokenization,
+dictionary candidates, or saved questions. Compare the proposals with this
+evidence to validate source spans, readings, and mastery credit. Review the
+whole construction when a component is excluded. Consider the longest
+plausible span and highlight the shortest complete unit that carries the
+tested meaning.
 Keep shorter alternatives available when they represent independent words.
 Keep fixed expressions and meaning-changing endings in the highlight. Use the
 full lexical entry when the contextual answer belongs to that expression.
@@ -493,8 +555,10 @@ prepared choices. Each question tests one vocabulary entry or
 grammar pattern. The four question types cover word meaning, expression
 meaning, verb form, and grammar function. Highlight spans may overlap, so a
 question about the meaning of an inflected verb can share a span with a
-question about its form. Keep the same choices on retry. On desktop, 1–4 select
-an answer directly. Keep the answer buttons at the bottom of the viewport.
+question about its form. Use the cue to choose the sense and keep each meaning
+answer scoped to the highlighted Japanese. Keep the same choices on retry.
+On desktop, 1–4 select an answer directly. Keep the answer buttons at the
+bottom of the viewport.
 Put the question instruction immediately above the buttons and center the
 subtitle in the remaining space. Highlights, mastery feedback and tooltips
 should leave the subtitle in place.
@@ -562,14 +626,15 @@ Show an aligned compound as a single peek even when its reading spans multiple
 tokens.
 Include proper names with a JMdict match for the spelling and reading. Hovering or
 focusing a word highlights it in the main Japanese line and rōmaji when aligned.
-Activating either opens a tooltip anchored to the rōmaji word and silently resets the
-combo. Use the same card layout for word lookups and mastery notifications.
-Show dictionary spelling with the aligned reading above the kanji, the English
-gloss, the mastery bar when a score is available, and a row with the part of
-speech and rōmaji. In the lookup, use the phrase's reading and include the
-dictionary conjugation class for verbs when available. Put the current score
-or “Not practiced” beside the spelling. Show particle mastery once the learner
-has practised it.
+Activating either outlines the selected span in both scripts, opens a compact
+tooltip by the rōmaji word, and silently resets the combo. Prefer placement above
+the selection when it fits. Put the contextual English gloss closest to the
+selection in prominent text and fall back to the available dictionary gloss.
+Show the part of speech and known verb class in quieter text above the gloss.
+Give a distinct dictionary verb form its own wrapping line below the class.
+Keep the selected spelling and readings in the subtitle. Put a small mastery
+ring beside the metadata, with a percentage for scored words and an empty ring
+for unpractised words. Show particle mastery once the learner has practised it.
 Keep the tested word and any lookup that would give its answer unavailable
 throughout the line.
 Learners can still answer, and an assisted answer earns no combo increment.
@@ -661,9 +726,9 @@ with its current reading and meaning. Decay the score with time away
 and weaken decay after successful delayed reviews. A missed review can
 shorten the review interval while preserving prior evidence.
 After a first-try correct answer, show the credited entry in a temporary mastery
-notification using the shared word card. For any saved mastery change, show both
+notification. For any saved mastery change, show both
 scores and animate the bar from the previous score to the new score. Keep the
-Ask about this word action in the lookup only. Respect reduced motion. Count consecutive
+Ask action in the lookup only. Respect reduced motion. Count consecutive
 first-try successes in the regular quiz in the combo.
 Pulse the combo number on a success and flash it gold with three sparks at
 multiples of five. Place the Yomiru logo fox beside the counter, with its
@@ -748,8 +813,8 @@ reduced motion. Selecting a card opens a right sidebar over the gallery and
 keeps the grid in place. Show the title, artwork, and available mastery and
 published synopsis. On phones, show the same content in a bottom sheet.
 Close the details with the close button, Escape, or by selecting the same card again.
-Open the selected episode or movie in Stremio Web in a new tab.
 For published entries, stack violet **Open in Stremio** above **Practice subtitles**.
+Open the selected episode or movie in Stremio Web in a new tab.
 Use a play icon and dumbbell respectively and keep title-specific accessible
 names.
 Reveal the selected title’s progress label on

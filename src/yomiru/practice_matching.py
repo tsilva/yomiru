@@ -15,7 +15,7 @@ from yomiru.practice_pronouns import (
     singular_answer,
 )
 from yomiru.registry import write_immutable_asset
-from yomiru.reviewed_practice import choice_key, correct_readings
+from yomiru.reviewed_practice import bare_verb_question_gloss, choice_key, correct_readings
 from yomiru.subtitle_corpus import digest, encoded
 
 REVIEW_FIELDS = ("readings", "segments", "exclusions")
@@ -118,19 +118,25 @@ def load_matches(directory, current_keys, text):
         if document["version"] != 1 or document["reviewId"] != path.stem:
             raise ValueError(f"Invalid saved Practice match identity for {path.name}")
         for row in document["cues"]:
-            saved = {**row, "questionFormat": document.get("questionFormat")}
-            if row["context"] in current_keys and saved not in contexts[row["context"]]:
-                contexts[row["context"]].append(saved)
             entries = {
                 word["id"]: [word[field] for field in ("word", "reading", "romaji", "pos")]
                 for word in row["supplementalWords"]
             }
             entries.update({key: word[:4] for key, word in row["dictionary"].items()})
+            reusable = True
             for target in row["targets"]:
-                if "grammarId" in target or target["form"] not in text:
+                if "grammarId" in target:
                     continue
                 key = target["wordId"]
-                surfaces[target["form"]].add((key, target["choices"][0], tuple(entries[key])))
+                spelling, reading, _, pos = entries[key]
+                if bare_verb_question_gloss(target, spelling, reading, pos):
+                    reusable = False
+                elif target["form"] in text:
+                    surfaces[target["form"]].add((key, target["choices"][0], tuple(entries[key])))
+            if reusable and row["context"] in current_keys:
+                saved = {**row, "questionFormat": document.get("questionFormat")}
+                if saved not in contexts[row["context"]]:
+                    contexts[row["context"]].append(saved)
     return contexts, surfaces
 
 

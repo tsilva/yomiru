@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Doraemon Episode 1 · Yomiru Quiz</title>
+    <link rel="icon" href="../assets/fox.png">
+    <link rel="stylesheet" href="./quiz.css">
+    <link rel="stylesheet" href="./preview.css">
+    <script type="module" src="./preview.mjs"></script>
+  </head>
+  <body>
+    <main>
+      <header class="top">
+        <div class="episode">
+          <img src="../assets/fox.png" alt="" width="40" height="40">
+          <div><h1>Doraemon</h1><p>Episode 1</p></div>
+        </div>
+        <div class="modes" aria-label="Playback mode">
+          <button type="button" data-mode="watch" aria-pressed="false">Watch</button>
+          <button type="button" data-mode="quiz" aria-pressed="true">Quiz</button>
+        </div>
+      </header>
+      <section class="screen" aria-label="Episode player">
+        <video playsinline preload="metadata" hidden></video>
+      </section>
+      <div class="transport">
+        <button type="button" class="play" aria-label="Play preview">▶</button>
+        <span class="time" aria-live="off">0:00</span>
+        <input type="range" aria-label="Episode time" min="0" max="2646" step="0.01" value="0">
+        <label class="select-video">Open episode video<input type="file" accept="video/*" aria-label="Open episode video"></label>
+      </div>
+      <p class="preview-note" role="status">Subtitle preview · Open a local episode video for playback</p>
+    </main>
+  </body>
+</html>

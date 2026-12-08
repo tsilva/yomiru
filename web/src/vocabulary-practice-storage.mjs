@@ -2,10 +2,12 @@ import { vocabularyFromPractice } from "./practice-history.mjs";
 import { gradePracticeCard, markPracticeTaught, presentPracticeCard, upgradePracticeProgress } from "./vocabulary-practice.mjs";
 
 let connection;
+export const practiceDatabaseName = "yomiru-vocabulary-practice";
+export const practiceDatabaseVersion = 3;
 
 function database() {
   connection ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open("yomiru-vocabulary-practice", 3);
+    const request = indexedDB.open(practiceDatabaseName, practiceDatabaseVersion);
     request.onupgradeneeded = ({ oldVersion }) => {
       if (oldVersion === 0) {
         request.result.createObjectStore("words", { keyPath: "id" });

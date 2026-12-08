@@ -132,9 +132,12 @@ export function practicePhraseDetails(sql, request, {
 
 export function resolvePhrasePeeks(peeks) {
   return peeks?.map(peek => {
-    const [, , , , , , , pos, verbSources] = peek;
+    const [, , , , , , written, pos, verbSources, dictionaryForm] = peek;
     const [reading, sources] = verbSources ?? [];
     const group = sources?.length && dictionaryVerbGroup(reading, sources);
+    if (pos === "動詞" && dictionaryForm && dictionaryForm !== written) {
+      return [...peek.slice(0, 8), group || null, dictionaryForm];
+    }
     return group ? [...peek.slice(0, 8), group] : peek.slice(0, pos ? 8 : 7);
   });
 }

@@ -388,6 +388,21 @@ test("practice hydrates only selected sources and current glosses", {
     assert.deepEqual(localPhrases.phrases[0].peeks, phrasePage.phrases[0].peeks);
     assert.deepEqual(localPhrases.phrases.map(({ cue, translation, targets }) => [cue, translation, targets]),
       phrasePage.phrases.map(({ cue, translation, targets }) => [cue, translation, targets]));
+    const conjugatedPeek = ["walk", 12, 16, 22, 28, "歩いた", "walked"];
+    await sql`UPDATE yomiru_practice_cue SET hiragana='いまきょうととおおさかであるいた。', romaji='Ima Kyoto to Osaka de aruita.',
+      word_peeks=jsonb_set(word_peeks, '{3}', ${sql.json(conjugatedPeek)})
+      WHERE source_revision=${other} AND cue_id='c00001'`;
+    const contextualPeeks = (await readPostgresVocabulary(sql, phraseRequest)).phrases[0].peeks;
+    assert.deepEqual(contextualPeeks.find(([id]) => id === "walk"),
+      ["walk", "walked", 12, 16, 22, 28, "歩いた", "動詞", "godan", "あるく"]);
+    assert.deepEqual(quizContextSpans(["cue", "", "", 0, 2, 0, 3, contextualPeeks], "now")
+      .find(span => span.id === "walk"), {
+      id: "walk", meaning: "walked", written: "歩いた", kana: [12, 16], romaji: [22, 28],
+      pos: "動詞", verbGroup: "godan", dictionaryForm: "あるく",
+    });
+    await sql`UPDATE yomiru_practice_cue SET hiragana='いまきょうととおおさかであるく。', romaji='Ima Kyoto to Osaka de aruku.',
+      word_peeks=jsonb_set(word_peeks, '{3}', ${sql.json(peeks[3])})
+      WHERE source_revision=${other} AND cue_id='c00001'`;
     const following = await readPracticePage(sql, { ...phraseRequest, practice: { ...request.practice, after: [2, "c00002"] } });
     assert.deepEqual(following.phrases.map(({ cue }) => cue), [`${pilot}:c00001`]);
     const rebuilt = gzipSync(JSON.stringify({ version: 1, kind: "practice-cues", sourceRevision: other,

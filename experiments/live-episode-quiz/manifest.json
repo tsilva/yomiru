@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Yomiru · Doraemon Quiz Preview",
+  "version": "0.2.6",
+  "description": "Local subtitle quiz prototype for Doraemon episode 1 on Stremio Web.",
+  "icons": { "32": "assets/fox.png" },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
+  "content_scripts": [{
+    "matches": ["https://web.stremio.com/*"],
+    "js": ["quiz/stremio.js"],
+    "css": ["quiz/quiz.css"],
+    "run_at": "document_idle"
+  }],
+  "web_accessible_resources": [{
+    "resources": ["quiz/bridge.html", "quiz/cues.mjs", "quiz/player.mjs"],
+    "matches": ["https://web.stremio.com/*"]
+  }]
+}

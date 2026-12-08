@@ -17,14 +17,37 @@ export function renderPracticeRuby(characters, furigana, start, end) {
   return <>{pieces}{characters.slice(start, end).join("")}</>;
 }
 
+export function PracticeLookupCard({ meaning, pos, verbGroup, dictionaryForm, mastery, children, ...attributes }) {
+  const category = pos && vocabularyCategory(pos);
+  const verbClass = category === "Verb" && verbGroupLabels[verbGroup];
+  const showMastery = mastery != null || category !== "Particle";
+  const score = mastery == null ? null : `${Math.round(mastery)}%`;
+  const masteryLabel = score == null ? "Not practiced" : `Mastery ${score}`;
+
+  return <div className="practice__word-card practice__peek-tooltip" {...attributes}>
+    <div className="practice__peek-details">
+      {category && <span>{verbClass ? `${verbClass} verb` : category}</span>}
+      {children}
+      {showMastery && <span className="practice__peek-mastery" role="img"
+        aria-label={masteryLabel} title={masteryLabel} style={{ "--mastery": score ?? "0%" }}>
+        <span aria-hidden="true">{score}</span>
+      </span>}
+    </div>
+    {category === "Verb" && dictionaryForm && <span className="practice__peek-dictionary" lang="ja">
+      {dictionaryForm}
+    </span>}
+    <strong className="practice__peek-meaning" lang="en">{meaning}</strong>
+  </div>;
+}
+
 export function PracticeWordCard({ written: spelling, kana, romaji, meaning, pos, verbGroup,
-  from, mastery, showUnpracticed, className = "", children, ...attributes }) {
+  from, mastery, className = "", ...attributes }) {
   const written = spelling || kana;
   const characters = Array.from(written);
   const { furigana } = practiceFurigana(written, kana, []);
   const fallbackReading = !furigana.length && written !== kana && /\p{Script=Han}/u.test(written);
   const changed = from != null && from !== mastery;
-  const score = mastery == null ? (showUnpracticed ? "Not practiced" : null)
+  const score = mastery == null ? null
     : `${changed ? `${percent(from)} → ` : ""}${percent(mastery)}`;
   const category = pos && vocabularyCategory(pos);
   const verbClass = category === "Verb" && verbGroupLabels[verbGroup];
@@ -46,6 +69,5 @@ export function PracticeWordCard({ written: spelling, kana, romaji, meaning, pos
       {category && <span lang="en">{category}{verbClass && ` · ${verbClass}`}</span>}
       {romaji && <span lang="ja-Latn">{romaji}</span>}
     </small>}
-    {children}
   </div>;
 }

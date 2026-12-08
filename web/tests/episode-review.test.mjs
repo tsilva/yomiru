@@ -45,6 +45,7 @@ function livePage(index) {
 test("completed review is required before staging a release", async () => {
   await assert.rejects(release({ "dry-run": true }), /Choose --prepare-review/);
   await assert.rejects(release({ "prepare-review": "/draft", executor: "/uploader" }), /private draft/);
+  await assert.rejects(release({ review: "/review", "practice-parent": "a".repeat(64) }), /Practice-only/);
 });
 
 test("full practice replay validates all occurrences and mastery links", async () => {
@@ -256,6 +257,51 @@ test("activation requires the exact staged review and serves its reviewed Practi
     assert.equal(aggregated.has(`title:${hidden}`), false);
     assert.deepEqual(aggregated.get("group:tt1234567"), aggregated.get(`title:${following}`));
     assert.deepEqual(aggregated.get("selection:"), aggregated.get(`title:${following}`));
+    await sql`UPDATE yomiru_incremental_vocabulary SET descriptor = ${sql.json(descriptor)}
+      WHERE video_id = ${videoId}`;
+    const updated = structuredClone(releaseReview);
+    updated.reviewId = "7".repeat(64);
+    updated.practice.cues[0][5] = [[...typedTarget.slice(0, 5),
+      ["feline", "dog", "rabbit", "horse"], ...typedTarget.slice(6)]];
+    const baseRequest = { previousPublication: revision, previousReviewId: reviewId };
+    const requestUpdate = (action, changes = {}, review = updated) => sql.begin(async tx => {
+      await tx`SET LOCAL ROLE yomiru_corpus_ingest`;
+      const [row] = await tx`SELECT yomiru_corpus_publisher.prepare(${tx.json({
+        ...packageWithoutReview, releaseReview: review,
+        practiceUpdate: { ...baseRequest, action, ...changes },
+      })}) AS receipt`;
+      return row.receipt.practiceUpdate;
+    });
+    await assert.rejects(requestUpdate("activate"), /Stage the exact Practice review/);
+    await assert.rejects(requestUpdate("stage", { previousPublication: publication }), /active Practice review changed/);
+    await assert.rejects(requestUpdate("stage", { previousReviewId: "8".repeat(64) }), /active Practice review changed/);
+    assert.deepEqual(await requestUpdate("stage"), { revision, unchanged: false });
+    assert.deepEqual(await requestUpdate("stage"), { revision, unchanged: true });
+    assert.equal(await store.current(), revision);
+    assert.equal((await sql`SELECT count(*)::int AS n FROM yomiru_subtitle_corpus.release_review_revision`)[0].n, 2);
+    assert.equal((await sql`SELECT review_id FROM yomiru_subtitle_corpus.release_review`)[0].review_id, reviewId);
+    const altered = structuredClone(updated);
+    altered.practice.cues[0][5][0][5][0] = "kitty";
+    await assert.rejects(requestUpdate("activate", {}, altered), /staged Practice review differs/);
+    const interveningRevision = "9".repeat(64);
+    await sql`UPDATE yomiru_incremental_head SET revision = ${interveningRevision} WHERE singleton`;
+    await assert.rejects(requestUpdate("activate"), /active Practice review changed/);
+    const baseChanged = { previousPublication: interveningRevision };
+    await assert.rejects(requestUpdate("activate", baseChanged), /Stage the exact Practice review/);
+    assert.deepEqual(await requestUpdate("stage", baseChanged), { revision: interveningRevision, unchanged: false });
+    const result = await requestUpdate("activate", baseChanged);
+    assert.notEqual(result.revision, interveningRevision);
+    assert.equal(result.unchanged, false);
+    assert.deepEqual(await requestUpdate("activate", baseChanged), { revision: result.revision, unchanged: true });
+    assert.equal(await store.current(), result.revision);
+    const [head] = await sql`SELECT catalogue_revision FROM yomiru_incremental_head WHERE singleton`;
+    assert.equal(head.catalogue_revision, revision);
+    assert.equal((await sql`SELECT count(*)::int AS n FROM yomiru_incremental_track`)[0].n, 1);
+    const refreshed = await readPhrasePracticePage(sql, { ...request, publication: result.revision,
+      requireReviewed: true, practice: { after: null, checks: [] } }, readArchive);
+    assert.equal(await verifyLivePractice(videoId, result.revision, updated.practice, source, async () => refreshed), 2);
+    const indexedAfter = await sql`SELECT answer FROM yomiru_subtitle_corpus.practice_question ORDER BY cue_id`;
+    assert.deepEqual(indexedAfter.map(row => row.answer), ["feline", "cat"]);
   } finally {
     await sql.end({ timeout: 1 });
     await manager`DROP DATABASE ${manager(database)}`;

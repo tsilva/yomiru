@@ -164,7 +164,7 @@ globalThis.yomiruEva = (() => {
     const points = [[0, 0], ...spans.flatMap(({ japanese: [start, end], kana: [from, to] }) =>
       [[start, from], [end, to]]), [source.length, reading.length]];
     points.sort(([a, x], [b, y]) => a - b || x - y);
-    const parts = points.slice(1).flatMap(([end, to], index) => {
+    return points.slice(1).flatMap(([end, to], index) => {
       const [start, from] = points[index];
       if (end === start) return [];
       const text = slice(source, start, end);
@@ -172,32 +172,6 @@ globalThis.yomiruEva = (() => {
       const localHints = hints.map(([a, b, ruby]) => [a - start, b - start, ruby]);
       return wordFurigana(text, kana, localHints) ?? wordFurigana(text, kana) ?? [{ text }];
     });
-    const annotations = new Map();
-    let offset = 0;
-    for (const { text, reading } of parts) {
-      const end = offset + Array.from(text).length;
-      if (reading) annotations.set(offset, { end, reading });
-      offset = end;
-    }
-    // Use the rendered reading at this occurrence, including across split buttons.
-    for (const { japanese: [start, end], word } of spans) {
-      let inlineReading = "";
-      let annotated = false;
-      for (let at = start; at < end;) {
-        const ruby = annotations.get(at);
-        if (ruby && ruby.end <= end) {
-          inlineReading += ruby.reading;
-          annotated = true;
-          at = ruby.end;
-        } else {
-          inlineReading += source[at++];
-        }
-      }
-      if (annotated && compact(hiragana(inlineReading)) === compact(hiragana(word.reading))) {
-        word.inlineFurigana = true;
-      }
-    }
-    return parts;
   }
 
   function reviewedSpans(phrase, cards) {

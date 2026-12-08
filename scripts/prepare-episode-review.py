@@ -6,7 +6,9 @@ import json
 import sys
 from pathlib import Path
 
+from yomiru.practice_discovery import discover
 from yomiru.practice_matching import draft_matches, remember
+from yomiru.practice_reconciliation import discovery_comparison, seed_discovered_targets
 from yomiru.reviewed_practice import (
     GRAMMAR,
     QUESTION_FORMAT,
@@ -15,6 +17,7 @@ from yomiru.reviewed_practice import (
     supplemental_words,
 )
 from yomiru.subtitle_corpus import digest, encoded
+from yomiru.translation_harness import DEFAULT_MODEL, agentbridge_call
 
 PACKET_VERSION = 1
 
@@ -144,7 +147,7 @@ def identity(title, source, translation, vocabulary, revision):
     }
 
 
-def draft(corpus, vocabulary, revision, output, matches_directory=None):
+def draft(corpus, vocabulary, revision, output, matches_directory=None, discovery=None):
     title, source, translation = episode(corpus)
     english = translation["language"] == "eng"
     status = "pending" if english else "not-applicable"
@@ -178,9 +181,13 @@ def draft(corpus, vocabulary, revision, output, matches_directory=None):
             "grammar": GRAMMAR,
             "instructions": [
                 "Check the English against the Japanese cue and its neighbors.",
+                "Choose the sense from context, then translate only the highlighted span.",
+                "For a dictionary-form verb, use a verb gloss. Leave the sentence's question, "
+                "subject and modifiers out when they are outside the highlight.",
                 "Review eligible words and expressions. Add clear grammar questions.",
                 "Highlights can overlap. Credit one word, expression or grammar ID per question.",
-                "Give four English choices. Put the correct answer first.",
+                "Give four English choices of the same grammatical form. "
+                "Put the correct answer first.",
                 "Omit any question with two valid choices or an ambiguous highlight.",
             ],
         }
@@ -191,6 +198,18 @@ def draft(corpus, vocabulary, revision, output, matches_directory=None):
             review["practice"],
             matches_directory,
         )
+        if discovery is not None:
+            if (discovery["sourceRevision"] != source["id"]
+                    or discovery["translationId"] != translation["id"]
+                    or discovery["pending"]
+                    or set(discovery["cues"]) != {cue["id"] for cue in source["cues"]}):
+                raise ValueError("Practice discovery is incomplete or from a different revision")
+            comparison = discovery_comparison(
+                source, vocabulary, discovery,
+                files["practice-matches"]["cues"], review["practice"],
+            )
+            seed_discovered_targets(comparison, review["practice"])
+            files["practice-discovery"] = {**discovery, "cues": comparison}
         files["practice-preview"] = prepare(source, translation, vocabulary, review["practice"])
     output.mkdir(mode=0o700)
     for name, data in files.items():
@@ -200,7 +219,10 @@ def draft(corpus, vocabulary, revision, output, matches_directory=None):
     write_packet(
         output / "review-packet.jsonl",
         identity(title, source, translation, vocabulary, revision),
-        review_rows(source, translation, vocabulary, files.get("practice-preview"), {}),
+        review_rows(
+            source, translation, vocabulary,
+            files.get("practice-preview"), review.get("practice", {}),
+        ),
     )
 
 
@@ -255,12 +277,29 @@ def main():
     parser.add_argument("--out", type=Path)
     parser.add_argument("--matches-dir", type=Path)
     parser.add_argument("--baseline-packet", type=Path)
+    parser.add_argument("--discovery-dir", type=Path)
+    parser.add_argument("--agentbridge-port", type=int, default=8082)
     args = parser.parse_args()
     with gzip.open(args.corpus, "rt", encoding="utf-8") as file:
         corpus = json.load(file)
     vocabulary = json.loads(args.vocabulary.read_bytes())
     if args.draft:
-        draft(corpus, vocabulary, args.revision, args.draft, args.matches_dir)
+        if args.draft.exists():
+            raise ValueError("Choose a fresh review draft directory")
+        if not 1 <= args.agentbridge_port <= 65535:
+            raise ValueError("Choose a valid AgentBridge port")
+        _, source, translation = episode(corpus)
+        discovery = None
+        if translation["language"] == "eng":
+            directory = args.discovery_dir or args.draft.with_name(args.draft.name + ".discovery")
+            discovery = discover(
+                source, translation, directory,
+                lambda payload: agentbridge_call(args.agentbridge_port, payload),
+                model=DEFAULT_MODEL,
+            )
+            if discovery["pending"]:
+                raise ValueError(f"Practice discovery incomplete; retry using {directory}")
+        draft(corpus, vocabulary, args.revision, args.draft, args.matches_dir, discovery)
         return
     if args.out is None:
         parser.error("--review requires --out")

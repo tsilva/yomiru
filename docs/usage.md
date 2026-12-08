@@ -286,9 +286,9 @@ The service binds only to `127.0.0.1`; TV/phone access is not supported.
    it. Both modes use the same reviewed targets and contextual meanings as Yomiru's
    episode Practice. Captions and replay start while the reviewed readings and
    lookups load. The extension uses a local review cache when it matches the
-   current library publication. The card shows the Japanese spelling and
-   meaning. It includes furigana and rōmaji when those readings are missing
-   from the subtitle.
+   current library publication. The card shows romaji above the meaning in
+   Furigana mode and Japanese with its reading above the meaning in Romaji
+   mode. The part of speech appears in smaller type at the top right.
    Click the same span or anywhere outside the popup to dismiss it.
    **Replay line** plays the visible cue from its start and pauses at its end.
 

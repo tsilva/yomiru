@@ -1,0 +1,14 @@
+import * as lindera from "../assets/wasm/lindera_wasm.js";
+import { createReadingWindow } from "./reader.mjs";
+import { createGlossLookup } from "./io.mjs";
+import { netflixDictionaryListener } from "./netflix-dictionary.mjs";
+import { netflixCaptureListener } from "./netflix-capture.mjs";
+import { createMasteryIdentityLookup } from "./mastery.mjs";
+import { netflixChatListener } from "./netflix-chat-worker.mjs";
+import { chatOrigin } from "./netflix-chat-config.mjs";
+
+const operations = { analyze: createReadingWindow(lindera, undefined, createMasteryIdentityLookup()), hint: createGlossLookup() };
+
+chrome.runtime.onMessage.addListener(netflixDictionaryListener(chrome.runtime.id, operations));
+chrome.runtime.onMessage.addListener(netflixCaptureListener(chrome.runtime.id));
+chrome.runtime.onMessage.addListener(netflixChatListener(chrome.runtime.id, chrome.storage.local, chatOrigin));
