@@ -203,10 +203,12 @@ profile used by Yomiru. Research stages use their own names so they can be
 compared without replacing the installed extension. The report lists
 predictions for all cues and scores reviewed cues by exact boundaries and
 lemma. It includes precision, recall and F1 for the whole corpus and each title,
-plus parser timing and reference digests. Correct the references cue by cue,
-then rerun both stages on the same saved reviews. Use `span-audit.mjs compare
-BASELINE_REPORT CANDIDATE_REPORT` to verify matching capture and review
-digests and view the results side by side.
+plus parser timing and reference digests. Keep that report with the reviewer
+and evaluator because it includes held-out examples. For a parser change,
+follow the skill's `parser-research.mjs prepare`, `fix`, `freeze`, and
+`validate` workflow. The macOS Codex fixer can access only its development
+workspace and the local tooling it needs. The validation command checks the
+frozen build and labels, then prints just the two aggregate F1 scores.
 
 To retrieve a capture locally, use the same Chrome profile and open Yomiru's
 **service worker** inspector in `chrome://extensions` with Developer mode

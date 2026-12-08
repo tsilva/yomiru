@@ -10,7 +10,7 @@ const key = ({ start, end }) => `${start}:${end}`;
 const ratio = (value, total) => total ? value / total : null;
 const fileResponse = async url => new Response(await readFile(url));
 
-function sourceRows(capture) {
+export function sourceRows(capture) {
   if (capture?.version !== 2 || capture.source?.provider !== "netflix"
       || typeof capture.rawJapanese !== "string" || !capture.rawJapanese.trim()
       || !/^\d+$/u.test(capture.source.watchId) || !Array.isArray(capture.cues) || !capture.cues.length) {
@@ -31,7 +31,7 @@ function sourceRows(capture) {
   return { rows, digest };
 }
 
-function annotationsFor(row, review) {
+export function annotationsFor(row, review) {
   const { spans, status } = review;
   if (!["pending", "uncertain", "reviewed"].includes(status) || !Array.isArray(spans)) {
     throw new Error(`Invalid review status or spans for cue ${row.id}`);
@@ -52,7 +52,7 @@ function annotationsFor(row, review) {
   return labels;
 }
 
-function parserSpans(text, analysis) {
+export function parserSpans(text, analysis) {
   const spans = new Map();
   let end = 0;
   for (const group of analysis?.parts ?? []) {
@@ -66,7 +66,7 @@ function parserSpans(text, analysis) {
   return spans;
 }
 
-function reviewedCases(rows, review, split) {
+export function reviewedCases(rows, review, split) {
   return rows.flatMap(row => {
     const annotation = review.cues[row.id - 1];
     if (annotation.id !== row.id || annotation.text !== row.text
@@ -79,12 +79,12 @@ function reviewedCases(rows, review, split) {
   });
 }
 
-async function loadReader(stage) {
+export async function loadReader(stage) {
   const { createReadingWindow } = await import(pathToFileURL(resolve(stage, "quiz/reader.mjs")));
   return createReadingWindow(undefined, fileResponse);
 }
 
-async function predict(cases, read, timing) {
+export async function predict(cases, read, timing) {
   const predictions = [];
   for (let offset = 0; offset < cases.length; offset += 3) {
     const batch = cases.slice(offset, offset + 3);
@@ -116,7 +116,7 @@ function metrics(counts) {
   return { counts, precision, recall, f1, eligibleCharacterCoverage: ratio(counts.coveredCharacters, counts.eligibleCharacters) };
 }
 
-function score(predictions) {
+export function score(predictions) {
   const counts = emptyCounts();
   const issues = [];
   for (const { status, row, labels, actual } of predictions) {
@@ -170,7 +170,7 @@ function prepare(capture, rows, digest, path) {
   });
 }
 
-async function loadReview(path, rows, digest) {
+export async function loadReview(path, rows, digest) {
   const contents = await readFile(path, "utf8");
   const review = JSON.parse(contents);
   if (review.sourceDigest !== digest || review.cues?.length !== rows.length) throw new Error(`Review does not match the capture: ${path}`);
@@ -253,28 +253,32 @@ async function compare(baselinePath, candidatePath) {
   }, null, 2));
 }
 
-const [command, capturePath, reviewPath, stage, output, split = "development"] = process.argv.slice(2);
-if (!capturePath || !reviewPath || !["prepare", "score", "tune", "prepare-corpus", "corpus", "compare"].includes(command)
-    || (!["prepare", "prepare-corpus", "compare"].includes(command) && (!stage || !output))
-    || (command === "score" && !splits.includes(split))
-    || (command === "tune" && split !== "development")) {
-  throw new Error("Usage: node span-audit.mjs prepare CAPTURE REVIEW | prepare-corpus CAPTURES REVIEWS | corpus CAPTURES REVIEWS STAGE REPORT | compare BASELINE CANDIDATE | tune CAPTURE REVIEW STAGE RANKER | score CAPTURE REVIEW STAGE REPORT [development|validation]");
-}
-if (command === "compare") {
-  await compare(capturePath, reviewPath);
-} else if (command === "corpus" || command === "prepare-corpus") {
-  await corpus(command, capturePath, reviewPath, stage, output);
-} else {
-  const capture = await readJson(capturePath);
-  const { rows, digest } = sourceRows(capture);
-  if (command === "prepare") await prepare(capture, rows, digest, reviewPath);
-  else {
-    const { review } = await loadReview(reviewPath, rows, digest);
-    const cases = reviewedCases(rows, review, split);
-    if (command === "tune") await writeJson(output, await tune(cases, stage));
+async function main() {
+  const [command, capturePath, reviewPath, stage, output, split = "development"] = process.argv.slice(2);
+  if (!capturePath || !reviewPath || !["prepare", "score", "tune", "prepare-corpus", "corpus", "compare"].includes(command)
+      || (!["prepare", "prepare-corpus", "compare"].includes(command) && (!stage || !output))
+      || (command === "score" && !splits.includes(split))
+      || (command === "tune" && split !== "development")) {
+    throw new Error("Usage: node span-audit.mjs prepare CAPTURE REVIEW | prepare-corpus CAPTURES REVIEWS | corpus CAPTURES REVIEWS STAGE REPORT | compare BASELINE CANDIDATE | tune CAPTURE REVIEW STAGE RANKER | score CAPTURE REVIEW STAGE REPORT [development|validation]");
+  }
+  if (command === "compare") {
+    await compare(capturePath, reviewPath);
+  } else if (command === "corpus" || command === "prepare-corpus") {
+    await corpus(command, capturePath, reviewPath, stage, output);
+  } else {
+    const capture = await readJson(capturePath);
+    const { rows, digest } = sourceRows(capture);
+    if (command === "prepare") await prepare(capture, rows, digest, reviewPath);
     else {
-      const predictions = await predict(cases, await loadReader(stage), { batches: [], cues: 0 });
-      await writeJson(output, { sourceDigest: digest, split, ...score(predictions) });
+      const { review } = await loadReview(reviewPath, rows, digest);
+      const cases = reviewedCases(rows, review, split);
+      if (command === "tune") await writeJson(output, await tune(cases, stage));
+      else {
+        const predictions = await predict(cases, await loadReader(stage), { batches: [], cues: 0 });
+        await writeJson(output, { sourceDigest: digest, split, ...score(predictions) });
+      }
     }
   }
 }
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) await main();

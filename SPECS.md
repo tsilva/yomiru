@@ -122,6 +122,9 @@ the parser against cue-by-cue reviewed references kept with the private capture
 corpus. Compare candidates on the accumulated corpus by exact span F1 using
 source boundaries and dictionary lemma. When accuracy is comparable, prefer
 speed, then simpler code.
+Give the fixer access only to development cues and labels. Keep validation cues,
+labels and predictions private to the reviewer and evaluator. Compare the
+baseline and the frozen candidate before sharing aggregate validation F1.
 
 ## Relative caption timing
 
