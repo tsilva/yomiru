@@ -202,8 +202,16 @@ export function peekCandidates(text, tokens, allCandidates) {
   const verbBoundaries = tokens.filter(token => token.separateAfter).map(token => token.end);
   const clear = span => !captions.some(caption => span.start < caption.index + caption[0].length && span.end > caption.index)
     && !verbBoundaries.some(boundary => span.start < boundary && span.end > boundary);
-  const candidates = allCandidates.filter(clear);
   const starts = new Map(tokens.map(token => [token.index, token]));
+  const candidates = allCandidates.filter(span => {
+    if (!clear(span)) return false;
+    if (!span.verb || !span.inflected || span.exactLemma) return true;
+    const first = starts.get(span.start);
+    const next = starts.get(first?.end);
+    // Keep inflected expressions such as となる when the verb agrees with the tokenization.
+    return !(first?.tag === "格助詞" && next?.pos === "動詞" && next.tag === "自立"
+      && next.end <= span.end && !span.lemma.startsWith(first.segment + next.lemma));
+  });
   const ends = new Map(tokens.map(token => [token.end, token]));
   const compounds = candidates.filter(span => {
     const first = starts.get(span.start), last = ends.get(span.end);

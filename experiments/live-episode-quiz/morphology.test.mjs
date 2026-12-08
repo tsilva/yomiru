@@ -220,6 +220,21 @@ test("peek selection skips speaker labels and keeps dictionary-backed noun compo
   assert.equal(groups.flatMap(partsOf).map(part => part.text).join(""), text);
 });
 
+test("peek selection checks a particle-led inflection against the independent verb", () => {
+  const particle = { segment: "に", lemma: "に", pos: "助詞", tag: "格助詞", index: 0, end: 1 };
+  const ending = [
+    { segment: "なっ", lemma: "なる", pos: "動詞", tag: "自立", index: 1, end: 3 },
+    { segment: "た", lemma: "た", pos: "助動詞", index: 3, end: 4 },
+  ];
+  const verb = { kind: "word", start: 1, end: 4, lemma: "なる", verb: true, inflected: true };
+  const falseMatch = { ...verb, start: 0, lemma: "になう" };
+  const expression = { ...verb, start: 0, lemma: "となる" };
+
+  assert.deepEqual(peekCandidates("になった", [particle, ...ending], [falseMatch, verb]).candidates, [verb]);
+  assert.deepEqual(peekCandidates("となった", [{ ...particle, segment: "と", lemma: "と" }, ...ending],
+    [expression]).candidates, [expression]);
+});
+
 test("rechecks an absorbed suru stem after a determiner and protects the independent noun", () => {
   const det = { index: 2, end: 4, segment: "その", lemma: "その", pos: "連体詞" };
   const fused = { index: 4, end: 8, segment: "はなしし", lemma: "はなしし", pos: "名詞" };
