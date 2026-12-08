@@ -59,6 +59,18 @@ follows the selected cue and the player's subtitle delay. Keep the subtitle
 stack and toolbar compact. Support the premieres of Neon Genesis Evangelion,
 Grand Blue Dreaming, and Doraemon (2005) in the prototype.
 
+### Netflix extension chat
+
+Offer **Chat with Yomiru** alongside the Quiz toggle in the Netflix fox menu.
+Open a drawer in the player from either watch or quiz mode without changing
+playback. Keep one conversation per Netflix title or episode across drawer
+opens. Attach the playback timestamp at submission to each learner message
+and show it in the transcript. Give the tutor a read-only subtitle lookup
+tool for the episode's timed text. Query short excerpts only when needed.
+When the timestamp falls in a gap, prefer the most recent prior subtitle
+and report its actual timing. Let the tutor request another time range when
+needed. Avoid showing later dialogue unless the viewer asks about it.
+
 ## Relative caption timing
 
 Reduce small timing gaps between discovered Japanese and base captions when

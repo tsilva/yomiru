@@ -130,17 +130,17 @@ export function readChat(value) {
   return { messages, context: { ...subtitle, ...(question && { question }) }, ...answers };
 }
 
-async function readBody(request) {
-  if (Number(request.headers["content-length"]) > maxChatRequestBytes) return null;
+export async function readBody(request, limit = maxChatRequestBytes) {
+  if (Number(request.headers["content-length"]) > limit) return null;
   if (request.body !== undefined) {
     const json = typeof request.body === "string" ? request.body : JSON.stringify(request.body);
-    return Buffer.byteLength(json) <= maxChatRequestBytes ? JSON.parse(json) : null;
+    return Buffer.byteLength(json) <= limit ? JSON.parse(json) : null;
   }
   const chunks = [];
   let size = 0;
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     size += chunk.length;
-    if (size > maxChatRequestBytes) return null;
+    if (size > limit) return null;
     chunks.push(chunk);
   }
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
@@ -154,7 +154,7 @@ function allowBrowserRequest(request, local) {
   } catch { return false; }
 }
 
-function createLimiter() {
+export function createLimiter(perClient = 8, total = 48) {
   let resetsAt = 0;
   let count = 0;
   const clients = new Map();
@@ -168,7 +168,7 @@ function createLimiter() {
     const forwarded = request.headers["x-vercel-forwarded-for"];
     const client = typeof forwarded === "string" && isIP(forwarded) ? forwarded : "unknown";
     const sent = clients.get(client) ?? 0;
-    if (sent >= 8 || count >= 48) return false;
+    if (sent >= perClient || count >= total) return false;
     clients.set(client, sent + 1);
     count++;
     return true;
