@@ -90,11 +90,15 @@ Offer **Chat with Yomiru** alongside the Quiz toggle in the Netflix fox menu.
 Open chat from either watch or quiz mode without changing playback. Put chat
 in a full-height sidebar on wide windows and below the player on narrow windows.
 Fit the whole picture in the remaining space. Put the send icon inside the
-rounded message field. Keep one conversation per Netflix title or episode across
-drawer opens. Attach the playback timestamp at submission to each learner message
+rounded message field. Keep the conversation across drawer opens for the current
+title in the page. Start a fresh conversation when the page reloads or the title
+changes. Give the tutor all completed turns visible in that conversation. Attach
+the playback timestamp at submission to each learner message
 and show it in the transcript. Identify both speakers by their avatars. While a
 reply is pending, show the fox beside a three-dot bubble in the transcript and
 announce the wait to screen readers. Keep the dots still with reduced motion.
+Stream reply text as it arrives. Answer clear current-line questions in one
+model call using the short excerpt at the submitted timestamp.
 Give the tutor a read-only subtitle lookup
 tool for the episode's timed text. Query short excerpts only when needed.
 When the timestamp falls in a gap, prefer the most recent prior subtitle

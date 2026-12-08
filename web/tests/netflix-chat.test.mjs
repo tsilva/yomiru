@@ -81,3 +81,83 @@ test("local tutor receives no tools after two lookups so AgentBridge returns a f
     status: 200, data: { reply: "Return it by tomorrow." },
   });
 });
+
+test("the current-line request streams a one-call reply before the provider finishes", async () => {
+  const { promise: firstChunk, resolve: sawFirstChunk } = Promise.withResolvers();
+  const { promise: finalChunk, resolve: allowFinalChunk } = Promise.withResolvers();
+  const output = [];
+  const encoder = new TextEncoder();
+  const chunk = (delta, finish_reason, usage) => encoder.encode(`data: ${JSON.stringify({ choices: [{ delta, finish_reason }], usage })}\n\n`);
+  let calls = 0;
+  const handler = createNetflixChatHandler({
+    env: { OPENROUTER_API_KEY: "synthetic", YOMIRU_OPENROUTER_CHAT_MODEL: "test/model" },
+    async fetcher(_, { body }) {
+      calls++;
+      const request = JSON.parse(body);
+      assert.equal(request.stream, true);
+      assert.equal(request.tools, undefined);
+      assert.equal(request.session_id, "00000000-0000-0000-0000-000000000001");
+      assert.deepEqual(JSON.parse(request.messages.at(-1).content).currentLine.cues, [{ ...previous, position: "previous" }]);
+      return new Response(new ReadableStream({
+        async start(controller) {
+          controller.enqueue(chunk({ content: "By " }));
+          await finalChunk;
+          controller.enqueue(chunk({ content: "tomorrow." }, "stop"));
+          controller.close();
+        },
+      }), { headers: { "Content-Type": "text/event-stream" } });
+    },
+  });
+  const response = Object.assign(new EventEmitter(), {
+    setHeader() {},
+    status() { return this; },
+    json(value) { output.push(value); sawFirstChunk(); },
+    write(line) { output.push(JSON.parse(line)); sawFirstChunk(); },
+    end() {},
+  });
+  const request = {
+    method: "POST", headers: { origin, "content-type": "application/json" },
+    body: { current, history: [], lookups: [], stream: true, sessionId: "00000000-0000-0000-0000-000000000001",
+      currentLine: { available: true, truncated: false, cues: [previous] } },
+  };
+  const complete = handler(request, response);
+  await firstChunk;
+  allowFinalChunk();
+  assert.deepEqual(output, [{ delta: "By " }]);
+  await complete;
+  assert.deepEqual(output, [{ delta: "By " }, { delta: "tomorrow." }, { action: { reply: "By tomorrow." } }]);
+  assert.equal(calls, 1);
+});
+
+test("a streamed lookup carries its reconstructed tool arguments and private provider signature", async () => {
+  const signature = { type: "reasoning.encrypted", data: "synthetic-signature", index: 0 };
+  const response = Object.assign(new EventEmitter(), {
+    events: [], setHeader() {}, status() { return this; }, json(value) { this.events.push(value); },
+    write(line) { this.events.push(JSON.parse(line)); }, end() {},
+  });
+  let requests = 0;
+  const handler = createNetflixChatHandler({
+    env: { OPENROUTER_API_KEY: "synthetic", YOMIRU_OPENROUTER_CHAT_MODEL: "test/model" },
+    fetcher(_, { body }) {
+      if (requests++) {
+        assert.deepEqual(JSON.parse(body).messages.at(-2).reasoning_details, [signature]);
+        return upstream({ content: "By tomorrow." });
+      }
+      const events = [
+        { delta: { tool_calls: [{ index: 0, id: "lookup-stream", function: { name: "read_subtitles", arguments: '{"mode":' } }] } },
+        { delta: { tool_calls: [{ index: 0, function: { arguments: '"near"}' } }], reasoning_details: [signature] }, finish_reason: "tool_calls" },
+      ].map(choice => `data: ${JSON.stringify({ choices: [choice] })}\n\n`);
+      return new Response(events.join("") + "data: [DONE]\n\n", { headers: { "Content-Type": "text/event-stream" } });
+    },
+  });
+  const headers = { origin, "content-type": "application/json" };
+  await handler({ method: "POST", headers, body: { current, history: [], lookups: [], stream: true } }, response);
+  const [{ action }] = response.events;
+  assert.equal(action.call.id, "lookup-stream");
+  assert.deepEqual(action.call.args, { mode: "near", atSeconds: current.at, includeFollowing: false });
+  assert.ok(action.call.continuation);
+  assert.doesNotMatch(JSON.stringify(action), /synthetic-signature/u);
+  await handler({ method: "POST", headers, body: { current, history: [], stream: true,
+    lookups: [{ call: action.call, result: { available: true, truncated: false, cues: [previous] } }] } }, response);
+  assert.deepEqual(response.events.at(-1), { action: { reply: "By tomorrow." } });
+});

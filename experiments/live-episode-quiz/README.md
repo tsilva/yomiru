@@ -110,8 +110,11 @@ thinking, the fox appears beside three dots in the conversation. Yomiru can retr
 subtitle lines, including the last line when you ask during a gap, or look up
 another time range when your question needs it. Subtitle files stay in the
 extension. Only the requested excerpts are sent to the Yomiru chat API.
-Recent conversations are saved in the extension's local browser storage,
-with a separate conversation for each Netflix title or episode.
+Closing the drawer keeps the current conversation. Reloading Netflix or moving
+to another title starts a fresh chat. The tutor sees the complete conversation
+shown in the drawer, up to 24 exchanges or the request size limit. Replies
+appear as they arrive. A clear question about the current line includes its
+short excerpt on the first request.
 
 The staged extension uses the hosted Yomiru chat API by default. The hosted
 chat model must support function calls. To develop

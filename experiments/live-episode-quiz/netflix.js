@@ -8,6 +8,7 @@
   let attached, frame;
   let quizEnabled = false;
   let mastery;
+  let chatWatchId, chatHistory;
 
   function loadMastery() {
     if (!chrome.storage?.local) return;
@@ -36,6 +37,38 @@
 
   function watchId() { return /^\/watch\/(\d{1,20})\/?$/u.exec(location.pathname)?.[1]; }
   function isCurrent(session) { return isActive() && attached === session && session.watchId === watchId(); }
+
+  function requestChat(session, value, onDelta) {
+    return new Promise((resolve, reject) => {
+      if (!isCurrent(session)) return reject(new Error("Episode changed."));
+      const { signal } = session.abort;
+      const port = runtime.connect({ name: "yomiru-netflix-chat" });
+      function finish(error, action) {
+        signal.removeEventListener("abort", cancel);
+        port.onDisconnect.removeListener(interrupted);
+        port.disconnect();
+        if (error) reject(new Error(error));
+        else resolve(action);
+      }
+      function cancel() { finish("Episode changed."); }
+      function interrupted() {
+        const error = runtime.lastError?.message;
+        finish(error || "The reply was interrupted. Try again.");
+      }
+      signal.addEventListener("abort", cancel, { once: true });
+      port.onDisconnect.addListener(interrupted);
+      port.onMessage.addListener(({ delta, action, error }) => {
+        if (!isCurrent(session)) cancel();
+        else if (error || action) finish(error, action);
+        else if (typeof delta === "string") onDelta(delta);
+      });
+      try {
+        port.postMessage({ watchId: session.watchId, value });
+      } catch (error) {
+        finish(error.message);
+      }
+    });
+  }
 
   function detach() {
     attached?.abort.abort();
@@ -190,13 +223,12 @@
         }
       }
       const io = netflixTrackIO(session.watchId, { analyze: texts => dictionary("analyze", texts), hint: word => dictionary("hint", word) });
-      const chat = createNetflixChat(async (type, value) => {
-        if (!isCurrent(session)) throw new Error("Episode changed.");
-        const reply = await runtime.sendMessage({ channel: "yomiru-netflix-chat", watchId: session.watchId, type, value });
-        if (!isCurrent(session)) throw new Error("Episode changed.");
-        if (!reply || reply.error) throw new Error(reply?.error ?? "Yomiru chat is unavailable right now.");
-        return reply.result;
-      }, io.subtitleTracks, session.abort.signal);
+      if (chatWatchId !== session.watchId) {
+        chatWatchId = session.watchId;
+        chatHistory = [];
+      }
+      const chat = createNetflixChat((value, onDelta) => requestChat(session, value, onDelta),
+        io.subtitleTracks, session.abort.signal, chatHistory);
       const getScrubber = () => player.querySelector('[data-uia="timeline-bar"]') ?? player.querySelector('[data-uia="timeline"]');
       session.io = io;
       startAutomaticCapture(session, io);

@@ -49,8 +49,22 @@ export function createSubtitleToolHandler(loadTracks) {
   };
 }
 
-export function createNetflixChat(request, loadTracks, signal) {
+const currentLineQuestion = /^(?:what did (?:they|he|she|the character) just say|what was just said|what does (?:this|the current) (?:line|subtitle|caption) mean|(?:please |(?:can|could) you )?(?:translate|explain) (?:this|the current) (?:line|subtitle|caption))(?: please)?[?.!]*$/iu;
+
+async function currentLineExcerpt(loadTracks, at) {
+  const tracks = await loadTracks().catch(() => null);
+  const excerpt = subtitleExcerpt(tracks, { mode: "near", atSeconds: at, includeFollowing: false });
+  const cues = ["ja", "en"].flatMap(language => {
+    const candidates = excerpt.cues.filter(cue => cue.language === language);
+    const cue = candidates.findLast(cue => cue.end > at) ?? candidates.sort((a, b) => b.end - a.end)[0];
+    return cue ? [cue] : [];
+  });
+  return { ...excerpt, cues };
+}
+
+export function createNetflixChat(request, loadTracks, signal, history = []) {
   const tool = createSubtitleToolHandler(loadTracks);
+  const sessionId = crypto.randomUUID();
   let subtitleToolName;
 
   async function discoverSubtitleTool() {
@@ -63,27 +77,29 @@ export function createNetflixChat(request, loadTracks, signal) {
   }
 
   return {
-    async load() {
-      return request("load");
-    },
-    async send(current) {
-      const id = crypto.randomUUID();
-      let history = (await request("load")).slice(-maxHistory);
+    load: () => history.slice(),
+    async send(current, onReply = () => {}) {
+      const full = "This chat is full. Reload Netflix to start a new one.";
+      if (history.length >= maxHistory) throw new Error(full);
+      const currentLine = currentLineQuestion.test(current.question)
+        ? await currentLineExcerpt(loadTracks, current.at) : undefined;
       const lookups = [];
       const encoder = new TextEncoder();
       while (lookups.length <= maxLookups) {
         signal.throwIfAborted();
-        while (history.length && encoder.encode(JSON.stringify({ history, current, lookups })).length > maxChatBytes) {
-          history = history.slice(1);
-        }
-        const action = await request("step", { history, current, lookups });
+        const value = { history, current, currentLine, lookups, stream: true, sessionId };
+        if (encoder.encode(JSON.stringify(value)).length > maxChatBytes) throw new Error(full);
+        let preview = "";
+        const action = await request(value, delta => onReply(preview += delta));
         signal.throwIfAborted();
         if (typeof action?.reply === "string") {
           const turn = readTurn({ ...current, reply: action.reply });
           if (!turn) break;
-          return request("save", { turn, id });
+          history.push(turn);
+          return history.slice();
         }
         if (!action?.call || lookups.length === maxLookups) break;
+        if (preview) onReply("");
         const call = action.call;
         subtitleToolName ??= await discoverSubtitleTool();
         const result = await tool({

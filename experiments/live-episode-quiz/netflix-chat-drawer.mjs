@@ -57,7 +57,7 @@ export function netflixChatDrawer({ chat, avatarUrl, learnerAvatarUrl, sendIconU
   form.append(input, send);
   element.append(closeButton, transcript, status, form);
 
-  let history = [], pending, loaded = false, loading = false;
+  let history = chat.load(), pending;
 
   function replyBubble(text) {
     const bubble = make("div", "live-chat-reply-content");
@@ -71,6 +71,9 @@ export function netflixChatDrawer({ chat, avatarUrl, learnerAvatarUrl, sendIconU
   const dots = make("span", "live-chat-dots");
   dots.append(document.createElement("span"), document.createElement("span"), document.createElement("span"));
   thinking.append(chatAvatar(avatarUrl, ""), dots);
+  const partialReply = replyBubble("");
+  partialReply.setAttribute("aria-hidden", "true");
+  const partialText = partialReply.lastElementChild;
 
   function render() {
     status.toggleAttribute("data-thinking", Boolean(pending));
@@ -82,8 +85,12 @@ export function netflixChatDrawer({ chat, avatarUrl, learnerAvatarUrl, sendIconU
       stamp.setAttribute("aria-label", `Playback timestamp ${stamp.textContent}`);
       question.append(stamp, make("p", "live-chat-text", turn.question), chatAvatar(learnerAvatarUrl, "You"));
       row.append(question);
-      if (turn === pending) row.append(thinking);
-      else if (turn.reply) row.append(replyBubble(turn.reply));
+      if (turn === pending) {
+        partialText.textContent = "";
+        partialReply.hidden = true;
+        thinking.hidden = false;
+        row.append(thinking, partialReply);
+      } else if (turn.reply) row.append(replyBubble(turn.reply));
       rows.append(row);
     }
     transcript.scrollTop = transcript.scrollHeight;
@@ -91,20 +98,16 @@ export function netflixChatDrawer({ chat, avatarUrl, learnerAvatarUrl, sendIconU
 
   function updateSend() { send.disabled = Boolean(pending) || !input.value.trim(); }
 
-  async function load() {
-    if (loaded || loading) return;
-    loading = true;
-    try {
-      const saved = await chat.load();
-      if (signal.aborted || pending || loaded) return;
-      history = saved;
-      loaded = true;
-      render();
-    } catch {
-      if (!signal.aborted && !pending) status.textContent = "Couldn’t load the conversation. You can try sending a message.";
-    } finally {
-      loading = false;
-    }
+  function showPartial(reply) {
+    if (signal.aborted) return;
+    const follow = transcript.scrollHeight - transcript.clientHeight - transcript.scrollTop < 30;
+    const hasText = Boolean(reply.trim());
+    thinking.hidden = hasText;
+    partialReply.hidden = !hasText;
+    partialText.textContent = reply;
+    const feedback = hasText ? "" : "Yomiru is thinking…";
+    if (status.textContent !== feedback) status.textContent = feedback;
+    if (follow) transcript.scrollTop = transcript.scrollHeight;
   }
 
   form.addEventListener("submit", async event => {
@@ -118,10 +121,9 @@ export function netflixChatDrawer({ chat, avatarUrl, learnerAvatarUrl, sendIconU
     status.textContent = "Yomiru is thinking…";
     render();
     try {
-      const saved = await chat.send(pending);
+      const saved = await chat.send(pending, showPartial);
       if (signal.aborted) return;
       history = saved;
-      loaded = true;
       status.textContent = "";
     } catch (error) {
       if (signal.aborted) return;
@@ -154,7 +156,6 @@ export function netflixChatDrawer({ chat, avatarUrl, learnerAvatarUrl, sendIconU
       element.hidden = false;
       transcript.scrollTop = transcript.scrollHeight;
       input.focus({ preventScroll: true });
-      void load();
     },
     hide() { element.hidden = true; },
   };

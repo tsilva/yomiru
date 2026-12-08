@@ -10,17 +10,39 @@ const track = [
   { start: 16, end: 21, text: "わかった。" },
 ];
 
-test("the extension looks up the previous cue only on request and keeps prior turns", async () => {
+test("an ambiguous question looks up the cue only when the model asks and keeps the full page history", async () => {
   const history = [{ at: 2, question: "Hi!", reply: "Hello!" }];
-  const chat = createNetflixChat(async (type, value) => {
-    if (type === "load") return history;
-    if (type === "save") return [...history, value.turn];
+  const question = { ...current, question: "Can you explain what happened there?" };
+  const chat = createNetflixChat(async value => {
     assert.deepEqual(value.history, history);
+    assert.equal(value.currentLine, undefined);
     if (!value.lookups.length) return { call: { id: "lookup-1", args: { mode: "near", atSeconds: current.at } } };
     assert.deepEqual(value.lookups[0].result.cues, [{ ...track[0], language: "ja", position: "previous" }]);
     return { reply: "Return it by tomorrow." };
-  }, async () => ({ japanese: track }), new AbortController().signal);
-  assert.deepEqual(await chat.send(current), [...history, { ...current, reply: "Return it by tomorrow." }]);
+  }, async () => ({ japanese: track }), new AbortController().signal, history);
+  const opening = chat.load();
+  assert.deepEqual(await chat.send(question), [...opening, { ...question, reply: "Return it by tomorrow." }]);
+  assert.equal(chat.load().length, 2);
+  assert.deepEqual(createNetflixChat(null, null, new AbortController().signal).load(), []);
+});
+
+test("the current-line request sends only the nearby excerpt and displays partial replies on one call", async () => {
+  let calls = 0;
+  const previews = [];
+  const history = Array.from({ length: 10 }, (_, at) => ({ at, question: "Hi!", reply: "Hello!" }));
+  const chat = createNetflixChat(async (value, delta) => {
+    calls++;
+    assert.equal(value.stream, true);
+    assert.equal(value.history.length, 10);
+    assert.deepEqual(value.lookups, []);
+    assert.deepEqual(value.currentLine.cues, [{ ...track[0], language: "ja" }]);
+    delta("Return it");
+    delta(" by tomorrow.");
+    return { reply: "Return it by tomorrow." };
+  }, async () => ({ japanese: track }), new AbortController().signal, history);
+  assert.equal((await chat.send(current, reply => previews.push(reply))).at(-1).reply, "Return it by tomorrow.");
+  assert.equal(calls, 1);
+  assert.deepEqual(previews, ["Return it", "Return it by tomorrow."]);
 });
 
 test("the subtitle tool exposes active lines, explicit ranges, and unavailable tracks", async () => {
@@ -34,21 +56,23 @@ test("the subtitle tool exposes active lines, explicit ranges, and unavailable t
   assert.equal((await unavailable(invoke({ mode: "near", atSeconds: 12 }))).result.structuredContent.available, false);
 });
 
-test("extension storage preserves separate episode conversations across worker restarts", async () => {
-  let values = {};
-  const storage = {
-    async get() { return structuredClone(values); },
-    async set(item) { values = structuredClone(item); },
-  };
+test("the worker forwards streamed deltas and a final action through an authorized port", async () => {
   const sender = { id: extensionId, frameId: 0, tab: { id: 1 }, origin: "https://www.netflix.com" };
-  let listener = netflixChatListener(extensionId, storage, "https://yomiru.tsilva.eu");
-  const request = (watchId, type, value) => new Promise(resolve => {
-    assert.equal(listener({ watchId, type, value, channel: "yomiru-netflix-chat" }, sender, resolve), true);
+  const listener = netflixChatListener(extensionId, "https://yomiru.tsilva.eu", async (url, options) => {
+    assert.equal(url, "https://yomiru.tsilva.eu/api/netflix-chat");
+    assert.equal(JSON.parse(options.body).stream, true);
+    return new Response('{"delta":"By "}\n{"action":{"reply":"By tomorrow."}}\n', {
+      headers: { "Content-Type": "application/x-ndjson" },
+    });
   });
-  const saved = { turn: { ...current, reply: "By tomorrow." }, id: "00000000-0000-0000-0000-000000000001" };
-  const results = await Promise.all([request("123", "save", saved), request("123", "save", saved)]);
-  assert.equal(results[1].result.length, 1);
-  listener = netflixChatListener(extensionId, storage, "https://yomiru.tsilva.eu");
-  assert.equal((await request("123", "load")).result[0].at, 15);
-  assert.deepEqual((await request("456", "load")).result, []);
+  const events = [];
+  await new Promise(resolve => {
+    listener({
+      name: "yomiru-netflix-chat", sender,
+      onDisconnect: { addListener() {} },
+      onMessage: { addListener: fn => fn({ watchId: "123", value: { stream: true } }), removeListener() {} },
+      postMessage(event) { events.push(event); if (event.action || event.error) resolve(); },
+    });
+  });
+  assert.deepEqual(events, [{ delta: "By " }, { action: { reply: "By tomorrow." } }]);
 });

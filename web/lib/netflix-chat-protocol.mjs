@@ -1,8 +1,10 @@
 export const maxQuestionLength = 1200;
 export const maxReplyLength = 1800;
-export const maxHistory = 8;
+export const maxHistory = 24;
 export const maxLookups = 2;
 export const maxChatBytes = 128 * 1024;
+export const netflixChatStream = "application/x-ndjson";
+export const chatSessionPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/u;
 const maxCueText = 320;
 const maxCues = 16;
 
@@ -53,13 +55,8 @@ export function readSubtitleArguments(value, at) {
   return null;
 }
 
-export function readLookup(entry, at) {
-  const { call, result } = entry ?? {};
-  const args = readSubtitleArguments(call?.args, at);
-  if (!args || typeof call.id !== "string" || !/^[\w-]{1,128}$/u.test(call.id)
-      || (call.continuation !== undefined && (typeof call.continuation !== "string"
-        || call.continuation.length > 32 * 1024 || !/^[\w-]+$/u.test(call.continuation)))
-      || !Array.isArray(result?.cues) || result.cues.length > maxCues
+export function readSubtitleResult(result, args) {
+  if (!Array.isArray(result?.cues) || result.cues.length > maxCues
       || typeof result.available !== "boolean" || typeof result.truncated !== "boolean") return null;
   const cues = result.cues.map(cue => {
     const text = readText(cue?.text, maxCueText);
@@ -69,10 +66,39 @@ export function readLookup(entry, at) {
     return { text, language: cue.language, start: cue.start, end: cue.end, position };
   });
   if (cues.some(cue => !cue)) return null;
-  return {
-    call: { id: call.id, args, ...(call.continuation && { continuation: call.continuation }) },
-    result: { available: result.available, truncated: result.truncated, cues },
-  };
+  return { available: result.available, truncated: result.truncated, cues };
+}
+
+export function readLookup(entry, at) {
+  const { call, result } = entry ?? {};
+  const args = readSubtitleArguments(call?.args, at);
+  if (!args || typeof call.id !== "string" || !/^[\w-]{1,128}$/u.test(call.id)
+      || (call.continuation !== undefined && (typeof call.continuation !== "string"
+        || call.continuation.length > 32 * 1024 || !/^[\w-]+$/u.test(call.continuation)))) return null;
+  const excerpt = readSubtitleResult(result, args);
+  return excerpt && { call: { id: call.id, args, ...(call.continuation && { continuation: call.continuation }) }, result: excerpt };
+}
+
+export async function* chatLines(body) {
+  const reader = body.pipeThrough(new TextDecoderStream()).getReader();
+  let pending = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const lines = (pending + value).split("\n");
+      pending = lines.pop();
+      for (const line of lines) {
+        if (line.length > maxChatBytes) throw new Error("Chat stream frame was too large");
+        if (line.trim()) yield line.trim();
+      }
+      if (pending.length > maxChatBytes) throw new Error("Chat stream frame was too large");
+    }
+    if (pending.trim()) yield pending.trim();
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
 }
 
 export { maxCues, maxCueText };

@@ -86,7 +86,7 @@
   border-inline-start: 1px solid #4a3b65; background: #191425; color: #f9f7fe;
   font: 500 15px/1.35 system-ui, sans-serif;
 }
-.live-chat[hidden] { display: none; }
+.live-chat[hidden], .live-chat [hidden] { display: none; }
 .live-chat button { color: inherit; cursor: pointer; }
 .live-chat button:focus-visible { outline: 2px solid #d5c1ff; outline-offset: -3px; }
 .live-chat-close {

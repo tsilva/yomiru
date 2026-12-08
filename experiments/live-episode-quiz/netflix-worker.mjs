@@ -11,4 +11,4 @@ const operations = { analyze: createReadingWindow(lindera, undefined, createMast
 
 chrome.runtime.onMessage.addListener(netflixDictionaryListener(chrome.runtime.id, operations));
 chrome.runtime.onMessage.addListener(netflixCaptureListener(chrome.runtime.id));
-chrome.runtime.onMessage.addListener(netflixChatListener(chrome.runtime.id, chrome.storage.local, chatOrigin));
+chrome.runtime.onConnect.addListener(netflixChatListener(chrome.runtime.id, chatOrigin));
