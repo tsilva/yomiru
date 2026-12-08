@@ -19,13 +19,14 @@ async function loadReviewedWords(publication, signal) {
   ]));
 }
 
-export function useLibraryMastery({ publication, active, exercising, onPublicationChange }) {
+export function useLibraryMastery({ publication, active, browsing, exercising, onPublicationChange }) {
   const [progress, setProgress] = useState(null);
   const [roster, setRoster] = useState(null);
   const [attempt, retry] = useState(0);
+  const loadHistory = (active || browsing) && !exercising;
 
   useEffect(() => {
-    if (!active || exercising) return;
+    if (!loadHistory) return;
     let current = true;
     let sequence = 0;
     function refresh() {
@@ -40,7 +41,7 @@ export function useLibraryMastery({ publication, active, exercising, onPublicati
     refresh();
     window.addEventListener("focus", refresh);
     return () => { current = false; window.removeEventListener("focus", refresh); };
-  }, [active, exercising, attempt]);
+  }, [loadHistory, attempt]);
 
   useEffect(() => {
     if (!publication || !active) return;

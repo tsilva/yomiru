@@ -37,9 +37,12 @@ export function PracticeLauncher({ onPickerChange }) {
   const titles = snapshot?.rows.filter(row => row.practiceSupported === true);
   return <VocabularySelection publication={snapshot?.publication ?? ""} active={false} backLabel="Home"
     onPublicationChange={publication => {
-      if (snapshot?.publication === publication) setSnapshot(null);
+      if (snapshot?.publication === publication) {
+        setSnapshot(null);
+        setAttempt(value => value + 1);
+      }
     }}>
-    {(_summary, _progressFor, openTitlePractice) => <>
+    {(_summary, _progressFor, openTitlePractice, openDictionary) => <>
       <button id="practice-start" type="button" className="install"
         aria-haspopup="dialog" onClick={showPicker}>
         <span className="install__face">Practice</span>
@@ -64,6 +67,8 @@ export function PracticeLauncher({ onPickerChange }) {
                     openTitlePractice(titlePracticePath(row), row, snapshot.publication);
                   }}>{libraryTitle(row)}</button></li>)}
                 </ul>}
+          {snapshot?.publication && <button className="practice-picker__dictionary" type="button"
+            aria-haspopup="dialog" onClick={openDictionary}>Browse words</button>}
         </div>
       </dialog>
     </>}

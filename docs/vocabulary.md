@@ -1,6 +1,7 @@
 # Vocabulary
 
-Choose the book icon (**Browse words**) to search Yomiru’s shared dictionary.
+On the homepage, choose **Practice**, then **Browse words**, to search
+Yomiru’s shared dictionary.
 Use the first-column star to save an entry and select **Starred** to see your
 saved list. Entries can be starred before they appear in an episode. Stars and
 practice history stay in the current browser across reloads.
@@ -11,6 +12,12 @@ similar link below the first definition to see the remaining English glosses,
 one per bullet. **Frequency** counts occurrences in published subtitles.
 The column after the star shows each word's **Mastery** as a whole percentage inside
 a progress ring. Words without a score show an em dash.
+When the Yomiru Netflix extension is available in this browser profile, the
+Mastery cell also shows **exposures** and **peeks**. An exposure counts when a
+word or complete expression appears in a visible Netflix subtitle, including
+when replayed. A peek counts when you open its lookup. **Seen on Netflix** lists
+the terms you encountered, including expressions without a shared dictionary
+entry. The totals stay in this browser profile alongside your practice history.
 **Due in** shows how long until the next scheduled review, for example
 **9h45m**. Hover over the countdown to see the scheduled date and time.
 When the review is due, the word shows **Due now**. An unscheduled word

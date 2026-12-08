@@ -13,6 +13,7 @@ class Element extends EventTarget {
   constructor() {
     super();
     this.style.setProperty = this.style.set.bind(this.style);
+    this.style.removeProperty = this.style.delete.bind(this.style);
   }
 
   append(...children) {
@@ -519,6 +520,40 @@ test("peeking during a question leaves subtitle and scrubber geometry and the an
   scrubber = undefined;
   resize();
   assert.equal(root.style.get("--quiz-caption-floor"), "82px");
+});
+
+test("Netflix activity counts visible words and full expressions once per cue appearance", async t => {
+  const activity = [];
+  const { media, subtitle } = await fixture(t, {
+    quizToolbar: { iconUrl: "fox.svg", onToggle() {} },
+    dictionary: {
+      analyze: async lines => lines.map(text => text === japanese[0].text ? { parts: [
+        { lemma: "山", type: "Noun", masteryReading: "やま", masteryIdentity: { id: "mountain" },
+          units: [{ parts: [{ text: "山", reading: "やま" }], romaji: "yama" }] },
+        { lemma: "は曇り", type: "Grammar expression",
+          units: [{ parts: [{ text: "は曇り" }], romaji: "wa kumori" }] },
+      ] } : { parts: [] }),
+      hint: async () => ({ glosses: ["cloudy"] }),
+      recordActivity: (type, terms, count, meaning) => activity.push([type, terms.map(term => term.word), count, meaning]),
+    },
+  });
+  assert.deepEqual(activity, []);
+  await media.play();
+  media.playTo(2);
+  await flush();
+  media.playTo(2.5);
+  assert.deepEqual(activity, [["exposure", ["山", "は曇り"], 1, undefined]]);
+  const [, expression] = subtitle.children;
+  expression.click();
+  await flush();
+  expression.click();
+  assert.deepEqual(activity.slice(1), [
+    ["peek", ["は曇り"], undefined, undefined],
+    ["meaning", ["は曇り"], 1, "cloudy"],
+  ]);
+  media.currentTime = 1.5;
+  assert.deepEqual(activity.at(-1), ["exposure", ["山", "は曇り"], 1, undefined]);
+  assert.equal(activity.length, 4);
 });
 
 test("verb peeks stack quiet dictionary details above the conjugated meaning and retain mastery", async t => {

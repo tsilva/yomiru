@@ -109,6 +109,12 @@ Read personal mastery from Yomiru's website in the same browser profile.
 Cache the browser-local snapshot and reuse scores across repeated subtitle
 words. Show scores only for identifiable vocabulary. As mastery rises, tint
 the filled tooltip ring and the dotted subtitle underline from violet to gold.
+Count exposures to visible Netflix subtitle cues and openings of their word or
+full-expression lookups. Count each visible cue appearance once, including a
+replay. Keep the two totals in the browser profile. Show them alongside mastery
+in the dictionary. Open the dictionary with **Browse words** in the homepage
+Practice picker. Offer a **Seen on Netflix** view for encountered words and
+expressions, including spans without a published dictionary row.
 Automatically save Japanese Netflix text tracks in the extension's IndexedDB.
 Capture the current episode ID, original Japanese track and timed cues with
 source furigana when available. Keep one record per Netflix episode ID for

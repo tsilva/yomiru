@@ -31,9 +31,12 @@ export function createReadingWindow(wasmModule, load = response, identifyMastery
     if (identifyMastery) await Promise.all(rows.flatMap(({ parts }) => parts.map(async term => {
       if (!term.masteryReading) return;
       const { lemma, masteryReading } = term;
-      delete term.masteryReading;
       const identity = await identifyMastery(lemma.normalize("NFKC"), masteryReading);
-      if (identity) term.masteryIdentity = identity;
+      if (identity) {
+        const { id, key, meanings, glosses } = identity;
+        term.masteryIdentity = { id, key, meanings };
+        if (glosses?.length) term.dictionaryGloss = glosses[0];
+      }
     })));
     return rows;
   };

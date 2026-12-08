@@ -238,6 +238,10 @@
         }
       }
       const io = netflixTrackIO(session.watchId, { analyze: texts => dictionary("analyze", texts), hint: word => dictionary("hint", word) });
+      io.recordActivity = (type, terms, appearances, meaning) => {
+        if (!isCurrent(session)) return;
+        void runtime.sendMessage({ channel: "yomiru-netflix-activity", type, terms, appearances, meaning }).catch(wasInvalidated);
+      };
       if (chatWatchId !== session.watchId) {
         chatWatchId = session.watchId;
         chatHistory = [];

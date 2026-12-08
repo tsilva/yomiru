@@ -138,6 +138,13 @@ body:has(.vocabulary-browser[open]) { overflow: hidden; }
 }
 .vocabulary-browser .vocabulary-browser__mastery { text-align: center; }
 .vocabulary-browser td.vocabulary-browser__mastery { vertical-align: middle; }
+.vocabulary-browser__activity { display: grid; gap: 1px; margin-block-start: 4px; font-size: .75rem; line-height: 1.15; }
+.vocabulary-browser__activity small { font-size: inherit; overflow-wrap: normal; }
+.vocabulary-browser__watching thead .vocabulary-browser__mastery { width: 18%; }
+.vocabulary-browser__watching thead .vocabulary-browser__japanese { width: 27%; }
+.vocabulary-browser__watching th:last-child, .vocabulary-browser__watching td:last-child {
+  text-align: left; white-space: normal;
+}
 .vocabulary-browser td.vocabulary-browser__review { vertical-align: middle; }
 .vocabulary-browser__review { font-size: .9em; color: #ded8eb; text-wrap: balance; }
 .vocabulary-browser__review time { overflow-wrap: normal; }
@@ -214,6 +221,8 @@ body:has(.vocabulary-browser[open]) { overflow: hidden; }
   .vocabulary-browser thead .vocabulary-browser__mastery { width: 16%; }
   .vocabulary-browser thead .vocabulary-browser__next-review { width: 16%; }
   .vocabulary-browser thead .vocabulary-browser__japanese { width: 24%; }
+  .vocabulary-browser__watching thead .vocabulary-browser__mastery { width: 25%; }
+  .vocabulary-browser__watching thead .vocabulary-browser__japanese { width: 29%; }
   .vocabulary-browser :is(.vocabulary-browser__category, .vocabulary-browser__subcategory,
     .vocabulary-browser__frequency, .vocabulary-browser__meanings) { display: none; }
   .vocabulary-browser thead .vocabulary-browser__japanese, .vocabulary-browser tbody th { text-align: center; }

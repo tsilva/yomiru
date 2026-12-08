@@ -11,7 +11,7 @@ test("mastery identities share one in-flight shard read and cache missing terms"
   const first = lookup("山", "やま");
   assert.equal(first, lookup("山", "やま"));
   const missing = lookup("山", "さん");
-  assert.deepEqual(await first, { id: "mountain", key: "山\nやま", meanings: ["mountain"] });
+  assert.deepEqual(await first, { id: "mountain", key: "山\nやま", meanings: ["mountain"], glosses: ["Mountain."] });
   assert.equal(await missing, undefined);
   assert.equal(lookup("山", "さん"), missing);
   assert.equal(loads, 1);

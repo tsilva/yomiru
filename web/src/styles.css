@@ -402,6 +402,19 @@ h1 {
   cursor: pointer;
 }
 .practice-picker li button:hover { border-color: #9c79c7; background: #38294a; }
+.practice-picker__dictionary {
+  min-height: 44px;
+  margin-block-start: 10px;
+  border: 0;
+  padding: 0 4px;
+  color: #dec9f6;
+  background: transparent;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.practice-picker__dictionary:hover { color: #fff; }
 
 @media (max-width: 900px) {
   .landing__header { top: 28px; inset-inline: 28px; }

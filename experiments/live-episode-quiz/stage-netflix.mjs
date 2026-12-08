@@ -33,10 +33,11 @@ const jobs = [[resolve(root, "fox-outline.svg"), "assets/fox-outline.svg"],
   [resolve(root, "../../web/src/practice-chat-fox.webp"), "assets/practice-chat-fox.webp"],
   [resolve(root, "../../web/src/practice-chat-student.webp"), "assets/practice-chat-student.webp"],
   [resolve(root, "../../web/src/icons/send-fill.svg"), "assets/send-fill.svg"],
+  [resolve(root, "../../web/lib/netflix-activity-protocol.mjs"), "quiz/netflix-activity-protocol.mjs"],
   [resolve(root, "../../web/lib/netflix-chat-protocol.mjs"), "quiz/netflix-chat-protocol.mjs"]];
 for (const name of ["quiz.css", "netflix.css", "netflix-source.js", "netflix.js", "netflix-worker.mjs", "netflix-dictionary.mjs",
   "netflix-adapter.mjs", "netflix-captions.mjs", "cues.mjs", "player.mjs", "io.mjs", "morphology.mjs", "reader.mjs",
-  "peek-recovery.mjs", "netflix-capture.mjs", "netflix-chat.mjs", "netflix-chat-drawer.mjs", "netflix-chat-worker.mjs"]) {
+  "peek-recovery.mjs", "netflix-capture.mjs", "netflix-chat.mjs", "netflix-chat-drawer.mjs", "netflix-chat-worker.mjs", "netflix-activity.mjs"]) {
   jobs.push([resolve(root, name), `quiz/${name}`]);
 }
 for (const name of ["matcher.mjs", "lexicon.mjs", "ranker.mjs"]) {

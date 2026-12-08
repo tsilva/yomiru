@@ -1,17 +1,21 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { toRomaji } from "wanakana";
 import { DialogClose } from "./DialogClose.jsx";
 import { verbGroupLabels } from "./conjugation-guides.mjs";
 import { masteryAt, nextPracticeReviewAt } from "./vocabulary-practice.mjs";
 import { orderVocabularyByMastery, orderVocabularyByNextReview } from "./vocabulary-mastery.mjs";
 import {
   filterVocabulary, sortVocabulary, sortVocabularyByColumn, vocabularyCategories, vocabularyCategory, vocabularyColumns,
-  vocabularyMeanings,
+  vocabularyMeanings, vocabularyPageSize,
 } from "./vocabulary-study.mjs";
 import { loadDictionaryEntries } from "./dictionary-stars.mjs";
+import { useNetflixActivity } from "./use-netflix-activity.mjs";
 import "./vocabulary-browser.css";
 
 const empty = [];
 const defaultSort = { column: "frequency", direction: "descending" };
+const watchingSortDefault = { column: "japanese", direction: "ascending" };
+const noActivity = { exposures: 0, peeks: 0 };
 const verbType = word => verbGroupLabels[word.verbGroup];
 const browserColumns = new Map([
   ["mastery", { label: "Mastery" }],
@@ -20,6 +24,7 @@ const browserColumns = new Map([
   ["subcategory", { label: "Subcategory", value: verbType }],
   ["frequency", vocabularyColumns.get("frequency")],
 ]);
+const watchingColumns = new Map(["mastery", "japanese", "meaning"].map(column => [column, browserColumns.get(column)]));
 const practiceOrder = new Map([
   ["mastery", orderVocabularyByMastery],
   ["next-review", orderVocabularyByNextReview],
@@ -61,17 +66,17 @@ function WordMeanings({ meanings }) {
   </details>;
 }
 
-const VocabularyRow = memo(function VocabularyRow({ word, starred, awaitingQuestion, onToggleStar, mastery, dueAt, now }) {
+const VocabularyRow = memo(function VocabularyRow({ word, starred, awaitingQuestion, onToggleStar, mastery, dueAt, now, activity, watching }) {
   const [shortMeaning, ...otherMeanings] = vocabularyMeanings(word);
   return <tr>
-    <td className="vocabulary-browser__star-cell">
+    {!watching && <td className="vocabulary-browser__star-cell">
       <button type="button" className="vocabulary-browser__star" aria-label={`Star ${word.word}`}
         aria-pressed={starred} onClick={() => onToggleStar(word)}>
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d="m12 2.8 2.8 5.7 6.3.9-4.5 4.4 1.1 6.3-5.7-3-5.7 3 1.1-6.3-4.5-4.4 6.3-.9Z" />
         </svg>
       </button>
-    </td>
+    </td>}
     <td className="vocabulary-browser__mastery">
       {mastery === null ? <small title="Not practiced">
         <span aria-hidden="true">—</span><span className="sr-only">Not practiced</span>
@@ -79,8 +84,12 @@ const VocabularyRow = memo(function VocabularyRow({ word, starred, awaitingQuest
         style={{ "--mastery": `${mastery}%` }}>
         <small>{formatPercent(mastery / 100)}</small>
       </span>}
+      {activity && <div className="vocabulary-browser__activity">
+        <small>{activity.exposures.toLocaleString()} {activity.exposures === 1 ? "exposure" : "exposures"}</small>
+        <small>{activity.peeks.toLocaleString()} {activity.peeks === 1 ? "peek" : "peeks"}</small>
+      </div>}
     </td>
-    <td className="vocabulary-browser__review"><NextReview dueAt={dueAt} now={now} /></td>
+    {!watching && <td className="vocabulary-browser__review"><NextReview dueAt={dueAt} now={now} /></td>}
     <th scope="row"><span lang="ja">{word.word}</span>
       {word.reading && word.reading !== word.word && <small lang="ja">{word.reading}</small>}
       {word.romaji && <small lang="ja-Latn">{word.romaji}</small>}
@@ -90,9 +99,11 @@ const VocabularyRow = memo(function VocabularyRow({ word, starred, awaitingQuest
       <WordMeanings meanings={otherMeanings} />
       {awaitingQuestion && <small>Waiting for a reviewed subtitle</small>}
     </td>
-    <td className="vocabulary-browser__category">{vocabularyCategory(word.pos)}</td>
-    <td className="vocabulary-browser__subcategory">{verbType(word) ?? "—"}</td>
-    <td className="vocabulary-browser__frequency">{word.count.toLocaleString()}</td>
+    {!watching && <>
+      <td className="vocabulary-browser__category">{vocabularyCategory(word.pos)}</td>
+      <td className="vocabulary-browser__subcategory">{verbType(word) ?? "—"}</td>
+      <td className="vocabulary-browser__frequency">{word.count.toLocaleString()}</td>
+    </>}
   </tr>;
 });
 
@@ -106,19 +117,20 @@ export function VocabularyBrowser({
   const moreRef = useRef(null);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
-  const [starredOnly, setStarredOnly] = useState(false);
+  const [view, setView] = useState("all");
+  const [watchingSort, setWatchingSort] = useState(watchingSortDefault);
+  const activity = useNetflixActivity();
+  const starredOnly = view === "starred";
+  const watching = view === "netflix";
   const [settledQuery, setSettledQuery] = useState("");
   const [result, setResult] = useState(null);
   const [page, setPage] = useState(null);
   const [retry, setRetry] = useState(0);
   const [asOf] = useState(Date.now);
   const [now, setNow] = useState(asOf);
-  const activeSort = columnSort ?? defaultSort;
-  const pageKey = JSON.stringify([settledQuery, category, activeSort, starredOnly, retry]);
-  const current = result?.key === pageKey ? result : null;
+  const activeSort = watching ? watchingSort : columnSort ?? defaultSort;
+  const pageKey = JSON.stringify([settledQuery, category, activeSort, view, retry]);
   const offset = page?.key === pageKey ? page.offset : 0;
-  const error = current?.error;
-  const loading = current?.offset !== offset;
   const { scores, dates } = useMemo(() => {
     const scores = new Map();
     const dates = new Map();
@@ -129,6 +141,24 @@ export function VocabularyBrowser({
     }
     return { scores, dates };
   }, [history, asOf]);
+  const watchingRows = useMemo(() => activity ? [...activity.values()].map(term => ({
+    ...term, root: term.id, forms: [], meanings: term.meaning ? [term.meaning] : [],
+    romaji: term.reading ? toRomaji(term.reading) : term.romaji,
+  })) : empty, [activity]);
+  const watchingWords = useMemo(() => {
+    if (!watching) return empty;
+    const definition = activeSort.column === "mastery"
+      ? { value: word => scores.get(word.id), compare: (a, b) => a - b }
+      : watchingColumns.get(activeSort.column);
+    return sortVocabularyByColumn(filterVocabulary(watchingRows, settledQuery), activeSort, definition);
+  }, [watching, watchingRows, settledQuery, activeSort, scores]);
+  const current = useMemo(() => {
+    if (!watching) return result?.key === pageKey ? result : null;
+    const end = offset + vocabularyPageSize;
+    return { offset, words: watchingWords.slice(0, end), nextOffset: end < watchingWords.length ? end : null };
+  }, [watching, watchingWords, result, pageKey, offset]);
+  const error = current?.error;
+  const loading = current?.offset !== offset;
   const priority = useMemo(() => {
     const order = practiceOrder.get(activeSort.column);
     const values = activeSort.column === "mastery" ? scores : dates;
@@ -140,7 +170,7 @@ export function VocabularyBrowser({
     const direction = column === activeSort.column
       ? (activeSort.direction === "ascending" ? "descending" : "ascending")
       : (column === "frequency" || column === "mastery" ? "descending" : "ascending");
-    onColumnSort({ column, direction });
+    (watching ? setWatchingSort : onColumnSort)({ column, direction });
   }
 
   useLayoutEffect(() => {
@@ -155,6 +185,7 @@ export function VocabularyBrowser({
     return () => clearTimeout(timer);
   }, [query]);
   useEffect(() => {
+    if (watching) return;
     const controller = new AbortController();
     const { signal } = controller;
     async function load() {
@@ -193,7 +224,7 @@ export function VocabularyBrowser({
         words: previous?.key === pageKey ? previous.words : empty }));
     });
     return () => controller.abort();
-  }, [loadDictionary, pageKey, settledQuery, category, offset, activeSort, priority, requestedStars]);
+  }, [loadDictionary, pageKey, settledQuery, category, offset, activeSort, priority, requestedStars, watching]);
   useEffect(() => {
     if (!dates.size) return;
     const timer = setInterval(() => setNow(Date.now()), 15_000);
@@ -216,29 +247,30 @@ export function VocabularyBrowser({
         <h2 ref={headingRef} id="vocabulary-browser-title" className="vocabulary-browser__title" tabIndex={-1}>Vocabulary</h2>
         <div className="vocabulary-browser__controls">
           <input className="vocabulary-browser__search" type="search"
-            aria-label="Find a word by Japanese, reading, or English meaning"
+            aria-label="Find a word or expression by Japanese, reading, or English meaning"
             value={query} maxLength={100} placeholder="Search vocabulary" onChange={event => setQuery(event.target.value)} />
-          <label>
+          {!watching && <label>
             <span className="sr-only">Category</span>
             <select value={category} onChange={event => setCategory(event.target.value)}>
               <option value="">All categories</option>
               {vocabularyCategories.map(item => <option key={item} value={item}>{item}</option>)}
             </select>
-          </label>
+          </label>}
         </div>
         <div className="vocabulary-browser__views" role="group" aria-label="Dictionary view">
-          <button type="button" aria-pressed={!starredOnly} onClick={() => setStarredOnly(false)}>All words</button>
-          <button type="button" aria-pressed={starredOnly} onClick={() => setStarredOnly(true)}>Starred</button>
+          <button type="button" aria-pressed={view === "all"} onClick={() => setView("all")}>All words</button>
+          <button type="button" aria-pressed={starredOnly} onClick={() => setView("starred")}>Starred</button>
+          {activity && <button type="button" aria-pressed={watching} onClick={() => setView("netflix")}>Seen on Netflix</button>}
         </div>
         {starError && <p role="alert">Stars couldn’t be saved in this browser.</p>}
       </header>
       <div className="sr-only" role="status">{loading && "Loading words…"}</div>
       <div ref={resultsRef} className="vocabulary-browser__results" role="region" aria-label="Vocabulary results"
         aria-busy={loading} tabIndex={0}>
-        <table aria-label="Japanese dictionary">
+        <table aria-label="Japanese dictionary" className={watching ? "vocabulary-browser__watching" : undefined}>
           <thead><tr>
-            <th scope="col" className="vocabulary-browser__star-cell"><span className="sr-only">Star</span></th>
-            {[...browserColumns].map(([column, { label }]) => {
+            {!watching && <th scope="col" className="vocabulary-browser__star-cell"><span className="sr-only">Star</span></th>}
+            {[...(watching ? watchingColumns : browserColumns)].map(([column, { label }]) => {
               const direction = activeSort.column === column ? activeSort.direction : undefined;
               return <th key={column} scope="col" aria-sort={direction}
                 className={`vocabulary-browser__${column}`}>
@@ -256,13 +288,15 @@ export function VocabularyBrowser({
             const starred = stars.has(word.root);
             return <VocabularyRow key={word.root} word={word} starred={starred} onToggleStar={onToggleStar}
               awaitingQuestion={starred && reviewedIds && !reviewedIds.has(word.id)}
-              mastery={scores.get(word.id) ?? null} dueAt={dueAt} now={dueAt ? now : undefined} />;
+              mastery={scores.get(word.id) ?? null} dueAt={dueAt} now={dueAt ? now : undefined}
+              activity={activity ? activity.get(word.id) ?? noActivity : null} watching={watching} />;
           })}</tbody>
         </table>
         {loading && <div className="loading-spinner" aria-hidden="true" />}
         {error && <p role="alert">{error} <button onClick={() => setRetry(value => value + 1)}>Try again</button></p>}
         {!loading && !error && !current?.words.length && <p>
-          {starredOnly && !stars.size ? "No starred words yet." : "No words match your search."}
+          {watching && !activity?.size ? "No Netflix subtitle activity yet."
+            : starredOnly && !stars.size ? "No starred words yet." : "No entries match your search."}
         </p>}
         {Number.isInteger(current?.nextOffset) && <div ref={moreRef} className="vocabulary-browser__more" aria-hidden="true" />}
       </div>

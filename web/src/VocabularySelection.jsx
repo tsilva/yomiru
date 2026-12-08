@@ -108,7 +108,7 @@ export function VocabularySelection({ children, publication, onPublicationChange
   const titlePractice = useTitlePractice();
   const retriedPractice = useRef(null);
   const mastery = useLibraryMastery({ publication,
-    active, exercising: Boolean(exercise || titlePractice.id), onPublicationChange });
+    active, browsing, exercising: Boolean(exercise || titlePractice.id), onPublicationChange });
   const { history, historyError, scopeError } = mastery;
   const total = history?.size ?? 0;
   const libraryProgress = mastery.progressFor("selection");
@@ -170,6 +170,7 @@ export function VocabularySelection({ children, publication, onPublicationChange
     setExercise(null);
     requestAnimationFrame(() => exercise.trigger?.focus({ preventScroll: true }));
   }
+  function openDictionary() { setBrowsing(true); }
   const summaryBar = (
     <div className="vocabulary-selection" role="region" aria-label="Your vocabulary">
       <div className="vocabulary-selection__summary" aria-live="polite" aria-atomic="true">
@@ -184,7 +185,7 @@ export function VocabularySelection({ children, publication, onPublicationChange
       <div className="vocabulary-selection__actions">
         <ReviewButton disabled={!publication} />
         <button type="button" className="install subtitle-library__control" aria-label="Browse words" title="Browse words"
-          disabled={!publication} aria-haspopup="dialog" onClick={() => setBrowsing(true)}>
+          disabled={!publication} aria-haspopup="dialog" onClick={openDictionary}>
           <span className="install__face" aria-hidden="true">
             <svg className="subtitle-library__book" viewBox="0 0 24 24" focusable="false">
               <path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1v14" />
@@ -198,7 +199,7 @@ export function VocabularySelection({ children, publication, onPublicationChange
     </div>
   );
   return <Selection.Provider value={{ setExercise, openTitlePractice: titlePractice.open, publication }}>
-    {children(summaryBar, mastery.progressFor, titlePractice.open)}
+    {children(summaryBar, mastery.progressFor, titlePractice.open, openDictionary)}
     <Suspense fallback={null}>
       {browsing && <VocabularyBrowser key={publication} loadDictionary={loadDictionary}
         history={history ?? emptyHistory} stars={stars} reviewedWords={reviewedWords}

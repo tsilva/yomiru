@@ -16,7 +16,7 @@ export function createMasteryIdentityLookup(load = fetch) {
       }
       terms.set(identity, shards.get(code).then(index => {
         const entry = Object.hasOwn(index, word) && index[word][reading];
-        if (entry) return { id: entry[0], key: identity, meanings: entry[1].map(englishKey) };
+        if (entry) return { id: entry[0], key: identity, meanings: entry[1].map(englishKey), glosses: entry[1] };
       }));
     }
     return terms.get(identity);
