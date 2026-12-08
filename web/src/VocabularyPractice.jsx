@@ -130,7 +130,7 @@ function PracticeSession({ initialProgress, loadDeck, loading, onSaveError,
 }
 
 export function VocabularyPractice({ loadDeck, loadReview, onClose, error, onRetry, title,
-  stars, vocabularyWords, unsupported = false }) {
+  stars, vocabularyWords, unsupported = false, backLabel = "Library" }) {
   const dialog = useRef(null);
   const heading = useRef(null);
   const [initialProgress, setInitialProgress] = useState(null);
@@ -158,7 +158,7 @@ export function VocabularyPractice({ loadDeck, loadReview, onClose, error, onRet
       <div className="practice__toolbar-row">
         <div className="practice__toolbar-start">
           <button type="button" className="practice__back" onClick={() => dialog.current.close()}>
-            <span aria-hidden="true">←</span> Library
+            <span aria-hidden="true">←</span> {backLabel}
           </button>
           {settings}
         </div>

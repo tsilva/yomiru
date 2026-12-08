@@ -664,12 +664,18 @@ counter area and respect reduced motion.
 
 ## Delivery boundary
 
-Publish a minimal public landing page at `yomiru.tsilva.eu`, using the approved
-cinematic layout, Stremio's dark palette and violet accent, Yomiru branding,
-one subtitle preview and one install action. Place a circular, icon-only GitHub
+The website offers Practice as its main action. The episode picker lists titles
+with available exercises and opens their existing Practice routes. Hide the
+subtitle catalogue and Stremio install button on the website. Continue serving
+the published subtitle assets, Practice data and Stremio add-on routes.
+
+### Landing page
+
+Use the approved cinematic layout, Stremio's dark palette and violet accent,
+Yomiru branding, and one subtitle preview. Place a circular, icon-only GitHub
 repository link in the upper-right corner. Fill the viewport with artwork
 behind the logo and copy, including on portrait screens. Use a subtle dark
-overlay to emphasize the headline and install action. Artwork should feel
+overlay to emphasize the headline and Practice action. Artwork should feel
 calm and welcoming, with people clearly away from railway
 tracks and unprotected edges. Keep the desktop and portrait artwork free of
 baked-in captions. Render the subtitle example as responsive HTML/CSS, with a
@@ -678,16 +684,12 @@ ordered scene sequence with natural cue durations and minimal gaps between
 pairs, including the loop restart. Begin with “Koko wa ochitsuku ne.” /
 “It’s peaceful here, isn’t it?” Provide a desktop pause control and hide it on
 mobile. Pause in hidden tabs and show a static first cue for reduced motion.
-Pause the preview while the installation modal is visible, then resume from the
+Pause the preview while the Practice picker is visible, then resume from the
 same position unless manually paused.
 The scene preview is staged dialogue;
 do not claim it is synchronized to recorded audio.
-The main install button opens the numbered installation guide, with no separate
-installation-help link. The install button inside the modal opens the hosted
-add-on in Stremio, with its Yomiru icon; Stremio controls installation confirmation.
-Keep the manual URL in that guide and omit additional hero navigation and feature
-sections. Preserve the stable manifest URL so published subtitle and server
-updates reach existing installations.
+Omit additional hero navigation and feature sections. Preserve the stable
+manifest URL so published subtitle and server updates reach existing installations.
 Require portrait orientation on mobile. If the device enters landscape, show a
 full-screen rotate-device prompt with a phone rotation icon and resume the
 current screen when it returns to portrait.
@@ -695,16 +697,11 @@ Allow viewers to install the website from Chrome on Android and open it from
 the home screen without the browser address bar. Keep web app installation
 in the browser menu with a separate manifest from the Stremio add-on.
 Do not claim the add-on can force Stremio to refresh saved manifest metadata.
-Installation help presents numbered steps: click the button below to install the
-Yomiru add-on in Stremio and confirm installation in the app,
-enable ASS styling as step 2, open an episode from a regular Stremio catalogue,
-choose the translation language in the subtitle picker, then select a Yomiru
-track.
-Place a direct Stremio button within the guide and use the same dark violet
-upper-left close control as the vocabulary and Practice dialogs. Center it on
-the corner where viewport space permits. Omit an empty
-header row, automatic button highlight and “Coverage is growing”.
+Use the same upper-left close control in the Practice picker and Practice dialogs.
+Center it on the corner where viewport space permits.
 Show keyboard focus through a fill, underline or another cue without a ring.
+
+### Previous website catalogue design
 
 Place the subtitle library below the landing hero with the approved blue fade
 and the heading **Library**. Ship the latest published catalogue with the page

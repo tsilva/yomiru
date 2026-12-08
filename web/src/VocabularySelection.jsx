@@ -97,7 +97,7 @@ async function requestVocabulary(body, signal) {
     : "Vocabulary is temporarily unavailable.");
 }
 
-export function VocabularySelection({ children, publication, onPublicationChange, active }) {
+export function VocabularySelection({ children, publication, onPublicationChange, active, backLabel }) {
   const [columnSort, setColumnSort] = useState(null);
   const [browsing, setBrowsing] = useState(false);
   const [stars, setStars] = useState(readDictionaryStars);
@@ -198,7 +198,7 @@ export function VocabularySelection({ children, publication, onPublicationChange
     </div>
   );
   return <Selection.Provider value={{ setExercise, openTitlePractice: titlePractice.open, publication }}>
-    {children(summaryBar, mastery.progressFor)}
+    {children(summaryBar, mastery.progressFor, titlePractice.open)}
     <Suspense fallback={null}>
       {browsing && <VocabularyBrowser key={publication} loadDictionary={loadDictionary}
         history={history ?? emptyHistory} stars={stars} reviewedWords={reviewedWords}
@@ -206,7 +206,7 @@ export function VocabularySelection({ children, publication, onPublicationChange
         onClose={() => setBrowsing(false)} columnSort={columnSort} onColumnSort={setColumnSort} />}
       {titlePracticeId && <VocabularyPractice key={titlePracticeId} title={titlePractice.title}
         loadDeck={practicePublication ? loadDeck : null} error={titlePractice.error} onRetry={retryTitle}
-        unsupported={titlePractice.unsupported}
+        unsupported={titlePractice.unsupported} backLabel={backLabel}
         onClose={titlePractice.close} />}
       {exercise && !titlePracticeId && <VocabularyPractice
         loadReview={publication ? loadReview : null} stars={stars}

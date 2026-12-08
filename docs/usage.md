@@ -1,11 +1,8 @@
 # Hosted library
 
-Choose **Install in Stremio** at [Yomiru](https://yomiru.tsilva.eu) to open the guide,
-then choose **Install in Stremio** inside it to open the app and confirm
-installation. The add-on uses Yomiru's fox icon.
-If the app does not open, the same guide includes the manual
-`https://yomiru.tsilva.eu/manifest.json` URL. On an available
-episode, select a **🦊 Romaji** subtitle entry and enable **Style ASS subtitles**.
+In Stremio, paste `https://yomiru.tsilva.eu/manifest.json` into
+**Addons → Add addon** and confirm installation. On an available episode,
+select a **🦊 Romaji** subtitle entry and enable **Style ASS subtitles**.
 Choose rōmaji, kana (hiragana and katakana), or original Japanese. Tracks come from the
 administrator-published library; no local process or provider key is needed.
 Coverage and video timing vary by source. An absent episode has no Yomiru entry;
@@ -27,36 +24,22 @@ In Stremio, open **Discover**, choose **Movies** or **Series**, and select
 **🦊 Yomiru** in the catalogue dropdown to find titles with published subtitles.
 These open the same Cinemeta entries as regular Stremio browsing, so watch
 progress is shared. A series appears as soon as it has a published episode.
-Check **Browse subtitles** on the website for exact episode coverage.
 
 Select a video and a stream from your existing add-ons. Yomiru appears in the
 subtitle picker when it has tracks for that video. Timing can vary by video
 release.
 
-Use **Browse subtitles** beneath the install button, or scroll below the hero
-on [Yomiru's website](https://yomiru.tsilva.eu). Open a series or film collection
-and select an episode or movie. Scroll through the season headings to browse
-more episodes. The selected card keeps a white outline, and details open in a
-sidebar on desktop or a bottom sheet on phones. The grid stays in place.
-The panel shows the available synopsis and progress above **Open in Stremio**
-and **Practice**. **Open in Stremio** opens the selected episode or movie in
-Stremio Web in a new tab. To close the panel, use **×**, press Escape, or select
-the card again.
-Choose the Yomiru track in Stremio’s subtitle picker. Release timing details
-are part of the published track metadata.
+## Practice on the website
 
-Search the full library by group name, title, episode code or translation
-language. **← Library** returns to the cover gallery. More titles load near
-the page bottom or with **Load more**. A spinner appears while results load.
-A failed library request can be retried without losing existing results.
+Open [Yomiru](https://yomiru.tsilva.eu), choose **Practice**, and select an
+episode from the picker. **Home** returns to the landing page.
 
 ## Install the website on Android
 
 Open [Yomiru](https://yomiru.tsilva.eu) in Chrome. Tap **⋮**, then
 **Install and create shortcut** or **Add to Home screen**, and choose
-**Install**. Launch Yomiru from its fox icon to use the library and Practice
-without Chrome’s address bar. The web app uses the online library. To add
-subtitles to Stremio, use **Install in Stremio** inside Yomiru.
+**Install**. Launch Yomiru from its fox icon to use Practice without Chrome’s
+address bar.
 
 ## Updates
 

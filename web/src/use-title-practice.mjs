@@ -7,6 +7,10 @@ function readEntry() {
   return route ? { route } : null;
 }
 
+function focusPracticeStart() {
+  document.getElementById("practice-start")?.focus({ preventScroll: true });
+}
+
 export function useTitlePractice() {
   const [entry, setEntry] = useState(readEntry);
   const [resolution, setResolution] = useState(null);
@@ -17,8 +21,8 @@ export function useTitlePractice() {
     const next = readEntry();
     if (next?.route.pathname === entry?.route.pathname) return;
     setEntry(next);
-    if (!next && entry?.onReturn) {
-      requestAnimationFrame(entry.onReturn);
+    if (!next && entry) {
+      requestAnimationFrame(entry.onReturn ?? focusPracticeStart);
     }
   });
   useEffect(() => {
@@ -60,9 +64,9 @@ export function useTitlePractice() {
         window.history.back();
         return;
       }
-      window.history.replaceState(null, "", "/#subtitle-library");
+      window.history.replaceState(null, "", "/");
       setEntry(null);
-      requestAnimationFrame(() => document.getElementById("subtitle-library")?.focus());
+      requestAnimationFrame(focusPracticeStart);
     },
   };
 }
