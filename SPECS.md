@@ -86,8 +86,9 @@ translations available for quiz answers and out of the caption overlay. With
 Quiz on, pause as each eligible phrase ends and ask about that phrase. Resume at
 the current position after answer feedback, or immediately when Quiz is switched off.
 Replay the current phrase only when the viewer requests it.
-Offer **Chat with Yomiru** alongside the Quiz toggle in the Netflix fox menu.
-Open chat from either watch or quiz mode without changing playback. Put chat
+Offer **Chat** alongside the Quiz toggle in the Netflix fox menu. Pause when
+chat opens from watch or quiz mode. Keep chat keystrokes out of player shortcuts.
+Let the viewer resume with the playback controls. Put chat
 in a full-height sidebar on wide windows and below the player on narrow windows.
 Fit the whole picture in the remaining space. Put the send icon inside the
 rounded message field. Keep the conversation across drawer opens for the current

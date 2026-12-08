@@ -124,7 +124,7 @@ async function fixture(t, { native = false, getScrubber, dictionary, quizToolbar
     toolbarControls, host, shell, close() { quiz.close(); quiz = undefined; } };
 }
 
-test("chat stays outside the player, follows fullscreen, and is removed when playback ends", async t => {
+test("Chat pauses playback, stays outside the player, and follows fullscreen", async t => {
   const drawer = Object.assign(new Element(), { id: "chat", hidden: true });
   const { host, shell, root, toolbarControls, media, close } = await fixture(t, {
     quizToolbar: { iconUrl: "fox.svg", onToggle() {} },
@@ -132,9 +132,11 @@ test("chat stays outside the player, follows fullscreen, and is removed when pla
   });
   document.activeElement = drawer;
   const [fox, toolbar] = toolbarControls.children;
+  const chat = toolbar.children[1];
+  assert.equal(chat.textContent, "Chat");
   await media.play();
   fox.click();
-  toolbar.children[1].click();
+  chat.click();
   assert.equal(drawer.hidden, false);
   assert.equal(drawer.parentElement, document.body);
   assert.equal(host.contains(drawer), false);
@@ -146,12 +148,41 @@ test("chat stays outside the player, follows fullscreen, and is removed when pla
     assert.equal(drawer.hidden, false);
     assert.equal(root.dataset.chatOpen, "true");
   }
+  assert.equal(media.paused, true);
+  await media.play();
   assert.equal(media.paused, false);
   close();
   assert.equal(drawer.parentElement, null);
   document.fullscreenElement = shell;
   document.dispatchEvent(new Event("fullscreenchange"));
   assert.equal(drawer.parentElement, null);
+});
+
+test("answer feedback does not resume a video paused by opening Chat", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let closeChat;
+  const drawer = Object.assign(new Element(), { id: "chat", hidden: true });
+  const { media, panel, choices, toolbarControls } = await fixture(t, {
+    quizToolbar: { iconUrl: "fox.svg", onToggle() {} },
+    mountChat({ onClose }) {
+      closeChat = onClose;
+      return { element: drawer, show() { drawer.hidden = false; }, hide() { drawer.hidden = true; } };
+    },
+  });
+  const [fox, toolbar] = toolbarControls.children;
+  await media.play();
+  fox.click();
+  toolbar.children[0].click();
+  media.playTo(3.2);
+  assert.equal(panel.hidden, false);
+  choices.children[0].click();
+  fox.click();
+  toolbar.children[1].click();
+  closeChat();
+  t.mock.timers.tick(2000);
+  await flush();
+  assert.equal(panel.hidden, true);
+  assert.equal(media.paused, true);
 });
 
 test("starts bilingual captions when tracks arrive during the initial attempt, even without quiz choices", async t => {

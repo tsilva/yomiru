@@ -100,11 +100,12 @@ phrase again, or turn **Quiz** off to dismiss the question and continue
 watching. The switch setting carries over as you move between episodes in the
 same tab.
 
-Choose **Chat with Yomiru** in the fox menu while watching or taking a quiz.
+Choose **Chat** in the fox menu while watching or taking a quiz.
 Chat fills a column beside the player on wide windows and sits below the player
 on narrow windows. The whole picture fits in the remaining space. Send with the
 paper-plane button in the message field or press Enter. Use Shift+Enter for a
-new line. Opening and closing chat leaves playback running as before. Your avatar
+new line. Opening chat pauses Netflix. Use the player controls to resume. Typing
+in chat leaves the player shortcuts alone. Your avatar
 and the playback timestamp appear beside each message you send. While Yomiru is
 thinking, the fox appears beside three dots in the conversation. Yomiru can retrieve nearby
 subtitle lines, including the last line when you ask during a gap, or look up

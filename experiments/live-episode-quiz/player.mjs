@@ -93,8 +93,10 @@ export function mountEpisodeQuiz({
   const icon = controls && make("img");
   const fox = controls && button("", "live-quiz-fox", () => showToolbar(!controlOpen()));
   const chatDrawer = controls && mountChat?.({ media, onClose: closeChat, signal: listeners.signal });
-  const chatButton = chatDrawer && button("Chat with Yomiru", "live-quiz-chat-action", () => {
+  const chatButton = chatDrawer && button("Chat", "live-quiz-chat-action", () => {
     showToolbar(false);
+    chatPaused = true;
+    media.pause();
     root.dataset.chatOpen = "true";
     chatButton.setAttribute("aria-expanded", "true");
     chatDrawer.show();
@@ -140,6 +142,7 @@ export function mountEpisodeQuiz({
 
   let currentMode = "off", targetMode = mode, dataPromise, data, requestedMode = 0;
   let retryPending = false;
+  let chatPaused = false;
   let index = 0, watched = [], review, nativeSeek = false, jumpingTo, frame, advanceTimer;
   let readingRetry;
   let visibleText, visibleEnglish, hintAnchor, hintMastery, selectedHint = 0;
@@ -569,7 +572,7 @@ export function mountEpisodeQuiz({
   }
 
   async function resumePlayback() {
-    if (media.ended || (Number.isFinite(media.duration) && media.currentTime >= media.duration)) return;
+    if (chatPaused || media.ended || (Number.isFinite(media.duration) && media.currentTime >= media.duration)) return;
     try { await play(); }
     catch {
       if (!listeners.signal.aborted && currentMode !== "off" && !review) status.textContent = "Use Play to resume";
@@ -667,6 +670,7 @@ export function mountEpisodeQuiz({
 
   media.addEventListener("play", () => {
     if (review && review.phase !== "listening") { media.pause(); return; }
+    chatPaused = false;
     if (frame === undefined) animation();
   }, options);
   const retryTracks = () => {
@@ -699,14 +703,6 @@ export function mountEpisodeQuiz({
     if (toolbar && controlOpen() && !controls.contains(event.target)) showToolbar(false);
   }, { ...options, capture: true });
   document.addEventListener("keydown", event => {
-    if (chatDrawer?.element.contains(event.target)) {
-      if (event.key === "Escape") {
-        closeChat();
-        event.preventDefault();
-        event.stopPropagation();
-      }
-      return;
-    }
     if (event.key === "Escape" && hintAnchor) {
       hintAnchor.focus({ preventScroll: true });
       clearHint();

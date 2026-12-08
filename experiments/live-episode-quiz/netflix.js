@@ -9,6 +9,21 @@
   let quizEnabled = false;
   let mastery;
   let chatWatchId, chatHistory;
+  const chatKeys = new Set();
+
+  function protectChatKeys(event) {
+    const drawer = attached?.chatDrawer;
+    const inChat = drawer && !drawer.element.hidden && event.target?.nodeType && drawer.element.contains(event.target);
+    const key = event.code || event.key;
+    const captured = event.type === "keyup" ? chatKeys.delete(key) : chatKeys.has(key);
+    if ((!inChat && !captured) || !isActive()) return;
+    // Run before Netflix's capture handlers and leave native text editing enabled.
+    event.stopImmediatePropagation();
+    if (inChat && event.type === "keydown") {
+      chatKeys.add(key);
+      drawer.handleKeydown(event);
+    }
+  }
 
   function loadMastery() {
     if (!chrome.storage?.local) return;
@@ -236,11 +251,14 @@
         host: player, media: video, io, playback: io.playback, mode: quizEnabled ? "quiz" : "watch",
         masteryScore,
         showEnglishInWatch: false,
-        mountChat: options => netflixChatDrawer({
-          ...options, chat, avatarUrl: runtime.getURL("assets/practice-chat-fox.webp"),
-          learnerAvatarUrl: runtime.getURL("assets/practice-chat-student.webp"),
-          sendIconUrl: runtime.getURL("assets/send-fill.svg"),
-        }),
+        mountChat(options) {
+          session.chatDrawer = netflixChatDrawer({
+            ...options, chat, avatarUrl: runtime.getURL("assets/practice-chat-fox.webp"),
+            learnerAvatarUrl: runtime.getURL("assets/practice-chat-student.webp"),
+            sendIconUrl: runtime.getURL("assets/send-fill.svg"),
+          });
+          return session.chatDrawer;
+        },
         quizToolbar: {
           iconUrl: runtime.getURL("assets/fox-outline.svg"),
           unavailableIconUrl: runtime.getURL("assets/fox-sad.svg"),
@@ -270,7 +288,11 @@
     schedule();
   }
 
-  observer.observe(document.documentElement, { childList: true, subtree: true });
+  observer.observe(document, { childList: true, subtree: true });
+  for (const type of ["keydown", "keypress", "keyup"]) {
+    addEventListener(type, protectChatKeys, { capture: true, signal: listeners.signal });
+  }
+  addEventListener("blur", () => chatKeys.clear(), { signal: listeners.signal });
   addEventListener("popstate", routeChanged, { signal: listeners.signal });
   globalThis.navigation?.addEventListener("currententrychange", routeChanged, { signal: listeners.signal });
   schedule();

@@ -138,20 +138,21 @@ export function netflixChatDrawer({ chat, avatarUrl, learnerAvatarUrl, sendIconU
     }
   }, { signal });
   input.addEventListener("input", updateSend, { signal });
-  input.addEventListener("keydown", event => {
-    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-      event.preventDefault();
-      if (!send.disabled) form.requestSubmit();
-    }
-  }, { signal });
-  for (const type of ["keydown", "keyup", "keypress"]) {
-    element.addEventListener(type, event => event.stopPropagation(), { signal });
-  }
   closeButton.addEventListener("click", onClose, { signal });
   render();
 
   return {
     element,
+    handleKeydown(event) {
+      if (event.isComposing) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      } else if (event.target === input && event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        if (!event.repeat && !send.disabled) form.requestSubmit();
+      }
+    },
     show() {
       element.hidden = false;
       transcript.scrollTop = transcript.scrollHeight;

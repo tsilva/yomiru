@@ -280,11 +280,12 @@ test("the capture bridge loads Japanese alone and shares it with the bilingual l
   assert.deepEqual(f.requests.map(([url]) => url), [cdn + "ja", cdn + "en"]);
 });
 
-function contentScript(runtime) {
+function contentScript(runtime, chatStubs = {}) {
   const getURL = runtime.getURL;
   const chatModules = {
     "quiz/netflix-chat.mjs": "export const createNetflixChat = () => ({});",
     "quiz/netflix-chat-drawer.mjs": "export const netflixChatDrawer = () => ({});",
+    ...chatStubs,
   };
   runtime.getURL = path => Object.hasOwn(chatModules, path)
     ? `data:text/javascript,${encodeURIComponent(chatModules[path])}`
@@ -319,7 +320,7 @@ function contentScript(runtime) {
   });
   runInContext(entrypoint, context, { importModuleDynamically: constants.USE_MAIN_CONTEXT_DEFAULT_LOADER });
   return {
-    chrome, host, errors,
+    chrome, host, errors, window,
     observing: () => observing,
     mutate: () => observe(),
     navigate(path) { location.pathname = path; navigation.dispatchEvent(new Event("currententrychange")); },
@@ -334,6 +335,45 @@ function contentScript(runtime) {
     },
   };
 }
+
+test("the early chat capture shields the player while preserving typing and the closing keyup", async () => {
+  const modules = {
+    "quiz/player.mjs": `export function mountEpisodeQuiz({ host, mountChat }) {
+      host.chat = mountChat({});
+      return { refreshLayout() {}, close() {} };
+    }`,
+    "quiz/netflix-adapter.mjs": "export const netflixTrackIO = () => ({ onJapaneseAvailable() {} });",
+  };
+  const f = contentScript({ id: "yomiru", getURL: path => path in modules
+    ? `data:text/javascript,${encodeURIComponent(modules[path])}` : path }, {
+    "quiz/netflix-chat-drawer.mjs": `export function netflixChatDrawer() {
+      const element = { hidden: false, contains(target) { return target.inChat; } };
+      return { element, handleKeydown(event) {
+        if (event.key === "Escape") { event.preventDefault(); element.hidden = true; }
+      } };
+    }`,
+  });
+  const playerKeys = [];
+  for (const type of ["keydown", "keypress", "keyup"]) {
+    f.window.addEventListener(type, event => playerKeys.push([event.type, event.key]), { capture: true });
+  }
+  await f.render();
+  function key(type, value, code, inChat) {
+    const event = Object.assign(new Event(type, { cancelable: true }), { key: value, code });
+    Object.defineProperty(event, "target", { value: { nodeType: 1, inChat } });
+    f.window.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+  assert.equal(key("keydown", " ", "Space", true), false);
+  assert.equal(key("keypress", " ", "Space", true), false);
+  assert.equal(key("keyup", " ", "Space", true), false);
+  assert.equal(key("keydown", "Escape", "Escape", true), true);
+  assert.equal(f.host.chat.element.hidden, true);
+  key("keyup", "Escape", "Escape", false);
+  assert.deepEqual(playerKeys, []);
+  key("keydown", " ", "Space", false);
+  assert.deepEqual(playerKeys, [["keydown", " "]]);
+});
 
 test("the Netflix toolbar tracks the native subtitle slot and icon when controls are rebuilt", async () => {
   const modules = {

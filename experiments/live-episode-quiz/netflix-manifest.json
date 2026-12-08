@@ -27,7 +27,7 @@
       "matches": ["https://www.netflix.com/*"],
       "js": ["quiz/netflix.js"],
       "css": ["quiz/quiz.css", "quiz/netflix.css"],
-      "run_at": "document_idle"
+      "run_at": "document_start"
     }
   ],
   "web_accessible_resources": [{
