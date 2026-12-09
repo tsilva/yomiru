@@ -67,8 +67,9 @@ Keep the subtitle card compact and preserve the existing clickable lookup spans.
 Outline the selected span in lavender. Keep its readings in the subtitle and
 put the contextual meaning in prominent text at the bottom of the lookup.
 Place the quieter word type or verb class at the top beside a small mastery
-ring. Give a distinct dictionary verb form a separate wrapping line. Use an
-empty mastery ring when the extension has no score.
+ring. Give the dictionary verb form a separate wrapping line. Show **0%**
+in the mastery ring when the extension has no score. For proper names, show
+only the **Proper name** label in the lookup and keep the readings in the subtitle.
 Keep the Japanese caption anchored as the quiz opens, shows answer feedback,
 and closes. Show the answer choices above it and place replay beside it.
 Clicks within visible caption cards, including their padding, leave playback alone.
@@ -87,7 +88,8 @@ Quiz on, pause as each eligible phrase ends and ask about that phrase. Resume at
 the current position after answer feedback, or immediately when Quiz is switched off.
 Replay the current phrase only when the viewer requests it.
 Offer **Chat** alongside the Quiz toggle in the Netflix fox menu. Pause when
-chat opens from watch or quiz mode. Keep chat keystrokes out of player shortcuts.
+chat opens from watch or quiz mode. Keep chat keystrokes out of player shortcuts
+and preserve typing focus when Netflix hides its controls.
 Let the viewer resume with the playback controls. Put chat
 in a full-height sidebar on wide windows and below the player on narrow windows.
 Fit the whole picture in the remaining space. Put the send icon inside the
@@ -98,8 +100,8 @@ the playback timestamp at submission to each learner message
 and show it in the transcript. Identify both speakers by their avatars. While a
 reply is pending, show the fox beside a three-dot bubble in the transcript and
 announce the wait to screen readers. Keep the dots still with reduced motion.
-Stream reply text as it arrives. Answer clear current-line questions in one
-model call using the short excerpt at the submitted timestamp.
+Show Markdown formatting in replies as they stream. Answer clear current-line
+questions in one model call using the short excerpt at the submitted timestamp.
 Give the tutor a read-only subtitle lookup
 tool for the episode's timed text. Query short excerpts only when needed.
 When the timestamp falls in a gap, prefer the most recent prior subtitle
@@ -107,7 +109,7 @@ and report its actual timing. Let the tutor request another time range when
 needed. Avoid showing later dialogue unless the viewer asks about it.
 Read personal mastery from Yomiru's website in the same browser profile.
 Cache the browser-local snapshot and reuse scores across repeated subtitle
-words. Show scores only for identifiable vocabulary. As mastery rises, tint
+words. Use saved scores only for identifiable vocabulary. As mastery rises, tint
 the filled tooltip ring and the dotted subtitle underline from violet to gold.
 Count exposures to visible Netflix subtitle cues and openings of their word or
 full-expression lookups. Count each visible cue appearance once, including a
@@ -123,7 +125,12 @@ without download permissions or prompts.
 
 For Netflix lookups, cover as much meaningful Japanese as possible. Keep
 compounds and constructions together when the combined expression is the useful
-lookup, and retain separate targets for independently meaningful words. Improve
+lookup, and retain separate targets for independently meaningful words. Offer
+separate lookups for confidently recognized names and their attached honorifics,
+while preserving ordinary words and expressions with the same endings. In verb
+lookups, show the known class and conjugation beside the mastery ring. Show the
+dictionary form with furigana and up to three dictionary meanings. Put the
+meaning of the subtitle form below a divider when available. Improve
 the parser against cue-by-cue reviewed references kept with the private capture
 corpus. Compare candidates on the accumulated corpus by exact span F1 using
 source boundaries and dictionary lemma. When accuracy is comparable, prefer
@@ -350,16 +357,16 @@ beneath it that expands to a bullet list of the remaining meanings. Let learners
 filter by grammatical category. Include each shared word once.
 Search Japanese spellings and readings, including rōmaji for encountered forms
 with known readings. Match meaning queries from the start of words in glosses.
-Default to the most frequent words in the published subtitle library.
-Show each word's occurrence count across the published subtitles as the sole
-frequency measure. Omit ranks and frequency-type controls. Let learners sort by a
-vocabulary data column and reverse its direction.
+Default to Japanese reading order. Show browser-local **Exposures** and **Peeks**
+in separate columns beside Mastery. In **Seen on Netflix**, let learners sort by
+either count for both words and full expressions. Omit the published subtitle
+frequency column and ranks from the dictionary.
 Place the dictionary star in the first column, followed by personal practice
 mastery with a ring around the whole percentage.
 Show an em dash when there is no mastery score.
-Show a compact **Due in** countdown such as “9h45m” beside Mastery, using
-the browser's saved practice schedule. Place Subcategory between Category and
-Frequency and show the dictionary-backed verb type when available.
+Show a compact **Due in** countdown such as “9h45m” using the browser's saved
+practice schedule. Place Subcategory after Category and show the
+dictionary-backed verb type when available.
 Let learners sort the full filtered selection by mastery or next
 review in either direction. Calculate both from local practice records by
 vocabulary ID. Keep personal practice data in the
@@ -387,9 +394,9 @@ Omit title and group stars and the website CSV download action. Load study
 details on demand and make failures explicit.
 In the word browser, load more results and their details as learners scroll.
 Keep the search field unfocused when the dialog opens. Use a compact visible Vocabulary heading. Give the Meaning column the most desktop table width. On phones,
-hide Category, Subcategory, Frequency, and the additional meanings control. Fit
-the star, Mastery, Due in, Japanese, and Meaning without horizontal scrolling, with
-sort arrows beside their labels.
+hide Category, Subcategory, and the additional meanings control. Fit the star,
+Mastery, Exposures, Peeks, Due in, Japanese, and Meaning without horizontal
+scrolling. Keep sort arrows beside sortable labels.
 Page catalogue searches on the server and fetch dictionary details for personal vocabulary in bounded batches. Precompute
 all-title vocabulary totals in PostgreSQL as publications change. Keep
 subtitle files and private source archives in object storage.

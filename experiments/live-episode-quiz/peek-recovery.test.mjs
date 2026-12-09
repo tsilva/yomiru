@@ -97,6 +97,20 @@ test("version 3 only offers a normalized expressive spelling with dictionary sup
   assert.equal(rank(text, { tokens, candidates, flags: form => form === "すごい" ? 2 : 0 })[0].lemma, "すごい");
 });
 
+test("extends a te-form verb through a bound auxiliary without swallowing independent verbs", () => {
+  const text = "待っていただいた";
+  const tokens = [
+    { index: 0, end: 2, segment: "待っ", lemma: "待つ", pos: "動詞", tag: "自立" },
+    { index: 2, end: 3, segment: "て", lemma: "て", pos: "助詞", tag: "接続助詞" },
+    { index: 3, end: 7, segment: "いただい", lemma: "いただく", pos: "動詞", tag: "非自立" },
+    { index: 7, end: 8, segment: "た", lemma: "た", pos: "助動詞" },
+  ];
+  const hasFullChain = input => quizPeekExamples(text, { tokens: input, candidates: [], flags: () => 0 }, 4)
+    .examples.some(({ span }) => span.recovery === "verbChain" && span.start === 0 && span.end === text.length && span.lemma === "待つ");
+  assert.ok(hasFullChain(tokens));
+  assert.ok(!hasFullChain(tokens.map(token => token.index === 3 ? { ...token, tag: "自立" } : token)));
+});
+
 test("version 4 keeps grammar spans and dotted initials anchored to the source", () => {
   const surfaces = [
     ["駅", "名詞", "一般"], ["の", "助詞", "連体化"], ["はず", "名詞", "非自立"],
@@ -140,6 +154,50 @@ test("groups dictionary-backed compact attributive forms without joining ordinar
   assert.deepEqual(parse("国"), []);
   assert.deepEqual(parse("別", "終助詞"), []);
   assert.deepEqual(parse("別", "連体化", 3), []);
+});
+
+test("keeps attached name honorifics clickable and preserves ordinary words", () => {
+  const rank = createQuizPeekRanker({ version: 4, weights: [0, ...Array(125).fill(0)] });
+  const flags = written => ["しずか", "モカ", "赤ちゃん", "お客さん"].includes(written) ? COMMON : 0;
+  function parse(surfaces, dictionaryWord) {
+    let end = 0;
+    const tokens = surfaces.map(([segment, tag, reading, subtype]) => {
+      const index = end;
+      end += segment.length;
+      return { index, end, segment, pos: "名詞", tag, subtype, reading, lemma: segment, isWordLike: true };
+    });
+    const text = tokens.map(({ segment }) => segment).join("");
+    const candidates = tokens.map(({ index: start, end, lemma }) => ({ kind: "word", start, end, lemma }));
+    if (dictionaryWord) candidates.push({ kind: "word", start: 0, end, lemma: text, common: true });
+    return readingParts(text, tokens, rank(text, { tokens, candidates, flags }), () => "", true, flags)
+      .filter(group => group.lemma).map(({ lemma, type, glossContext, units }) => [
+        units.flatMap(unit => unit.parts).map(part => part.text).join(""), lemma, type, glossContext,
+      ]);
+  }
+  for (const [written, reading] of [
+    ["ちゃん", "ちゃん"], ["君", "くん"], ["くん", "くん"], ["さん", "さん"], ["様", "さま"], ["さま", "さま"],
+    ["殿", "どの"], ["氏", "し"],
+  ]) {
+    assert.deepEqual(parse([["スネ", "一般", ""], [written, "接尾", reading, "人名"]]), [
+      ["スネ", "スネ", "Proper name", "nameWithHonorific"],
+      [written, reading, "Honorific suffix", "nameSuffix"],
+    ]);
+  }
+  assert.deepEqual(parse([["しずか", "固有名詞", "しずか"], ["君", "接尾", "くん", "人名"]]), [
+    ["しずか", "しずか", "Proper name", "nameWithHonorific"],
+    ["君", "くん", "Honorific suffix", "nameSuffix"],
+  ]);
+  assert.deepEqual(parse([["赤ちゃん", "一般", "あかちゃん"]]), [
+    ["赤ちゃん", "赤ちゃん", "Noun", undefined],
+  ]);
+  assert.deepEqual(parse([["お客", "一般", "おきゃく"], ["さん", "接尾", "さん", "人名"]], true), [
+    ["お客さん", "お客さん", "Expression", undefined],
+  ]);
+  assert.deepEqual(parse([["君", "代名詞", "きみ"]]), [["君", "君", "Pronoun", undefined]]);
+  assert.ok(parse([["モカ", "一般", "もか"], ["くん", "接尾", "くん", "人名"]])
+    .every(([, , type]) => type !== "Proper name" && type !== "Honorific suffix"));
+  assert.ok(parse([["スネ", "一般", ""], ["さん", "接尾", "さん", "一般"]])
+    .every(([, , type]) => type !== "Proper name" && type !== "Honorific suffix"));
 });
 
 test("filters reaction sounds and ending fragments while retaining useful words and grammar", () => {
@@ -195,7 +253,7 @@ test("keeps complete explanatory endings and restrictions at token boundaries", 
   ]), [["じゃないか", "ではないか", undefined]]);
   assert.deepEqual(parse([
     ["これ", "名詞"], ["だけ", "助詞", "副助詞"],
-  ]), [["だけ", "だけ", undefined]]);
+  ], word => word === "だけ" ? COMMON : 0), [["だけ", "だけ", undefined]]);
   assert.deepEqual(parse([["飲ん", "動詞", "自立", "飲む"], ["だ", "助動詞"]]), []);
   assert.deepEqual(parse([["なん", "名詞", "代名詞"], ["だ", "助動詞"]]), []);
 });
@@ -216,10 +274,12 @@ test("keeps bound verb endings and light-verb inflections in the same peek", () 
   ]), []);
 });
 
-test("keeps standalone ordinals and dictionary adverbs whole", () => {
-  assert.deepEqual(protectedPeeks([
-    ["第", "接頭詞", "数接続"], ["４", "名詞", "数"], ["２", "名詞", "数"],
-  ]), [["第４２", "第４２", undefined]]);
+test("keeps numeric prefixes and dictionary adverbs with their complements", () => {
+  for (const prefix of ["第", "約", "計"]) {
+    assert.deepEqual(protectedPeeks([
+      [prefix, "接頭詞", "数接続"], ["４", "名詞", "数"], ["２", "名詞", "数"],
+    ]), [[`${prefix}４２`, `${prefix}４２`, undefined]]);
+  }
   const adverb = [["相当", "名詞", "副詞可能"], ["に", "助詞", "格助詞"]];
   assert.deepEqual(protectedPeeks(adverb, word => word === "相当に" ? COMMON : 0), [["相当に", "相当に", undefined]]);
   assert.deepEqual(protectedPeeks(adverb), []);

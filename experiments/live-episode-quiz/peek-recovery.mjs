@@ -7,22 +7,22 @@ const positions = ["名詞", "動詞", "助動詞", "助詞", "副詞", "形容�
 const tags = ["一般", "固有名詞", "非自立", "代名詞", "サ変接続", "形容動詞語幹", "接尾", "数", "接続助詞"];
 const katakana = /^[\p{Script=Katakana}ー]+$/u;
 const textual = /[\p{L}\p{N}]/u;
-const honorific = /^(?:さん|さま|様|君|くん|ちゃん|め)$/u;
 const quantity = /[0-9０-９]+(?:[.．][0-9０-９]+)?(?:パーセント|[%％])|[0-9０-９]+時(?:[0-9０-９]+分)?(?:[0-9０-９]+秒)?|[0-9０-９]+(?:年|か月|カ月|時間|日|分|秒|人|回)(?:ぶり)?/gu;
 const abbreviation = /(?:[A-ZＡ-Ｚ][.．]){2,}|[A-ZＡ-Ｚ]{1,4}[0-9０-９]+/gu;
 const noun = token => token?.pos === "名詞" && !["数", "代名詞", "非自立", "接尾"].includes(token.tag);
-const nounSuffix = token => token?.pos === "名詞" && token.tag === "接尾" && !honorific.test(token.segment);
+const nameSuffix = token => token?.pos === "名詞" && token.tag === "接尾" && token.subtype === "人名";
+const nounSuffix = token => token?.pos === "名詞" && token.tag === "接尾" && !nameSuffix(token) && token.segment !== "め";
 const key = ({ start, end }) => `${start}:${end}`;
 
 const predicate = token => token?.pos === "動詞" && token.tag === "自立";
 const numeral = token => token?.tag === "数" && /^\p{Nd}+$/u.test(token.segment);
 const lightVerb = token => token?.pos === "動詞" && /^(?:する|なさる|くださる)$/u.test(token.lemma);
 const teForm = token => token?.tag === "接続助詞" && /^[てで]$/u.test(token.segment);
-const attachedVerb = token => token?.pos === "動詞" && token.tag === "非自立"
-  && /^(?:来る|くる|行く|いく|おく|置く|くれる|もらう|貰う|あげる|やる|みる|見る|しまう)$/u.test(token.lemma);
 const aspectAuxiliary = token => token?.pos === "動詞" && token.tag === "非自立" && /^(?:いる|居る|ある|有る)$/u.test(token.lemma);
 const contractedAspect = token => token?.pos === "動詞" && token.tag === "非自立" && /^(?:[てで]る|[ちじ][ゃま]う)$/u.test(token.lemma);
 const imperativeSuffix = token => token?.segment === "なさい" && token.pos === "動詞" && token.tag === "非自立";
+const attachedVerb = token => token?.pos === "動詞" && token.tag === "非自立"
+  && !aspectAuxiliary(token) && !contractedAspect(token) && !imperativeSuffix(token);
 const nominalizer = token => token?.tag === "非自立" && /^(?:の|こと|事)$/u.test(token.lemma);
 const kana = /^[\p{Script=Hiragana}ー]+$/u;
 const endsClause = token => !token || ["記号", "空白"].includes(token.pos) || token.tag === "終助詞";
@@ -90,12 +90,14 @@ function recoverGrammar(text, tokens, starts, ends, flags, add) {
   for (const token of tokens) {
     const next = after(token), third = after(next);
     recoverClauseEnding(token, before(token), after, offer);
-    if (token.pos === "助詞" && token.lemma === "だけ") offer(token, token, "grammarMarker", "だけ");
+    if (token.pos === "助詞" && token.tag === "副助詞" && token.segment.length > 1 && (flags(token.lemma) & COMMON)) {
+      offer(token, token, "adverbialParticle", token.lemma);
+    }
     if (!next) continue;
-    if (token.segment === "第" && token.tag === "数接続" && numeral(next)) {
+    if (token.pos === "接頭詞" && token.tag === "数接続" && numeral(next)) {
       let last = next;
       while (numeral(after(last))) last = after(last);
-      if (!nounSuffix(after(last))) offer(token, last, "grammarMarker", undefined, ["第"]);
+      if (!nounSuffix(after(last))) offer(token, last, "grammarMarker", undefined, [token.lemma]);
     }
     if (token.lemma === "の" && next.tag === "非自立" && /^(?:はず|筈)$/u.test(next.lemma)) {
       offer(token, next, "grammarMarker", next.lemma);
@@ -282,7 +284,15 @@ function recover(text, tokens, all, starts, ends, flags, clear, version) {
   }
   for (const [i, token] of tokens.entries()) {
     const next = tokens[i + 1];
-    if (token.pos === "名詞" && token.tag === "固有名詞") {
+    const properName = token.pos === "名詞" && token.tag === "固有名詞";
+    const hasNameSuffix = version >= 4 && nameSuffix(next) && next.reading && token.end === next.index;
+    if (hasNameSuffix
+        && (properName || (noun(token) && !token.reading && token.segment.length >= 2
+          && katakana.test(token.segment) && !flags(token.segment)))
+        && !flags(text.slice(token.index, next.end)) && clear({ start: token.index, end: next.end })) {
+      add(token.index, token.end, "name", { glossContext: "nameWithHonorific" });
+      add(next.index, next.end, "honorific", { lemma: next.reading, glossContext: "nameSuffix" });
+    } else if (properName) {
       add(token.index, token.end, "name");
       if (next?.pos === "名詞" && next.tag === "固有名詞" && token.end === next.index) add(token.index, next.end, "name");
     }
@@ -329,14 +339,17 @@ export function quizPeekExamples(text, { tokens, candidates: all, flags }, versi
   const { candidates, preferred, clear } = peekCandidates(text, tokens, all);
   const starts = new Map(tokens.map(token => [token.index, token]));
   const ends = new Map(tokens.map(token => [token.end, token]));
+  const tokenIndices = new Map(tokens.map(({ index }, i) => [index, i]));
   const conditionals = [];
   const extra = recover(text, tokens, all, starts, ends, flags, clear, version);
-  const eligible = [...candidates, ...extra].filter(span => starts.has(span.start) && ends.has(span.end)
+  const particles = extra.filter(span => span.recovery === "adverbialParticle");
+  const eligible = [...candidates, ...extra].filter(span => span.recovery !== "adverbialParticle"
+    && starts.has(span.start) && ends.has(span.end)
     && (span.kind === "word" || span.kind === "expression") && (extended
       ? /^[\p{L}\p{N}]/u.test(text.slice(span.start, span.end)) : textual.test(text.slice(span.start, span.end))));
   const examples = spanExamples(text, eligible, tokens).map(({ span, features }) => {
     const first = starts.get(span.start), last = ends.get(span.end), written = text.slice(span.start, span.end);
-    const covered = tokens.filter(token => token.index >= span.start && token.end <= span.end);
+    const covered = tokens.slice(tokenIndices.get(first.index), tokenIndices.get(last.index) + 1);
     const previous = ends.get(span.start);
     if (span.common && span.inflected && span.lemma === first.lemma && covered.length === 2
         && first.pos === "助動詞" && first.conjugationForm === "仮定形" && last.lemma === "ば"
@@ -380,13 +393,16 @@ export function quizPeekExamples(text, { tokens, candidates: all, flags }, versi
         Number(previous?.pos === "記号" && /^[A-ZＡ-Ｚ]$/u.test(previous.segment)),
       );
     }
-    return { span, features: featuresForSpan };
+    return { span, features: featuresForSpan, covered };
   });
   const completePredicates = extra.filter(span => span.completePredicate)
     .sort((a, b) => (b.end - b.start) - (a.end - a.start));
   return {
     examples,
-    preferred: [...extra.filter(span => span.recovery === "clauseEnding"), ...preferred, ...completePredicates, ...conditionals],
+    particles,
+    preferred: [...extra.filter(span => span.recovery === "clauseEnding"), ...preferred,
+      ...extra.filter(span => span.recovery === "honorific" || span.glossContext === "nameWithHonorific"),
+      ...completePredicates, ...conditionals],
   };
 }
 
@@ -406,11 +422,11 @@ function ambiguityPenalty(span, written, first, last, following, flags) {
 }
 
 function studyPeekFilter(text, { tokens, flags }, starts, ends) {
-  return span => {
+  return (span, covered) => {
     if (span.recovery === "clauseEnding") return true;
     const first = starts.get(span.start), last = ends.get(span.end);
     if (!first || !last) return true;
-    const covered = tokens.filter(token => token.index >= span.start && token.end <= span.end);
+    covered ??= tokens.filter(token => token.index >= span.start && token.end <= span.end);
     const previous = ends.get(span.start), following = starts.get(span.end);
     const written = text.slice(span.start, span.end);
     if (effortVocalization.test(written) && endsClause(following)) return false;
@@ -454,7 +470,7 @@ export function createQuizPeekRanker(model) {
     throw new TypeError(`Invalid version ${model.version} quiz ranker`);
   }
   return (text, analysis) => {
-    const { examples, preferred } = quizPeekExamples(text, analysis, model.version);
+    const { examples, particles, preferred } = quizPeekExamples(text, analysis, model.version);
     const starts = new Map(analysis.tokens.map(token => [token.index, token]));
     const ends = new Map(analysis.tokens.map(token => [token.end, token]));
     const accepts = grammar ? studyPeekFilter(text, analysis, starts, ends) : () => true;
@@ -462,8 +478,8 @@ export function createQuizPeekRanker(model) {
     const spoken = [];
     const connectives = [];
     const extensions = [];
-    for (const { span, features } of examples) {
-      if (!accepts(span)) continue;
+    for (const { span, features, covered } of examples) {
+      if (!accepts(span, covered)) continue;
       if (extended && span.recovery === "spoken") spoken.push(span);
       const first = starts.get(span.start), last = ends.get(span.end);
       if (extended && span.recovery === "particle" && first === last && first.tag === "接続助詞") connectives.push(span);
@@ -493,6 +509,7 @@ export function createQuizPeekRanker(model) {
       candidate.start <= span.start && candidate.end >= span.end
       && (candidate.start < span.start || candidate.end > span.end)
     )));
-    return [...protectedSpans, ...extensions.sort((a, b) => b.probability - a.probability), ...ranked, ...connectives, ...spoken];
+    return [...protectedSpans, ...extensions.sort((a, b) => b.probability - a.probability),
+      ...ranked, ...particles.filter(span => accepts(span)), ...connectives, ...spoken];
   };
 }

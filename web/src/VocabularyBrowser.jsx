@@ -5,7 +5,7 @@ import { verbGroupLabels } from "./conjugation-guides.mjs";
 import { masteryAt, nextPracticeReviewAt } from "./vocabulary-practice.mjs";
 import { orderVocabularyByMastery, orderVocabularyByNextReview } from "./vocabulary-mastery.mjs";
 import {
-  filterVocabulary, sortVocabulary, sortVocabularyByColumn, vocabularyCategories, vocabularyCategory, vocabularyColumns,
+  filterVocabulary, sortVocabularyByColumn, vocabularyCategories, vocabularyCategory, vocabularyColumns,
   vocabularyMeanings, vocabularyPageSize,
 } from "./vocabulary-study.mjs";
 import { loadDictionaryEntries } from "./dictionary-stars.mjs";
@@ -13,18 +13,22 @@ import { useNetflixActivity } from "./use-netflix-activity.mjs";
 import "./vocabulary-browser.css";
 
 const empty = [];
-const defaultSort = { column: "frequency", direction: "descending" };
-const watchingSortDefault = { column: "japanese", direction: "ascending" };
+const defaultSort = { column: "japanese", direction: "ascending" };
 const noActivity = { exposures: 0, peeks: 0 };
 const verbType = word => verbGroupLabels[word.verbGroup];
+const activityColumns = new Map([
+  ["exposures", { label: "Exposures", value: word => word.exposures, compare: (a, b) => a - b }],
+  ["peeks", { label: "Peeks", value: word => word.peeks, compare: (a, b) => a - b }],
+]);
 const browserColumns = new Map([
   ["mastery", { label: "Mastery" }],
+  ...activityColumns,
   ["next-review", { label: "Due in" }],
   ...[...vocabularyColumns].filter(([column]) => column !== "frequency"),
   ["subcategory", { label: "Subcategory", value: verbType }],
-  ["frequency", vocabularyColumns.get("frequency")],
 ]);
-const watchingColumns = new Map(["mastery", "japanese", "meaning"].map(column => [column, browserColumns.get(column)]));
+const watchingColumns = new Map([...browserColumns].filter(([column]) =>
+  !["next-review", "category", "subcategory"].includes(column)));
 const practiceOrder = new Map([
   ["mastery", orderVocabularyByMastery],
   ["next-review", orderVocabularyByNextReview],
@@ -84,11 +88,12 @@ const VocabularyRow = memo(function VocabularyRow({ word, starred, awaitingQuest
         style={{ "--mastery": `${mastery}%` }}>
         <small>{formatPercent(mastery / 100)}</small>
       </span>}
-      {activity && <div className="vocabulary-browser__activity">
-        <small>{activity.exposures.toLocaleString()} {activity.exposures === 1 ? "exposure" : "exposures"}</small>
-        <small>{activity.peeks.toLocaleString()} {activity.peeks === 1 ? "peek" : "peeks"}</small>
-      </div>}
     </td>
+    {[...activityColumns.keys()].map(column => <td key={column} className={`vocabulary-browser__${column}`}>
+      {activity ? activity[column].toLocaleString() : <>
+        <span aria-hidden="true">—</span><span className="sr-only">Activity unavailable</span>
+      </>}
+    </td>)}
     {!watching && <td className="vocabulary-browser__review"><NextReview dueAt={dueAt} now={now} /></td>}
     <th scope="row"><span lang="ja">{word.word}</span>
       {word.reading && word.reading !== word.word && <small lang="ja">{word.reading}</small>}
@@ -102,7 +107,6 @@ const VocabularyRow = memo(function VocabularyRow({ word, starred, awaitingQuest
     {!watching && <>
       <td className="vocabulary-browser__category">{vocabularyCategory(word.pos)}</td>
       <td className="vocabulary-browser__subcategory">{verbType(word) ?? "—"}</td>
-      <td className="vocabulary-browser__frequency">{word.count.toLocaleString()}</td>
     </>}
   </tr>;
 });
@@ -118,7 +122,7 @@ export function VocabularyBrowser({
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [view, setView] = useState("all");
-  const [watchingSort, setWatchingSort] = useState(watchingSortDefault);
+  const [watchingSort, setWatchingSort] = useState(defaultSort);
   const activity = useNetflixActivity();
   const starredOnly = view === "starred";
   const watching = view === "netflix";
@@ -169,7 +173,7 @@ export function VocabularyBrowser({
   function sortBy(column) {
     const direction = column === activeSort.column
       ? (activeSort.direction === "ascending" ? "descending" : "ascending")
-      : (column === "frequency" || column === "mastery" ? "descending" : "ascending");
+      : (activityColumns.has(column) || column === "mastery" ? "descending" : "ascending");
     (watching ? setWatchingSort : onColumnSort)({ column, direction });
   }
 
@@ -193,7 +197,7 @@ export function VocabularyBrowser({
       if (requestedStars || (personalSort && !offset)) {
         const preferredIds = requestedStars ? requestedStars.values() : priority;
         const entries = await loadDictionaryEntries(preferredIds, loadDictionary, signal);
-        const words = filterVocabulary(sortVocabulary(entries), settledQuery, category);
+        const words = filterVocabulary(sortVocabularyByColumn(entries, defaultSort), settledQuery, category);
         if (!personalSort) return {
           words: sortVocabularyByColumn(words, activeSort, browserColumns.get(activeSort.column)), nextOffset: null,
         };
@@ -203,11 +207,12 @@ export function VocabularyBrowser({
           const seen = new Set(first.map(word => word.id));
           return { words: [...first, ...words.filter(word => !seen.has(word.id))], nextOffset: null };
         }
-        const rest = await loadDictionary({ query: settledQuery, category }, signal);
+        const rest = await loadDictionary({ query: settledQuery, category,
+          sort: defaultSort.column, direction: defaultSort.direction }, signal);
         return { words: [...first, ...rest.words], nextOffset: rest.nextOffset };
       }
-      return loadDictionary({ query: settledQuery, category, offset,
-        ...(personalSort ? {} : { sort: activeSort.column, direction: activeSort.direction }) }, signal);
+      const { column, direction } = personalSort ? defaultSort : activeSort;
+      return loadDictionary({ query: settledQuery, category, offset, sort: column, direction }, signal);
     }
     void load().then(({ words, nextOffset }) => {
       if (!signal.aborted) setResult(previous => {
@@ -274,12 +279,11 @@ export function VocabularyBrowser({
               const direction = activeSort.column === column ? activeSort.direction : undefined;
               return <th key={column} scope="col" aria-sort={direction}
                 className={`vocabulary-browser__${column}`}>
-                <button type="button" className="vocabulary-browser__sort" onClick={() => sortBy(column)}
-                  aria-label={column === "frequency" ? "Frequency count" : undefined}
-                  title={column === "frequency" ? "Total occurrences in published subtitles" : undefined}>
+                {!watching && activityColumns.has(column) ? label : <button type="button"
+                  className="vocabulary-browser__sort" onClick={() => sortBy(column)}>
                   <span>{label}</span>
                   <span aria-hidden="true" className="vocabulary-browser__sort-icon" />
-                </button>
+                </button>}
               </th>;
             })}
           </tr></thead>

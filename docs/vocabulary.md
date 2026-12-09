@@ -9,23 +9,24 @@ Vocabulary browsing uses English meanings across all subtitle languages.
 Study the Japanese words alongside kana, rōmaji, grammatical
 category and meanings. In the **Meaning** column, expand **27 more** or a
 similar link below the first definition to see the remaining English glosses,
-one per bullet. **Frequency** counts occurrences in published subtitles.
+one per bullet.
 The column after the star shows each word's **Mastery** as a whole percentage inside
 a progress ring. Words without a score show an em dash.
-When the Yomiru Netflix extension is available in this browser profile, the
-Mastery cell also shows **exposures** and **peeks**. An exposure counts when a
+The **Exposures** and **Peeks** columns follow **Mastery** and show totals from the
+Yomiru Netflix extension in the current browser profile. An exposure counts when a
 word or complete expression appears in a visible Netflix subtitle, including
 when replayed. A peek counts when you open its lookup. **Seen on Netflix** lists
 the terms you encountered, including expressions without a shared dictionary
-entry. The totals stay in this browser profile alongside your practice history.
+entry. In this view you can sort by either count. The totals stay in this browser
+profile alongside your practice history.
 **Due in** shows how long until the next scheduled review, for example
 **9h45m**. Hover over the countdown to see the scheduled date and time.
 When the review is due, the word shows **Due now**. An unscheduled word
 shows a dash.
 **Subcategory** lists the dictionary-backed verb type when available, such as
 Godan, Ichidan or Irregular.
-The browser shows the most frequent words first by default. Select a column
-heading to sort by it, then select it again to reverse the order. **Mastery**
+The browser sorts by Japanese reading by default. Select a heading with sort
+arrows to sort by it, then select it again to reverse the order. **Mastery**
 starts with the highest score and keeps words without a score at the end in both
 directions. **Due in** starts with the earliest due words and keeps
 unscheduled words at the end in both directions. **Japanese** sorts by
@@ -40,8 +41,8 @@ expanded meanings in pages as you scroll and checks encountered forms when you
 enter a search. A spinner appears while results or details load. Sorting by
 mastery or next review applies to all matching words.
 
-On desktop, the Meaning column has the most space. On phones,
-the table shows Mastery, Due in, Japanese, and the first English
+On desktop, the Meaning column has the most space. On phones, the table shows
+Mastery, Exposures, Peeks, Due in, Japanese, and the first English
 meaning. Personal mastery and review dates stay in your browser.
 The vocabulary bar shows the percentage of playable words introduced and
 mastered. Gold marks mastered words, violet marks the other introduced words,
@@ -73,8 +74,7 @@ Open **Review** from the Library for a session across titles. Review queues due
 starred words first, then other words ready for recall, including earlier
 introductions you haven’t answered. It then introduces up to five new starred
 words. To change the priority, use the star next to a word in **Browse words**.
-Frequency is the total number of occurrences in published subtitles. A starred
-word stays starred while it waits for a reviewed subtitle question. Stars
+A starred word stays starred while it waits for a reviewed subtitle question. Stars
 change priority. Your quiz answers establish mastery.
 
 Both modes use the subtitle quiz. Review highlights the word in its source

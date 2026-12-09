@@ -122,22 +122,22 @@ dialog. Place search and category controls together,
 with accessible names and no visible field labels or repeated selection count.
 Show the Vocabulary heading and All words and Starred filters. On desktop, give
 Meaning the most space. On phones, use compact dialog margins and a smaller
-close button. Show the star, Mastery, Due in, Japanese, and Meaning without
-horizontal scrolling. Hide the additional meanings control.
+close button. Show the star, Mastery, Exposures, Peeks, Due in, Japanese, and
+Meaning without horizontal scrolling. Hide the additional meanings control.
 Center the Japanese text and readings in
 their column and vertically center cell contents. Show personal Mastery
 after the star in the first column, with a progress ring around the whole percentage or an em
-dash when there is no score. Put Due in beside Mastery and show compact
-countdowns such as “9h45m”. Show searchable
+dash when there is no score. Put Exposures and Peeks in separate columns after
+Mastery. Make both sortable in Seen on Netflix. Show compact Due in countdowns
+such as “9h45m”. Show searchable
 words with their readings. In the Meaning column, place the “N more” control
 below the short meaning and show one additional gloss per bullet when expanded. Place the
-filterable Category column before Subcategory and Frequency. Show known verb types
-under Subcategory. Give every column header a sort control with arrows next to
-the label at every width. Indicate keyboard
+filterable Category column before Subcategory. Show known verb types under
+Subcategory. Keep arrows next to sortable column labels at every width.
+Indicate keyboard
 focus on the results pane through the header background without outlining the pane.
-Show total occurrences in published subtitles under
-“Frequency” and sort by this column in descending order by default. Omit the
-Rank column and frequency-type selector.
+Default to Japanese reading order. Omit the Frequency and Rank columns and the
+frequency-type selector.
 Keep the Practice history across reloads, search, pagination and gallery
 navigation. Japanese vocabulary and stable word IDs are shared across subtitle
 translations. Keep the vocabulary controls below the hero.

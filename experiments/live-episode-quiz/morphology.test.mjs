@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import wanakana from "../../stremio-web-extension/vendor/wanakana.min.js";
-import { COMMON, VERBAL_NOUN } from "../live-spans/lexicon.mjs";
-import { grammarPeeks, peekCandidates, readingParts as analyzeReading, refineLightVerbBoundaries } from "./morphology.mjs";
+import { COMMON, EXPRESSION, VERBAL_NOUN } from "../live-spans/lexicon.mjs";
+import { grammarPeeks, peekCandidates, readingParts as analyzeReading, refineDestinationVerbs,
+  refineLightVerbBoundaries } from "./morphology.mjs";
 
 const readingParts = (text, tokens, ranked) => analyzeReading(text, tokens, ranked, wanakana.toRomaji);
 const partsOf = group => group.units.flatMap(unit => unit.parts);
@@ -166,6 +167,16 @@ test("keeps an attested particle and handles the inflected question about what t
   ], [{ kind: "word", start: 0, end: 4, lemma: "どうした" }]);
   assert.equal(question.lemma, "どうする");
   assert.equal(question.glossContext, "howToProceed");
+  const [volitional] = readingParts("どうしよう", [prefix[0],
+    { ...prefix[1], segment: "しよ", end: 4 },
+    { segment: "う", lemma: "う", pos: "助動詞", index: 4, end: 5, isWordLike: true },
+  ], [{ kind: "word", start: 0, end: 5, lemma: "どうしよう" }]);
+  assert.equal(volitional.lemma, "どうする");
+  const [manner] = readingParts("こうした", [
+    { ...prefix[0], segment: "こう", lemma: "こう" }, prefix[1],
+    { segment: "た", lemma: "た", pos: "助動詞", index: 3, end: 4, isWordLike: true },
+  ], [{ kind: "word", start: 0, end: 4, lemma: "こうした" }]);
+  assert.equal(manner.lemma, "こうする");
   const [why] = readingParts("どうして", [...prefix,
     { segment: "て", lemma: "て", pos: "助詞", tag: "接続助詞", index: 3, end: 4, isWordLike: true },
   ], [{ kind: "word", start: 0, end: 4, lemma: "どうして" }]);
@@ -261,6 +272,50 @@ test("rechecks an absorbed suru stem after a determiner and protects the indepen
   assert.deepEqual(refineLightVerbBoundaries(text, original, () => [], () => COMMON), original);
 });
 
+test("rechecks a dictionary expression when tokenized as two noun suffixes", () => {
+  const expression = "どうしよう";
+  const original = [
+    { index: 2, end: 5, segment: "どうし", pos: "名詞", tag: "接尾" },
+    { index: 5, end: 7, segment: "よう", pos: "名詞", tag: "接尾" },
+  ];
+  const parsed = [
+    { index: 0, end: 2, segment: "どう", lemma: "どう", pos: "副詞" },
+    { index: 2, end: 4, segment: "しよ", lemma: "する", pos: "動詞" },
+    { index: 4, end: 5, segment: "う", lemma: "う", pos: "助動詞" },
+  ];
+  const tokenize = text => {
+    assert.equal(text, expression);
+    return parsed;
+  };
+  const cue = "💡" + expression;
+  const refined = refineLightVerbBoundaries(cue, original, tokenize, form => form === expression ? EXPRESSION : 0);
+  assert.deepEqual(refined.map(t => [t.index, t.end, t.lemma]), [[2, 4, "どう"], [4, 6, "する"], [6, 7, "う"]]);
+  assert.deepEqual(refineLightVerbBoundaries(cue, original, tokenize, () => 0), original);
+  assert.deepEqual(refineLightVerbBoundaries(cue, original, () => original, () => EXPRESSION), original);
+});
+
+test("rechecks a verb reading after an unmarked destination and preserves its source span", () => {
+  const verb = { index: 2, end: 4, segment: "行っ", lemma: "行う", reading: "おこなっ", pos: "動詞", tag: "自立" };
+  const past = { index: 4, end: 5, segment: "た", lemma: "た", pos: "助動詞" };
+  function tokenize(text) {
+    assert.equal(text, "へ行った");
+    const marker = { index: 0, end: 1, segment: "へ", lemma: "へ", pos: "助詞", tag: "格助詞" };
+    return [marker, { ...verb, index: 1, end: 3, lemma: "行く", reading: "いっ" }];
+  }
+  const destinations = [
+    { index: 0, end: 2, segment: "そこ", pos: "名詞", tag: "代名詞", reading: "そこ" },
+    { index: 0, end: 2, segment: "京都", pos: "名詞", tag: "固有名詞", subtype: "地域" },
+  ];
+  for (const destination of destinations) {
+    const tokens = refineDestinationVerbs(destination.segment + "行った", [destination, verb, past], tokenize);
+    assert.deepEqual(tokens[1], { ...verb, lemma: "行く", reading: "いっ",
+      conjugationType: undefined, conjugationForm: undefined });
+  }
+  const object = { ...destinations[0], segment: "実験", tag: "サ変接続", reading: "じっけん" };
+  const tokens = [object, verb, past];
+  assert.deepEqual(refineDestinationVerbs("実験行った", tokens, tokenize), tokens);
+});
+
 test("word peeks expose the verb group and the conjugation of the whole span", () => {
   const grammar = (verbGroup, lemma, terms) => {
     let offset = 0;
@@ -289,6 +344,17 @@ test("word peeks expose the verb group and the conjugation of the whole span", (
   assert.deepEqual(grammar("Ichidan", "食べる", [
     ["食べ", "一段", "未然形"], ["られる", "一段", "基本形", "られる"],
   ]), ["〜られる form · plain non-past", undefined]);
+});
+
+test("dictionary furigana uses the base reading of an irregular verb", () => {
+  const [word] = readingParts("来た", [
+    { index: 0, end: 1, segment: "来", reading: "き", lemma: "来る", pos: "動詞",
+      conjugationType: "カ変・来ル", conjugationForm: "連用形", isWordLike: true },
+    { index: 1, end: 2, segment: "た", reading: "た", lemma: "た", pos: "助動詞",
+      conjugationType: "特殊・タ", conjugationForm: "基本形", isWordLike: true },
+  ], [{ kind: "word", start: 0, end: 2, lemma: "来る" }]);
+  assert.deepEqual(word.lemmaParts, [{ text: "来", reading: "く" }, { text: "る" }]);
+  assert.equal(word.units[0].romaji, "kita");
 });
 
 test("recognizes bound grammar and keeps similarly spelled lexical uses distinct", () => {

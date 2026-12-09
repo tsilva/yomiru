@@ -8,7 +8,8 @@ import { netflixChatListener } from "./netflix-chat-worker.mjs";
 import { netflixActivityListener } from "./netflix-activity.mjs";
 import { chatOrigin } from "./netflix-chat-config.mjs";
 
-const operations = { analyze: createReadingWindow(lindera, undefined, createMasteryIdentityLookup()), hint: createGlossLookup() };
+const identify = createMasteryIdentityLookup();
+const operations = { analyze: createReadingWindow(lindera, undefined, identify), hint: createGlossLookup(identify) };
 
 chrome.runtime.onMessage.addListener(netflixDictionaryListener(chrome.runtime.id, operations));
 chrome.runtime.onMessage.addListener(netflixCaptureListener(chrome.runtime.id));

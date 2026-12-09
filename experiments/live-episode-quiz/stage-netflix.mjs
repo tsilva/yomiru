@@ -33,11 +33,12 @@ const jobs = [[resolve(root, "fox-outline.svg"), "assets/fox-outline.svg"],
   [resolve(root, "../../web/src/practice-chat-fox.webp"), "assets/practice-chat-fox.webp"],
   [resolve(root, "../../web/src/practice-chat-student.webp"), "assets/practice-chat-student.webp"],
   [resolve(root, "../../web/src/icons/send-fill.svg"), "assets/send-fill.svg"],
+  [resolve(root, "../../web/node_modules/marked/LICENSE"), "assets/marked.LICENSE"],
   [resolve(root, "../../web/lib/netflix-activity-protocol.mjs"), "quiz/netflix-activity-protocol.mjs"],
   [resolve(root, "../../web/lib/netflix-chat-protocol.mjs"), "quiz/netflix-chat-protocol.mjs"]];
 for (const name of ["quiz.css", "netflix.css", "netflix-source.js", "netflix.js", "netflix-worker.mjs", "netflix-dictionary.mjs",
   "netflix-adapter.mjs", "netflix-captions.mjs", "cues.mjs", "player.mjs", "io.mjs", "morphology.mjs", "reader.mjs",
-  "peek-recovery.mjs", "netflix-capture.mjs", "netflix-chat.mjs", "netflix-chat-drawer.mjs", "netflix-chat-worker.mjs", "netflix-activity.mjs"]) {
+  "peek-recovery.mjs", "netflix-capture.mjs", "netflix-chat.mjs", "netflix-chat-worker.mjs", "netflix-activity.mjs"]) {
   jobs.push([resolve(root, name), `quiz/${name}`]);
 }
 for (const name of ["matcher.mjs", "lexicon.mjs", "ranker.mjs"]) {
@@ -82,6 +83,7 @@ try {
     cp(resolve(root, "../../stremio-web-extension/icons"), resolve(candidate, "icons"), copyOptions),
     ...["ipadic", "wasm", "gloss"].map(name => cp(resolve(shared, name), resolve(candidate, `assets/${name}`), copyOptions)),
     stageEnglishGloss(resolve(candidate, "assets")),
+    stageBrowserModule(new URL("./netflix-chat-drawer.mjs", import.meta.url), resolve(candidate, "quiz/netflix-chat-drawer.mjs")),
     stageBrowserModule(new URL("./mastery.mjs", import.meta.url), resolve(candidate, "quiz/mastery.mjs")),
     stageBrowserModule(new URL("./site-mastery.mjs", import.meta.url), resolve(candidate, "quiz/site-mastery.js"), "iife"),
     writeFile(resolve(candidate, "package.json"), '{"private":true,"type":"module"}\n'),

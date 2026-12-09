@@ -27,11 +27,7 @@ function button(name, className, action) {
   return element;
 }
 
-function pronunciationStack({ parts, romaji }) {
-  const written = parts.map(part => part.text).join("");
-  if (!romaji && /\s/u.test(written) && !parts.some(part => part.reading)) return document.createTextNode(written);
-  const stack = make("span", "live-quiz-stack");
-  if (romaji) stack.classList.add("live-quiz-stack--spoken");
+function writtenWithRuby(parts) {
   const spelling = make("span", "live-quiz-written");
   for (const { text, reading } of parts) {
     const piece = make(reading ? "ruby" : "span", "live-quiz-piece");
@@ -39,9 +35,17 @@ function pronunciationStack({ parts, romaji }) {
     if (reading) piece.append(make("rt", null, reading));
     spelling.append(piece);
   }
+  return spelling;
+}
+
+function pronunciationStack({ parts, romaji }) {
+  const written = parts.map(part => part.text).join("");
+  if (!romaji && /\s/u.test(written) && !parts.some(part => part.reading)) return document.createTextNode(written);
+  const stack = make("span", "live-quiz-stack");
+  if (romaji) stack.classList.add("live-quiz-stack--spoken");
   const romanized = make("span", "live-quiz-romaji", romaji);
   romanized.lang = "ja-Latn";
-  stack.append(spelling, romanized);
+  stack.append(writtenWithRuby(parts), romanized);
   return stack;
 }
 
@@ -315,13 +319,16 @@ export function mountEpisodeQuiz({
     captionHint.style.bottom = placeBelow ? "" : `${player.bottom - word.top + gap}px`;
     captionHint.style.setProperty("--quiz-hint-room", `${placeBelow ? below : above}px`);
     captionHint.style.setProperty("--quiz-hint-arrow", `${Math.max(8, Math.min(center - left, width - 8))}px`);
+    hintBody.tabIndex = hintBody.scrollHeight > hintBody.clientHeight ? 0 : -1;
   }
 
   function updateRing(ring, value) {
-    const label = value === undefined ? "Mastery unavailable" : `Mastery ${value}%`;
-    ring.children[0].textContent = value === undefined ? "" : `${value}%`;
-    ring.style.setProperty("--quiz-word-mastery", `${value ?? 0}%`);
-    ring.title = label;
+    const percent = value ?? 0;
+    const score = `${percent}%`;
+    const label = `Mastery ${score}`;
+    ring.children[0].textContent = score;
+    ring.style.setProperty("--quiz-word-mastery", score);
+    ring.title = percent === 0 ? score : label;
     ring.setAttribute("aria-label", label);
   }
 
@@ -335,8 +342,8 @@ export function mountEpisodeQuiz({
     if (hintMastery) updateRing(hintMastery, masteryScore?.(visibleLookups.get(hintAnchor)?.identity));
   }
 
-  async function peekWord(anchor, group, written) {
-    const { lemma, type, glossContext, glossForm, components, prohibitionVerb, masteryIdentity } = group;
+  async function peekWord(anchor, group) {
+    const { lemma, lemmaParts, type, form, glossContext, glossForm, components, prohibitionVerb, masteryIdentity, masteryReading } = group;
     const sameWord = hintAnchor === anchor;
     clearHint();
     if (sameWord) return;
@@ -345,29 +352,45 @@ export function mountEpisodeQuiz({
     anchor.setAttribute("aria-expanded", "true");
     const request = selectedHint;
     const header = make("div", "live-quiz-hint-header");
-    const mastery = make("span", "live-quiz-hint-mastery");
-    const score = make("span");
-    mastery.setAttribute("role", "img");
-    score.setAttribute("aria-hidden", "true");
-    mastery.append(score);
-    hintMastery = mastery;
-    updateRing(mastery, masteryScore?.(masteryIdentity));
-    const grammar = make("span", null, type);
-    header.append(grammar, mastery);
+    const properName = type === "Proper name";
+    const verb = type === "Verb" || type?.endsWith(" verb");
+    const conjugation = form === "Plain past" ? "Plain past (た-form)" : form === "Dictionary form" ? "Plain non-past" : form;
+    const grammar = make("span", null, verb && conjugation ? `${type} · ${conjugation}` : type);
+    header.append(grammar);
+    const mastery = properName ? null : make("span", "live-quiz-hint-mastery");
+    if (mastery) {
+      const score = make("span");
+      mastery.setAttribute("role", "img");
+      score.setAttribute("aria-hidden", "true");
+      mastery.append(score);
+      hintMastery = mastery;
+      updateRing(mastery, masteryScore?.(masteryIdentity));
+      header.append(mastery);
+    }
     const meaning = make("strong", "live-quiz-hint-meaning", "…");
     meaning.lang = "en";
-    const verb = type === "Verb" || type?.endsWith(" verb");
-    const dictionaryForm = verb && lemma !== written.normalize("NFKC")
-      ? make("span", "live-quiz-hint-lemma", lemma) : null;
-    if (dictionaryForm) dictionaryForm.lang = "ja";
-    hintBody.replaceChildren(header, ...(dictionaryForm ? [dictionaryForm] : []), meaning);
+    const dictionary = verb && make("div", "live-quiz-hint-dictionary");
+    const dictionaryMeanings = verb && make("span", "live-quiz-hint-definitions");
+    captionHint.classList.toggle("live-quiz-hint--verb", verb);
+    if (properName) {
+      hintBody.replaceChildren(header);
+    } else if (verb) {
+      const spelling = writtenWithRuby(lemmaParts ?? [{ text: lemma }]);
+      spelling.classList.add("live-quiz-hint-lemma");
+      spelling.lang = "ja";
+      dictionaryMeanings.lang = "en";
+      dictionary.append(make("span", "live-quiz-hint-label", "Dictionary form"), spelling, dictionaryMeanings);
+      hintBody.replaceChildren(header, dictionary, meaning);
+    } else hintBody.replaceChildren(header, meaning);
     captionHint.hidden = false;
+    hintBody.scrollTop = 0;
     const tracked = io.recordActivity && activityTerm(group);
     if (tracked) io.recordActivity("peek", [tracked]);
     placeHint();
+    if (properName) return;
     let glosses, formGloss, componentGlosses, masteryValue;
     try { ({ glosses, formGloss, componentGlosses, mastery: masteryValue } =
-      await io.hint({ lemma, type, glossContext, glossForm, components, prohibitionVerb })); }
+      await io.hint({ lemma, type, glossContext, glossForm, components, prohibitionVerb, ...(verb && { reading: masteryReading }) })); }
     catch { /* Leave a clear result when the dictionary is unavailable. */ }
     const definitions = glosses?.slice(0, 2).join(" · ");
     const activityMeaning = definitions || formGloss || componentGlosses?.map(item => item.gloss).join(" · ");
@@ -375,6 +398,15 @@ export function mountEpisodeQuiz({
     if (request !== selectedHint) return;
     if (!masteryScore && Number.isFinite(masteryValue) && masteryValue >= 0 && masteryValue <= 100) {
       updateRing(mastery, Math.round(masteryValue));
+    }
+    if (verb && glosses?.length) {
+      dictionaryMeanings.textContent = glosses.slice(0, 3).join(", ");
+      meaning.hidden = !formGloss;
+    }
+    if (verb && formGloss) {
+      const context = make("div", "live-quiz-hint-context");
+      context.append(make("span", "live-quiz-hint-label", "In this line"), meaning);
+      hintBody.replaceChildren(header, dictionary, context);
     }
     meaning.textContent = formGloss || definitions || (componentGlosses?.length ? "" : "Meaning unavailable");
     if (componentGlosses?.length) meaning.lang = "";
@@ -461,11 +493,13 @@ export function mountEpisodeQuiz({
       const stacks = group.units.map(pronunciationStack);
       if (!group.lemma) return stacks;
       const written = group.units.flatMap(unit => unit.parts).map(part => part.text).join("");
-      const lookup = button("", "live-quiz-word", () => void peekWord(lookup, group, written));
+      const lookup = button("", "live-quiz-word", () => void peekWord(lookup, group));
       lookup.setAttribute("aria-expanded", "false");
       lookup.setAttribute("aria-controls", captionHint.id);
       lookup.setAttribute("aria-label", written);
-      if (group.masteryIdentity) visibleLookups.set(lookup, { identity: group.masteryIdentity, written });
+      if (group.masteryIdentity && group.type !== "Proper name") {
+        visibleLookups.set(lookup, { identity: group.masteryIdentity, written });
+      }
       lookup.append(...stacks);
       return lookup;
     });

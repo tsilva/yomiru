@@ -115,36 +115,33 @@ body:has(.vocabulary-browser[open]) { overflow: hidden; }
 .vocabulary-browser__star[aria-pressed="true"] { color: #ffd25f; }
 .vocabulary-browser__star[aria-pressed="true"] svg { fill: currentColor; }
 .vocabulary-browser thead .vocabulary-browser__mastery { width: 8.5%; }
+.vocabulary-browser thead .vocabulary-browser__exposures { width: 10%; }
+.vocabulary-browser thead .vocabulary-browser__peeks { width: 7%; }
 .vocabulary-browser thead .vocabulary-browser__next-review { width: 8%; }
 .vocabulary-browser thead .vocabulary-browser__japanese { width: 17%; }
 .vocabulary-browser thead .vocabulary-browser__category { width: 10%; }
 .vocabulary-browser thead .vocabulary-browser__subcategory { width: 12%; }
-.vocabulary-browser thead .vocabulary-browser__frequency { width: 11%; }
 .vocabulary-browser tbody .vocabulary-browser__subcategory { color: #ded8eb; }
-.vocabulary-browser th:last-child, .vocabulary-browser td:last-child { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .vocabulary-browser tbody tr + tr > * { border-top: 1px solid #393143; }
 .vocabulary-browser tbody th span { font-size: 17px; }
 .vocabulary-browser small { display: block; font-weight: 400; }
 .vocabulary-browser small, .vocabulary-browser em { color: #c6c4d0; }
-.vocabulary-browser :is(.vocabulary-browser__mastery, .vocabulary-browser__next-review, .vocabulary-browser__review) {
+.vocabulary-browser :is(.vocabulary-browser__mastery, .vocabulary-browser__exposures, .vocabulary-browser__peeks,
+  .vocabulary-browser__next-review, .vocabulary-browser__review) {
   font-variant-numeric: tabular-nums;
 }
 @media (min-width: 641px) {
   .vocabulary-browser :is(.vocabulary-browser__mastery, .vocabulary-browser__next-review,
-    .vocabulary-browser__review, .vocabulary-browser__category, .vocabulary-browser__subcategory,
-    .vocabulary-browser__frequency) {
+    .vocabulary-browser__review, .vocabulary-browser__category, .vocabulary-browser__subcategory) {
     padding-inline: 8px;
   }
 }
-.vocabulary-browser .vocabulary-browser__mastery { text-align: center; }
-.vocabulary-browser td.vocabulary-browser__mastery { vertical-align: middle; }
-.vocabulary-browser__activity { display: grid; gap: 1px; margin-block-start: 4px; font-size: .75rem; line-height: 1.15; }
-.vocabulary-browser__activity small { font-size: inherit; overflow-wrap: normal; }
-.vocabulary-browser__watching thead .vocabulary-browser__mastery { width: 18%; }
-.vocabulary-browser__watching thead .vocabulary-browser__japanese { width: 27%; }
-.vocabulary-browser__watching th:last-child, .vocabulary-browser__watching td:last-child {
-  text-align: left; white-space: normal;
+.vocabulary-browser :is(.vocabulary-browser__mastery, .vocabulary-browser__exposures, .vocabulary-browser__peeks) {
+  text-align: center;
+  vertical-align: middle;
 }
+.vocabulary-browser__watching thead .vocabulary-browser__mastery { width: 12%; }
+.vocabulary-browser__watching thead .vocabulary-browser__japanese { width: 24%; }
 .vocabulary-browser td.vocabulary-browser__review { vertical-align: middle; }
 .vocabulary-browser__review { font-size: .9em; color: #ded8eb; text-wrap: balance; }
 .vocabulary-browser__review time { overflow-wrap: normal; }
@@ -218,26 +215,40 @@ body:has(.vocabulary-browser[open]) { overflow: hidden; }
   .vocabulary-browser__controls label:has(select)::after { inset-inline-end: 10px; }
   .vocabulary-browser table { font-size: 14px; }
   .vocabulary-browser th, .vocabulary-browser td { padding-inline: 3px; vertical-align: middle; }
-  .vocabulary-browser thead .vocabulary-browser__mastery { width: 16%; }
-  .vocabulary-browser thead .vocabulary-browser__next-review { width: 16%; }
-  .vocabulary-browser thead .vocabulary-browser__japanese { width: 24%; }
-  .vocabulary-browser__watching thead .vocabulary-browser__mastery { width: 25%; }
-  .vocabulary-browser__watching thead .vocabulary-browser__japanese { width: 29%; }
+  .vocabulary-browser .vocabulary-browser__star-cell, .vocabulary-browser__star { width: 32px; }
+  .vocabulary-browser thead .vocabulary-browser__mastery { width: 44px; }
+  .vocabulary-browser thead .vocabulary-browser__exposures { width: 60px; }
+  .vocabulary-browser thead .vocabulary-browser__peeks { width: 42px; }
+  .vocabulary-browser thead .vocabulary-browser__next-review { width: 44px; }
+  .vocabulary-browser thead .vocabulary-browser__japanese { width: 19%; }
+  .vocabulary-browser__watching thead .vocabulary-browser__japanese { width: 24%; }
   .vocabulary-browser :is(.vocabulary-browser__category, .vocabulary-browser__subcategory,
-    .vocabulary-browser__frequency, .vocabulary-browser__meanings) { display: none; }
+    .vocabulary-browser__meanings) { display: none; }
   .vocabulary-browser thead .vocabulary-browser__japanese, .vocabulary-browser tbody th { text-align: center; }
   .vocabulary-browser tbody th small { font-size: 11px; }
-  .vocabulary-browser__sort { gap: 2px; font-size: 11px; }
+  .vocabulary-browser thead { font-size: 11px; }
+  .vocabulary-browser__sort { gap: 2px; }
   .vocabulary-browser__sort-icon::before { border-width: 0 2.5px 3px; }
   .vocabulary-browser__sort-icon::after { border-width: 3px 2.5px 0; }
 }
 @media (max-width: 420px) {
+  .vocabulary-browser .vocabulary-browser__star-cell, .vocabulary-browser__star { width: 28px; }
+  .vocabulary-browser thead .vocabulary-browser__mastery { width: 40px; }
+  .vocabulary-browser thead .vocabulary-browser__exposures { width: 54px; }
+  .vocabulary-browser thead .vocabulary-browser__peeks { width: 34px; }
+  .vocabulary-browser thead .vocabulary-browser__next-review { width: 38px; }
+  .vocabulary-browser thead .vocabulary-browser__japanese { width: 17%; }
+  .vocabulary-browser__watching thead .vocabulary-browser__exposures { width: 60px; }
+  .vocabulary-browser__watching thead .vocabulary-browser__japanese { width: 24%; }
   .vocabulary-browser tbody td { font-size: 13px; }
   .vocabulary-browser tbody .vocabulary-browser__review { font-size: 11px; }
-  .vocabulary-browser .vocabulary-browser__sort { font-size: 10px; }
+  .vocabulary-browser thead { font-size: 10px; }
   .vocabulary-browser__mastery small { font-size: 11px; }
 }
 @media (max-width: 360px) {
+  .vocabulary-browser thead .vocabulary-browser__exposures { width: 51px; }
+  .vocabulary-browser__watching thead .vocabulary-browser__exposures { width: 57px; }
   .vocabulary-browser th, .vocabulary-browser td { padding-inline: 2px; }
-  .vocabulary-browser .vocabulary-browser__sort { font-size: 9px; gap: 1px; }
+  .vocabulary-browser thead { font-size: 9px; }
+  .vocabulary-browser .vocabulary-browser__sort { gap: 1px; }
 }

@@ -1,6 +1,6 @@
 const WORD = 1;
 export const COMMON = 2;
-const EXPRESSION = 4;
+export const EXPRESSION = 4;
 const FUNCTION = 8;
 const ICHIDAN = 16;
 const GODAN = 32;
@@ -103,7 +103,16 @@ function endings() {
   teForms("て", "た", "る", KURU);
   for (const suffix of [...polite, "よう", "て", "た", "たら", "たり"]) add("き" + suffix, "くる", KURU);
   for (const suffix of negative) add("こ" + suffix, "くる", KURU);
-  return byLastCharacter;
+  return new Map([...byLastCharacter].map(([last, rules]) => {
+    const single = rules.filter(({ suffix }) => suffix.length === 1);
+    const previousCharacters = new Set(rules.map(({ suffix }) => suffix.at(-2)));
+    previousCharacters.delete(undefined);
+    // Include one-character suffixes in each bucket and preserve precedence on ties.
+    const byPrevious = new Map([...previousCharacters].map(previous => [
+      previous, rules.filter(({ suffix }) => suffix.length === 1 || suffix.at(-2) === previous),
+    ]));
+    return [last, { single, byPrevious }];
+  }));
 }
 
 const rules = endings();
@@ -136,7 +145,8 @@ export function createLexicon(index) {
     if (best?.common && !functionLike && flags & (verb | ADJECTIVE)) return best;
     let bestEvidence = best?.kind === "expression" ? (best.common ? 9 : 5)
       : best?.kind === "word" ? (best.common ? 7 : 4) : 0;
-    for (const rule of rules.get(spelling.at(-1)) ?? []) {
+    const endings = rules.get(spelling.at(-1));
+    for (const rule of endings?.byPrevious.get(spelling.at(-2)) ?? endings?.single ?? []) {
       if (!spelling.endsWith(rule.suffix)) continue;
       const stem = spelling.slice(0, -rule.suffix.length);
       if (rule.stem && !stem.endsWith(rule.stem)) continue;

@@ -13,8 +13,9 @@ directly under each word or particle with a known pronunciation. The compact
 answer grid appears above the Japanese subtitle, with replay beside the line.
 The Japanese subtitle stays anchored as the question opens and closes. Click
 an underlined word or expression to see its meaning. The lookup places the
-word type or verb class above the meaning, with a separate line for a verb's
-dictionary form when it differs from the subtitle. The mastery ring is empty
+word type or verb class above the meaning, with a separate section for the
+verb's dictionary form and meanings. Proper-name lookups show only the
+**Proper name** label. For other lookups, the mastery ring shows **0%**
 when no score is available. The extension currently keeps website Practice
 history separate. Click the word again or click outside to close the lookup.
 The quiz includes short dialogue and prefers answer choices of the
@@ -105,17 +106,17 @@ Chat fills a column beside the player on wide windows and sits below the player
 on narrow windows. The whole picture fits in the remaining space. Send with the
 paper-plane button in the message field or press Enter. Use Shift+Enter for a
 new line. Opening chat pauses Netflix. Use the player controls to resume. Typing
-in chat leaves the player shortcuts alone. Your avatar
-and the playback timestamp appear beside each message you send. While Yomiru is
+in chat leaves the player shortcuts alone and keeps focus when the controls hide.
+Your avatar and the playback timestamp appear beside each message you send. While Yomiru is
 thinking, the fox appears beside three dots in the conversation. Yomiru can retrieve nearby
 subtitle lines, including the last line when you ask during a gap, or look up
 another time range when your question needs it. Subtitle files stay in the
 extension. Only the requested excerpts are sent to the Yomiru chat API.
 Closing the drawer keeps the current conversation. Reloading Netflix or moving
 to another title starts a fresh chat. The tutor sees the complete conversation
-shown in the drawer, up to 24 exchanges or the request size limit. Replies
-appear as they arrive. A clear question about the current line includes its
-short excerpt on the first request.
+shown in the drawer, up to 24 exchanges or the request size limit. Replies show
+Markdown formatting as they arrive. A clear question about the current line
+includes its short excerpt on the first request.
 
 The staged extension uses the hosted Yomiru chat API by default. The hosted
 chat model must support function calls. To develop
@@ -129,15 +130,22 @@ Yomiru pairs and quizzes on the captions in memory. The Chrome extension service
 worker uses Lindera/IPADIC for furigana and JMdict for word hints. Japanese
 captions and word peeks work when the subtitle pairing produces too few
 eligible quiz lines. The open lookup outlines its full subtitle span in lavender,
-including the readings.
+including the readings. Verb lookups show the known class and conjugation, the
+dictionary form with furigana where available, and up to three dictionary
+meanings. When the dictionary can supply a gloss for the conjugated form, it
+appears below the divider under **In this line**.
+For kana-only ichidan いる, the hint defaults to the presence sense (居る).
+For example, いない shows “isn’t here / there.” A kanji spelling such as 射る
+keeps its own dictionary meaning.
 
 Open `https://yomiru.tsilva.eu` in the same browser profile to load previously
 saved mastery. The extension reads the website's progress in one local batch
 when the page opens or you leave it for the player. It keeps the latest
 snapshot between sessions and reuses it across cues and episodes. The lookup
-ring and dotted word underlines turn gold as each score rises. Words without a
-saved score or a supported dictionary match keep the default dots and an empty
-ring. All progress stays in this browser profile.
+ring and dotted word underlines turn gold as each score rises. Vocabulary without
+a saved score or a supported dictionary match shows **0%** with the default dots.
+Proper names always use the default dots.
+All progress stays in this browser profile.
 
 With a version 2 ranker, peeks can also cover compounds, names, quantities,
 and contractions that span multiple tokenizer units. For a compound without a
@@ -147,7 +155,9 @@ numbered labels, and expressive kana spellings with a common dictionary form.
 Version 4 recognizes more multiword grammar expressions and weighs evidence for
 keeping adjacent dictionary words separate. It keeps attached verb forms such
 as 触らないで and light-verb inflections such as 連絡させていた in one lookup.
-Common adverbial expressions and standalone ordinals can also stay together.
+Common adverbial expressions and standalone numbers with modifiers such as
+第, 約, and 計 can also stay together. The parser uses the tokenizer's
+bound-verb tag to recognize more auxiliaries following a te-form.
 For kana nouns after a determiner, the parser can recover a boundary when the
 original token absorbs the first character of an independently verified する
 form. Version 4 also groups compact, dictionary-backed adjectival nouns with
@@ -162,6 +172,16 @@ spelling and reading. Lookup can recover a dictionary form for a verb such as
 泳げる when a matching base is supported, and for a pronoun written in katakana
 such as ボク. Where a pronoun can refer to either a person or a thing, its hint
 covers both uses.
+
+An unmarked place name or directional pronoun can help the tokenizer resolve
+an ambiguous verb reading. In 京都行った, the place favors 行く, while
+実験を行った still uses 行う. The cue keeps its original spelling.
+
+Names and attached honorifics can have separate lookups. The tokenizer's
+name-suffix tag identifies forms such as さん, ちゃん, 君, 様, 殿, and 氏 and
+provides their readings. An unfamiliar katakana word can also be recognized as
+a likely name in this setting. Ordinary expressions such as 赤ちゃん and
+お客さん keep their own lookups.
 
 The extension reads supported WebVTT or TTML text profiles offered to the
 current watch session. If Yomiru cannot load Japanese text, click the sad fox
@@ -180,7 +200,7 @@ record. Captures contain the Netflix watch ID, original Japanese text track
 and parsed timed cues. Furigana is kept in `ruby` ranges with UTF-16 offsets
 into the written cue.
 
-The [parser research skill](../../.codex/skills/yomiru_research-parser/SKILL.md)
+The [parser research skill](../../.agents/skills/yomiru_research-parser/SKILL.md)
 imports new records from this checkout's unpacked extension in Chrome's chosen
 macOS profile. It keeps source captures, reviewed references and results in
 `.local/parser-research/`. On macOS, the importer needs Snappy headers and

@@ -257,7 +257,7 @@
         showEnglishInWatch: false,
         mountChat(options) {
           session.chatDrawer = netflixChatDrawer({
-            ...options, chat, avatarUrl: runtime.getURL("assets/practice-chat-fox.webp"),
+            ...options, chat, player, avatarUrl: runtime.getURL("assets/practice-chat-fox.webp"),
             learnerAvatarUrl: runtime.getURL("assets/practice-chat-student.webp"),
             sendIconUrl: runtime.getURL("assets/send-fill.svg"),
           });

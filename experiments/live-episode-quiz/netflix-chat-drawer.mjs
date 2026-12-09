@@ -1,4 +1,5 @@
 import { isTime, maxQuestionLength } from "./netflix-chat-protocol.mjs";
+import { formatNetflixChatMarkdown } from "../../web/src/netflix-chat-markdown.mjs";
 
 function make(tag, className, text) {
   const element = document.createElement(tag);
@@ -23,7 +24,7 @@ function formatTime(seconds) {
   return hours ? `${hours}:${two(minutes)}:${two(rest)}` : `${two(minutes)}:${two(rest)}`;
 }
 
-export function netflixChatDrawer({ chat, avatarUrl, learnerAvatarUrl, sendIconUrl, media, onClose, signal }) {
+export function netflixChatDrawer({ chat, avatarUrl, learnerAvatarUrl, sendIconUrl, media, player, onClose, signal }) {
   const element = make("aside", "live-chat");
   element.id = "yomiru-live-chat";
   element.setAttribute("aria-label", "Chat with Yomiru");
@@ -58,10 +59,13 @@ export function netflixChatDrawer({ chat, avatarUrl, learnerAvatarUrl, sendIconU
   element.append(closeButton, transcript, status, form);
 
   let history = chat.load(), pending;
+  let keepComposerFocus = false;
 
   function replyBubble(text) {
     const bubble = make("div", "live-chat-reply-content");
-    bubble.append(chatAvatar(avatarUrl, "Yomiru"), make("p", "live-chat-text", text));
+    const body = make("div", "live-chat-text live-chat-markdown");
+    body.innerHTML = formatNetflixChatMarkdown(text);
+    bubble.append(chatAvatar(avatarUrl, "Yomiru"), body);
     return bubble;
   }
 
@@ -104,7 +108,7 @@ export function netflixChatDrawer({ chat, avatarUrl, learnerAvatarUrl, sendIconU
     const hasText = Boolean(reply.trim());
     thinking.hidden = hasText;
     partialReply.hidden = !hasText;
-    partialText.textContent = reply;
+    partialText.innerHTML = formatNetflixChatMarkdown(reply);
     const feedback = hasText ? "" : "Yomiru is thinking…";
     if (status.textContent !== feedback) status.textContent = feedback;
     if (follow) transcript.scrollTop = transcript.scrollHeight;
@@ -138,6 +142,23 @@ export function netflixChatDrawer({ chat, avatarUrl, learnerAvatarUrl, sendIconU
     }
   }, { signal });
   input.addEventListener("input", updateSend, { signal });
+  input.addEventListener("focus", () => { keepComposerFocus = true; }, { signal });
+  input.addEventListener("blur", () => {
+    if (!keepComposerFocus || element.hidden) return;
+    requestAnimationFrame(() => {
+      if (signal.aborted || !keepComposerFocus || element.hidden || !document.hasFocus()) return;
+      const focused = document.activeElement;
+      if (element.contains(focused)) return;
+      // The player can take focus when its native controls disappear.
+      if (!focused || focused === document.body || focused === document.documentElement || player?.contains(focused)) {
+        input.focus({ preventScroll: true });
+      }
+    });
+  }, { signal });
+  document.addEventListener("pointerdown", event => {
+    if (event.target !== input) keepComposerFocus = false;
+  }, { capture: true, signal });
+  window.addEventListener("blur", () => { keepComposerFocus = false; }, { signal });
   closeButton.addEventListener("click", onClose, { signal });
   render();
 
@@ -145,6 +166,7 @@ export function netflixChatDrawer({ chat, avatarUrl, learnerAvatarUrl, sendIconU
     element,
     handleKeydown(event) {
       if (event.isComposing) return;
+      if (event.key === "Tab") keepComposerFocus = false;
       if (event.key === "Escape") {
         event.preventDefault();
         onClose();
@@ -158,6 +180,9 @@ export function netflixChatDrawer({ chat, avatarUrl, learnerAvatarUrl, sendIconU
       transcript.scrollTop = transcript.scrollHeight;
       input.focus({ preventScroll: true });
     },
-    hide() { element.hidden = true; },
+    hide() {
+      keepComposerFocus = false;
+      element.hidden = true;
+    },
   };
 }

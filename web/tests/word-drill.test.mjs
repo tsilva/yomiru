@@ -60,6 +60,8 @@ test("dictionary matches voiced kana and exposes seeded entries without subtitle
     const request = input => readDictionaryRequest({ mode: "dictionary", publication, ...input });
     const initial = await readPostgresDictionary(sql, request({}));
     assert.deepEqual(initial.words.map(word => word.id), ["visible", "rare"]);
+    const alphabetical = await readPostgresDictionary(sql, request({ sort: "japanese", direction: "ascending" }));
+    assert.deepEqual(alphabetical.words.map(word => word.id), ["rare", "visible"]);
     const result = await readPostgresDictionary(sql, request({ query: "しげる" }));
     assert.deepEqual(result.words.map(({ id, count }) => [id, count]), [["rare", 0]]);
     const byIds = await readPostgresDictionary(sql, request({ ids: ["rare"] }));

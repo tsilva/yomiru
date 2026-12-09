@@ -1,5 +1,5 @@
 import { createSpanMatcher } from "../live-spans/matcher.mjs";
-import { COMMON, godanPotentialBase, VERBAL_NOUN } from "../live-spans/lexicon.mjs";
+import { COMMON, EXPRESSION, godanPotentialBase, VERBAL_NOUN } from "../live-spans/lexicon.mjs";
 
 const symbols = new Set(["補助記号", "記号", "空白"]);
 const predicates = new Set(["動詞", "形容詞"]);
@@ -35,12 +35,12 @@ function segmentsFor(text, tokens) {
     offsets.set(bytes, characters);
   }
   return tokens.map(({ byteStart, byteEnd, details, surface }) => {
-    const [pos, tag, , , conjugationType, conjugationForm] = details;
+    const [pos, tag, subtype, , conjugationType, conjugationForm] = details;
     const index = offsets.get(byteStart), end = offsets.get(byteEnd);
     if (index === undefined || end === undefined) throw new Error("Japanese token offsets do not align");
     const lemma = value(details[6]) ?? surface;
     const reading = hiragana(value(details[7]) ?? "");
-    return { index, end, segment: text.slice(index, end), pos, tag, lemma, reading,
+    return { index, end, segment: text.slice(index, end), pos, tag, subtype, lemma, reading,
       conjugationType: value(conjugationType), conjugationForm: value(conjugationForm),
       isWordLike: !symbols.has(pos) && Boolean(surface.trim()) };
   });
@@ -80,6 +80,20 @@ export function refineLightVerbBoundaries(text, tokens, tokenize, flags) {
         continue;
       }
     }
+    if (token.pos === "名詞" && token.tag === "接尾" && ending?.pos === "名詞" && ending.tag === "接尾"
+        && token.end === ending.index) {
+      const written = text.slice(token.index, ending.end);
+      if (kana.test(written) && (flags(written) & EXPRESSION)) {
+        const parts = tokenize(written);
+        const [adverb, verb] = parts;
+        if (adverb?.pos === "副詞" && lightVerb(verb)
+            && parts.slice(2).every((part, j) => attachesToPredicate(parts[j + 1], part))) {
+          result.push(...parts.map(part => ({ ...part, index: part.index + token.index, end: part.end + token.index })));
+          i++;
+          continue;
+        }
+      }
+    }
     result.push(token);
   }
   return result;
@@ -94,13 +108,39 @@ export function attachesToPredicate(previous, token) {
     || (teConnector(previous) && /^(?:いる|居る)$/u.test(token.lemma)));
 }
 
-function wordGrammar(term, [head, ...tail]) {
+export function refineDestinationVerbs(text, tokens, tokenize) {
+  return tokens.map((token, index) => {
+    const previous = tokens[index - 1];
+    if (token.pos !== "動詞" || token.tag !== "自立" || previous?.end !== token.index
+        || previous.pos !== "名詞") return token;
+    const destination = previous.subtype === "地域" || (previous.tag === "代名詞"
+      && /^(?:[こそど]こ|あそこ|[こそあど]ちら|[こそあど]っち|いずこ)$/u.test(previous.reading ?? ""));
+    if (!destination) return token;
+
+    // Test the reading with an explicit destination particle outside the source cue.
+    const following = tokens[index + 1];
+    const end = following?.index === token.end && attachesToPredicate(token, following) ? following.end : token.end;
+    const [marker, verb] = tokenize("へ" + text.slice(token.index, end));
+    if (marker?.tag !== "格助詞" || verb?.pos !== "動詞" || verb.tag !== token.tag
+        || verb.segment !== token.segment || verb.lemma === token.lemma || !verb.reading) return token;
+    return { ...token, lemma: verb.lemma, reading: verb.reading,
+      conjugationType: verb.conjugationType, conjugationForm: verb.conjugationForm };
+  });
+}
+
+function wordGrammar(term, covered) {
+  const [head, ...tail] = covered;
   if (term.recovery === "name") return { type: "Proper name" };
+  if (term.recovery === "honorific") return { type: "Honorific suffix" };
   if (term.recovery === "katakana") return { type: "Katakana term" };
   if (term.recovery === "abbreviation") return { type: "Abbreviation" };
   if (term.recovery === "quantity") return { type: "Number and counter" };
   if (["compound", "affix", "numberedNoun"].includes(term.recovery)) return { type: "Compound" };
-  if (term.recovery === "verbalNoun") return { type: "Suru verb" };
+  if (term.recovery === "verbalNoun") {
+    const verb = covered.findIndex(token => token.pos === "動詞" && token.lemma === "する");
+    const grammar = verb < 0 ? {} : wordGrammar({ lemma: "する" }, covered.slice(verb));
+    return { ...grammar, type: "Suru verb" };
+  }
   if (term.recovery === "verbChain" && !term.completePredicate) return { type: "Verb phrase" };
   if (term.recovery === "construction") return { type: "Grammar expression" };
   if (term.recovery === "adjective") return { type: "Na-adjective", form: "Attributive form" };
@@ -262,7 +302,8 @@ export async function loadAnalyzer(asset, load, module) {
   };
   const tokenize = text => segmentsFor(text, tokenizer.tokenize(text));
   return function analyze(text) {
-    const tokens = refineLightVerbBoundaries(text, tokenize(text), tokenize, flags);
+    const boundaries = refineLightVerbBoundaries(text, tokenize(text), tokenize, flags);
+    const tokens = refineDestinationVerbs(text, boundaries, tokenize);
     const lexical = match(text, tokens);
     return { tokens, selected: lexical.selected, candidates: lexical.candidates.concat(morphologySpans(tokens)), flags };
   };
@@ -346,8 +387,15 @@ function dictionaryReading(lemma, covered, written, isPotential) {
     const reading = covered.map(token => token.reading || hiragana(token.segment)).join("");
     return kana.test(reading) ? reading : undefined;
   }
+  if (lemma.endsWith("する")) {
+    const verb = covered.findIndex(token => token.pos === "動詞" && token.lemma === "する");
+    const prefix = covered.slice(0, verb);
+    if (verb > 0 && prefix.map(token => token.segment).join("") === lemma.slice(0, -2)
+        && prefix.every(token => token.reading)) return `${prefix.map(token => token.reading).join("")}する`;
+  }
   // Recover the base reading from an inflected token with the same written stem.
   const head = covered[0];
+  if (lemma === "来る" && head.conjugationType?.startsWith("カ変")) return "くる";
   if ((!isPotential && head.lemma !== lemma) || !head.reading) return;
   const stem = head.segment.replace(/[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u, "");
   const ending = hiragana(head.segment.slice(stem.length));
@@ -363,9 +411,12 @@ function lookupLemma(term, covered, written, flags) {
   if (term.grammar) return term.lemma;
   if (covered.length === 1 && head.pos === "助詞" && written === head.lemma
       && term.inflected && flags(written)) return head.lemma;
-  if (written === "どうしよう" || (head.pos === "副詞" && head.lemma === "どう" && second?.pos === "動詞"
-      && second.lemma === "する" && !covered.some(teConnector)
-      && covered.every((token, i) => i <= 1 || attachesToPredicate(covered[i - 1], token)))) return "どうする";
+  if (head.pos === "副詞" && second?.pos === "動詞" && second.lemma === "する") {
+    const base = head.lemma + second.lemma;
+    const mannerDeictic = /^(?:[こそど]う|ああ)$/u.test(head.lemma);
+    if ((mannerDeictic || flags(base)) && !covered.some(teConnector)
+        && covered.slice(2).every((token, i) => attachesToPredicate(covered[i + 1], token))) return base;
+  }
   if (term.lemma !== written) return term.lemma;
   if (covered.length === 1 && head.pos === "名詞" && head.tag !== "固有名詞") {
     return katakanaPronouns.get(written) ?? term.lemma;
@@ -416,7 +467,8 @@ export function readingParts(text, tokens, ranked, toRomaji, includeMasteryReadi
     }
     const glossContext = term.glossContext ?? (lemma === "どうする" ? "howToProceed"
       : contextualGrammar(covered, ends.get(term.start), starts.get(term.end), ends));
-    const masteryReading = includeMasteryReading && !glossContext && !term.grammar
+    const verb = (grammar.type === "Verb" || grammar.type?.endsWith(" verb")) && !glossContext;
+    const dictionaryPronunciation = (includeMasteryReading || verb) && !glossContext && !term.grammar
       ? (normalizedPronoun ? hiragana(written) : dictionaryReading(lemma, covered, written, potential)) : undefined;
     let components = term.glossComponents;
     if (["compound", "affix", "quantity", "numberedNoun"].includes(term.recovery)) {
@@ -427,10 +479,11 @@ export function readingParts(text, tokens, ranked, toRomaji, includeMasteryReadi
     result.push({
       lemma, ...grammar,
       ...(normalizedPronoun && { type: "Pronoun" }),
-      ...(glossContext && { type: "Grammar expression", glossContext }),
+      ...(glossContext && { type: term.glossContext ? grammar.type : "Grammar expression", glossContext }),
       ...(components?.length && { components }),
       ...(term.recovery === "prohibition" && { prohibitionVerb: covered[0].lemma }),
-      ...(masteryReading && { masteryReading }),
+      ...(includeMasteryReading && dictionaryPronunciation && { masteryReading: dictionaryPronunciation }),
+      ...(verb && dictionaryPronunciation && han.test(lemma) && { lemmaParts: alignedRuby(lemma, dictionaryPronunciation) }),
       units: pronunciationUnits(covered, text, term.start, term.end, toRomaji),
     });
     cursor = term.end;

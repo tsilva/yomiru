@@ -6,7 +6,7 @@ class Element extends EventTarget {
   children = [];
   dataset = {};
   attributes = new Map();
-  classList = { add() {}, remove() {} };
+  classList = { add() {}, remove() {}, toggle() {} };
   style = new Map();
   bounds = { top: 0, bottom: 500, height: 500, left: 0, width: 700 };
 
@@ -81,7 +81,7 @@ const japanese = ["山は曇り", "花が咲く", "雪が溶ける", "坂を登�
 const texts = element => [element.textContent, ...element.children.flatMap(texts)].filter(Boolean);
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-async function fixture(t, { native = false, getScrubber, dictionary, quizToolbar, showEnglishInWatch, mountChat } = {}) {
+async function fixture(t, { native = false, getScrubber, dictionary, quizToolbar, showEnglishInWatch, mountChat, masteryScore } = {}) {
   let resize;
   const globals = {
     document: Object.assign(new EventTarget(), {
@@ -115,7 +115,7 @@ async function fixture(t, { native = false, getScrubber, dictionary, quizToolbar
     async seek(time) { controls.push(["seek", time]); media.currentTime = time; },
     async play() { controls.push(["play"]); await media.play(); },
   } : undefined;
-  quiz = mountEpisodeQuiz({ host, media, playback, getScrubber, quizToolbar, showEnglishInWatch, mountChat, mode: quizToolbar ? "watch" : "quiz",
+  quiz = mountEpisodeQuiz({ host, media, playback, getScrubber, quizToolbar, showEnglishInWatch, mountChat, masteryScore, mode: quizToolbar ? "watch" : "quiz",
     io: { tracks: async () => ({ japanese, english }), analyze: async () => [], ...dictionary, close() {} } });
   await flush();
   const [root] = host.children;
@@ -507,7 +507,11 @@ test("peeking during a question leaves subtitle and scrubber geometry and the an
   subtitle.children[0].click();
   await flush();
   assert.equal(hint.hidden, false);
-  assert.deepEqual(texts(hint), ["Noun", "mountain"]);
+  assert.deepEqual(texts(hint), ["Noun", "0%", "mountain"]);
+  const ring = hint.children[0].children[0].children[1];
+  assert.equal(ring.title, "0%");
+  assert.equal(ring.attributes.get("aria-label"), "Mastery 0%");
+  assert.equal(ring.style.get("--quiz-word-mastery"), "0%");
   assert.equal(hint.style.left, "170px");
   assert.equal(hint.style.bottom, "134px");
   assert.ok(!captions.children.includes(hint));
@@ -556,15 +560,40 @@ test("Netflix activity counts visible words and full expressions once per cue ap
   assert.equal(activity.length, 4);
 });
 
+test("proper-name peeks show only the label even when a mastery identity is present", async t => {
+  const { media, subtitle, hint } = await fixture(t, {
+    masteryScore: () => 64,
+    dictionary: {
+      analyze: async lines => lines.map(() => ({ parts: [{
+        lemma: "山田", type: "Proper name", masteryIdentity: { id: "yamada" },
+        units: [{ parts: [{ text: "山田", reading: "やまだ" }], romaji: "yamada" }],
+      }] })),
+      hint: async () => ({ glosses: [] }),
+    },
+  });
+  media.playTo(2);
+  await flush();
+  const [name] = subtitle.children;
+  name.click();
+  await flush();
+  assert.equal(hint.hidden, false);
+  assert.deepEqual(texts(hint), ["Proper name"]);
+  assert.deepEqual(texts(name), ["山田", "やまだ", "yamada"]);
+  assert.equal(name.attributes.get("aria-label"), "山田");
+  assert.equal(name.style.has("--quiz-word-mastery"), false);
+});
+
 test("verb peeks stack quiet dictionary details above the conjugated meaning and retain mastery", async t => {
   const { media, subtitle, hint, resize } = await fixture(t, { dictionary: {
     analyze: async lines => lines.map(() => ({ parts: [{
       lemma: "曇る", type: "Godan verb", form: "Plain past", glossForm: "past",
+      lemmaParts: [{ text: "曇", reading: "くも" }, { text: "る" }], masteryReading: "くもる",
       units: [{ parts: [{ text: "曇", reading: "くも" }, { text: "った" }], romaji: "kumotta" }],
     }] })),
     hint: async input => {
       assert.equal(input.glossForm, "past");
-      return { formGloss: "clouded over", glosses: ["to cloud over"], mastery: 64 };
+      assert.equal(input.reading, "くもる");
+      return { formGloss: "clouded over", glosses: ["to cloud over", "to become overcast", "to fog up"], mastery: 64 };
     },
   } });
   media.playTo(2);
@@ -575,12 +604,12 @@ test("verb peeks stack quiet dictionary details above the conjugated meaning and
   hint.children[0].scrollHeight = 86;
   word.click();
   await flush();
-  const [header, dictionary, meaning] = hint.children[0].children;
-  assert.deepEqual(texts(header), ["Godan verb", "64%"]);
+  const [header, dictionary, context] = hint.children[0].children;
+  assert.deepEqual(texts(header), ["Godan verb · Plain past (た-form)", "64%"]);
   assert.equal(header.children[1].attributes.get("aria-label"), "Mastery 64%");
-  assert.equal(dictionary.textContent, "曇る");
-  assert.equal(dictionary.lang, "ja");
-  assert.equal(meaning.textContent, "clouded over");
+  assert.deepEqual(texts(dictionary), ["Dictionary form", "曇", "くも", "る", "to cloud over, to become overcast, to fog up"]);
+  assert.equal(dictionary.children[1].lang, "ja");
+  assert.deepEqual(texts(context), ["In this line", "clouded over"]);
   assert.equal(hint.dataset.placement, "below");
   assert.equal(hint.style.left, "542px");
   assert.equal(hint.style.top, "62px");
