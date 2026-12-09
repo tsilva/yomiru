@@ -1,6 +1,6 @@
 # Subtitle quality workflow
 
-This is the intended audit and regression workflow. The [subtitle-audit skill](../.codex/skills/yomiru_audit-subtitles/SKILL.md) is
+This is the intended audit and regression workflow. The [subtitle-audit skill](../.agents/skills/yomiru_audit-subtitles/SKILL.md) is
 available for agentic audits and case curation. Automated corpus/promotion tooling
 remains planned.
 

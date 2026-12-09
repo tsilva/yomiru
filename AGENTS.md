@@ -39,7 +39,7 @@ checkout used by Chrome. Keep Chrome pointed at the Git-ignored
 build. See the [local Chrome workflow](experiments/live-episode-quiz/README.md#yomiru-extension)
 for dictionary inputs and worktree use.
 
-Use [yomiru_research-parser](.codex/skills/yomiru_research-parser/SKILL.md) for
+Use [yomiru_research-parser](.agents/skills/yomiru_research-parser/SKILL.md) for
 Netflix lookup parser research rounds that import captures, review reference
 spans, and compare candidates on the accumulated private corpus.
 
@@ -59,7 +59,7 @@ a hot path, and measure Neon active time or CU-hours before claiming savings.
 
 ## Hosted release versioning
 
-Use [yomiru_build-release](.codex/skills/yomiru_build-release/SKILL.md) to build,
+Use [yomiru_build-release](.agents/skills/yomiru_build-release/SKILL.md) to build,
 publish, and verify hosted app and staged library releases.
 
 Compare `web/public/manifest.json` with the live Stremio manifest at
@@ -104,7 +104,7 @@ to the requested episode and cover how you will confirm the source and timing,
 prepare both subtitle variants and artwork, review Practice and Verb Trainer,
 and stage, publish, and verify the release as authorized.
 
-Use [yomiru_manage-episodes](.codex/skills/yomiru_manage-episodes/SKILL.md) for
+Use [yomiru_manage-episodes](.agents/skills/yomiru_manage-episodes/SKILL.md) for
 episode and movie additions and maintenance. Generate exactly two tracks for
 each title, Furigana + English and Romaji + English, from the same paired
 translation and source timings. Use the approved Eva 01 appearance as the
@@ -123,6 +123,6 @@ and let the CLI split larger outputs. Keep the full annotated Japanese script
 ahead of the target IDs. See the [translation guide](docs/translation-trial.md)
 and record explicit overrides for controlled experiments.
 
-Use [yomiru_audit-subtitles](.codex/skills/yomiru_audit-subtitles/SKILL.md) for
+Use [yomiru_audit-subtitles](.agents/skills/yomiru_audit-subtitles/SKILL.md) for
 requested generated-subtitle audits and semantic regression-case curation.
 Keep generation, corrected revisions, evaluation references and publication separate.

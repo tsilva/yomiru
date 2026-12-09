@@ -159,7 +159,7 @@ adding episodes. Website deployment and library publication are separate.
 ### Incremental episode upload
 
 For a new episode or movie, or maintenance of an existing title, follow the
-[episode workflow](../.codex/skills/yomiru_manage-episodes/SKILL.md).
+[episode workflow](../.agents/skills/yomiru_manage-episodes/SKILL.md).
 Generate exactly two tracks per new or regenerated title, Furigana + English
 and Romaji + English. Stage both in the same library directory before review,
 with the same validated pairs, source archive and vocabulary inputs. The
