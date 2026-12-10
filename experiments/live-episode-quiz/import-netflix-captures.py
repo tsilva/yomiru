@@ -2,7 +2,7 @@
 # requires-python = ">=3.12,<3.13"
 # dependencies = ["dfindexeddb==20260210"]
 # [tool.uv]
-# exclude-newer = "7 days"
+# exclude-newer = "24 hours"
 # ///
 
 """Import fresh captures from Yomiru's unpacked extension into a private corpus."""

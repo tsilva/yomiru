@@ -75,7 +75,7 @@ uv run python -m unittest discover -s tests
 uv run ruff check .
 ```
 
-The lockfile pins dependencies; `[tool.uv] exclude-newer = "7 days"` keeps new
+The lockfile pins dependencies; `[tool.uv] exclude-newer = "24 hours"` keeps new
 resolutions behind a release-age cutoff. Source dependencies come from the
 standard package registry. Generated libraries, environments and private QA
 records are ignored. Test fixtures contain original synthetic dialogue.

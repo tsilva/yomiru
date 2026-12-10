@@ -13,7 +13,7 @@ specification changes. Treat its future direction separately from implemented fe
   configuration outside tracked source. Examples and tests use original synthetic text.
 - Provider integrations must expose missing coverage and uncertain release matching;
   do not reconstruct Japanese dialogue from English translations.
-- Keep dependencies locked through uv with the seven-day release cutoff.
+- Keep dependencies locked through uv with the 24-hour release cutoff.
 - Verify changes with `uv run python -m unittest discover -s tests` and
   `uv run ruff check .`; update the relevant usage guide for behavior changes.
 
