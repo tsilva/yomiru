@@ -68,7 +68,7 @@
   font-weight: 500; color: #efd38b; font-variant-east-asian: proportional-width;
 }
 .live-quiz-romaji {
-  display: block; max-width: 100%; min-height: 1.2em; margin-top: .13em;
+  display: block; max-width: 100%; min-height: 1.2em; margin-top: .13em; text-align: center;
   color: #cbb8eb; font: 500 max(12px, .53em)/1.2 system-ui, sans-serif;
 }
 .live-quiz button.live-quiz-word {
@@ -82,6 +82,25 @@
 }
 .live-quiz-word:is(:hover, :focus-visible, [aria-expanded="true"]),
 .live-quiz-word:is(:hover, :focus-visible, [aria-expanded="true"]) .live-quiz-romaji { color: #dbc8ff; }
+.live-quiz-ja--layered { --quiz-phrase-row: max(16px, .59em); }
+@media (pointer: coarse) {
+  .live-quiz-ja--layered { --quiz-phrase-row: 24px; }
+}
+.live-quiz-ja--layered > :is(.live-quiz-stack, .live-quiz-word) { margin-top: var(--quiz-phrase-row); }
+.live-quiz-combo {
+  display: inline-flex; position: relative; flex-wrap: wrap; justify-content: center;
+  padding-top: var(--quiz-phrase-row); max-width: 100%; vertical-align: top;
+}
+.live-quiz button.live-quiz-phrase {
+  position: absolute; inset: 0 0 auto; height: var(--quiz-phrase-row); min-width: 0;
+  padding: 0; border: 0; background: transparent; color: #d6b9ff; pointer-events: auto;
+}
+.live-quiz-phrase::before {
+  content: ""; position: absolute; inset: auto .12em .12em;
+  border-top: 2px solid currentColor; border-radius: 2px;
+}
+.live-quiz button.live-quiz-phrase:is(:hover, :focus-visible, [aria-expanded="true"]) { color: #ffd36d; }
+.live-quiz-phrase:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 .live-quiz .live-quiz-word[aria-expanded="true"]::after {
   /* Keep the selection box independent of the host player's button outlines. */
   content: "";
@@ -128,6 +147,7 @@
   line-break: strict;
 }
 .live-quiz-hint-definitions { color: #d3bdeb; }
+.live-quiz-hint-formation { color: #f0e2ff; line-height: 1.4; overflow-wrap: anywhere; }
 .live-quiz-hint-definitions:empty { display: none; }
 .live-quiz-hint-context { padding-block-start: 8px; border-block-start: 1px solid #735b9f; }
 .live-quiz-hint-context .live-quiz-hint-meaning { margin: 0; font-size: 1.25rem; }

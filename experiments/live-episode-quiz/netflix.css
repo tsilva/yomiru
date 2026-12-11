@@ -6,6 +6,11 @@
 [data-uia="player"] > .live-quiz .live-quiz-captions {
   bottom: var(--quiz-caption-floor, clamp(48px, 11%, 112px));
 }
+/* Leave Netflix's preview unobstructed without changing the measured caption layout. */
+[data-uia="player"]:has(:is([data-uia="timeline-bar"], [data-uia="timeline"]):is(:hover, :active))
+  > .live-quiz > :is(.live-quiz-captions, .live-quiz-hint, .live-quiz-panel) {
+  visibility: hidden;
+}
 .live-quiz-controls {
   position: relative; z-index: 1; flex: none; box-sizing: border-box;
   width: 44px; height: 44px; color: white; font: 500 15px/1.35 system-ui, sans-serif;
@@ -180,9 +185,3 @@
   }
 }
 body:has([data-uia="player"] > .live-quiz[data-enabled="true"]) .player-timedtext { visibility: hidden !important; }
-.live-quiz-audit-export {
-  position: absolute; z-index: 21; top: 16%; left: 50%; transform: translateX(-50%);
-  padding: 8px 12px; color: #f9f7fe; background: #2a1e3d;
-  border: 1px solid #6c538b; border-radius: 7px; cursor: pointer;
-  font: 500 15px/1.35 system-ui, sans-serif;
-}

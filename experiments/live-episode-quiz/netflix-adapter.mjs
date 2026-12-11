@@ -1,9 +1,14 @@
 import { parseNetflixCaptions } from "./netflix-captions.mjs";
+import { episodeNames } from "./cues.mjs";
 
 const channel = "yomiru-netflix-caption-v2";
 
 export function netflixTrackIO(watchId, dictionaryIO) {
   const pending = new Map();
+  let names = [];
+  function rememberNames(japanese, raw) {
+    names = episodeNames(japanese.map(cue => cue.text), raw);
+  }
   const listeners = new AbortController();
   let onAvailable, onJapaneseAvailable, pairedTracks, japaneseTrack;
   window.addEventListener("message", event => {
@@ -34,6 +39,7 @@ export function netflixTrackIO(watchId, dictionaryIO) {
     pairedTracks ??= (async () => {
       const { tracks } = await send({ type: "load" }, "tracks", 17000, "Netflix captions did not respond. Refresh the episode and retry.");
       const japanese = parseNetflixCaptions(tracks?.japanese);
+      rememberNames(japanese, tracks.japanese);
       const english = parseNetflixCaptions(tracks?.english);
       if (!japanese.length || !english.length) throw new Error("Netflix supplied no usable timed text for one language");
       return { japanese, english, rawJapanese: tracks.japanese };
@@ -45,6 +51,7 @@ export function netflixTrackIO(watchId, dictionaryIO) {
     japaneseTrack ??= (async () => {
       const { rawJapanese } = await send({ type: "load-japanese" }, "japanese-track", 17000, "Netflix Japanese captions did not respond.");
       const japanese = parseNetflixCaptions(rawJapanese);
+      rememberNames(japanese, rawJapanese);
       if (!japanese.length) throw new Error("Netflix supplied no usable Japanese text captions");
       return { japanese, rawJapanese };
     })().catch(error => { japaneseTrack = undefined; throw error; });
@@ -58,7 +65,7 @@ export function netflixTrackIO(watchId, dictionaryIO) {
     onTracksAvailable(callback) { onAvailable = callback; },
     onJapaneseAvailable(callback) { onJapaneseAvailable = callback; },
     playback: { seek: time => control("seek", time), play: () => control("play") },
-    analyze: dictionaryIO.analyze,
+    analyze: texts => dictionaryIO.analyze(texts, names.filter(name => texts.some(text => text.includes(name)))),
     hint: dictionaryIO.hint,
     close() {
       listeners.abort();

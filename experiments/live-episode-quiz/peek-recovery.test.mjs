@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fitReferenceModel, referenceScore } from "../live-spans/ranker.mjs";
-import { ADJECTIVAL_NOUN, COMMON } from "../live-spans/lexicon.mjs";
-import { readingParts } from "./morphology.mjs";
+import { ADJECTIVAL_NOUN, COMMON, EXPRESSION, WORD } from "../live-spans/lexicon.mjs";
+import { readingLookups, readingParts } from "./morphology.mjs";
 import { createQuizPeekRanker, quizPeekExamples } from "./peek-recovery.mjs";
 
 test("adds anchored candidates for a counter, noun compound and prohibition", () => {
@@ -139,7 +139,10 @@ test("version 4 keeps grammar spans and dotted initials anchored to the source",
 
 test("groups dictionary-backed compact attributive forms without joining ordinary possession", () => {
   const rank = createQuizPeekRanker({ version: 4, weights: [-100, ...Array(125).fill(0)] });
-  const flags = form => form === "別" ? ADJECTIVAL_NOUN | COMMON : COMMON;
+  const flags = form => {
+    if (form === "別" || form === "真") return ADJECTIVAL_NOUN | COMMON;
+    return form === "別の" ? COMMON : 0;
+  };
   function parse(head, tag = "連体化", nextIndex = 2) {
     const text = head + "の" + " ".repeat(nextIndex - 2) + "写真";
     const tokens = [
@@ -151,9 +154,94 @@ test("groups dictionary-backed compact attributive forms without joining ordinar
   }
   assert.equal(parse("別")[0].lemma, "別の");
   assert.deepEqual(parse("別")[0].glossComponents, ["別"]);
+  assert.deepEqual(parse("真"), []);
   assert.deepEqual(parse("国"), []);
   assert.deepEqual(parse("別", "終助詞"), []);
   assert.deepEqual(parse("別", "連体化", 3), []);
+});
+
+test("keeps a standalone noun separate from a case particle unless the expression is supported", () => {
+  const rank = createQuizPeekRanker({ version: 4, weights: [10, ...Array(125).fill(0)] });
+  const tokens = [
+    { index: 0, end: 2, segment: "自力", lemma: "自力", pos: "名詞", tag: "一般" },
+    { index: 2, end: 3, segment: "で", lemma: "で", pos: "助詞", tag: "格助詞" },
+  ];
+  const noun = { start: 0, end: 2, lemma: "自力", kind: "word" };
+  const expression = { start: 0, end: 3, lemma: "自力で", kind: "expression" };
+  const flags = word => word === "自力" ? COMMON : 0;
+  const lemmas = (candidate, lookup) => rank("自力で", {
+    tokens, candidates: [noun, candidate], flags: lookup,
+  }).map(span => span.lemma);
+
+  assert.deepEqual(lemmas(expression, flags), ["自力"]);
+  assert.ok(lemmas(expression, word => word === "自力で" ? COMMON : flags(word)).includes("自力で"));
+  assert.ok(lemmas({ ...expression, grammar: true }, flags).includes("自力で"));
+
+  const date = { index: 0, end: 2, segment: "今日", lemma: "今日", pos: "名詞", tag: "副詞可能" };
+  const topic = { index: 2, end: 3, segment: "は", lemma: "は", pos: "助詞", tag: "係助詞" };
+  const rain = { index: 3, end: 4, segment: "雨", lemma: "雨", pos: "名詞", tag: "一般", isWordLike: true };
+  const candidates = [
+    { start: 0, end: 2, kind: "word", lemma: "今日" },
+    { start: 0, end: 3, kind: "expression", lemma: "今日は", common: true },
+  ];
+  assert.deepEqual(rank("今日は雨", { tokens: [date, topic, rain], candidates, flags: () => COMMON })
+    .map(span => span.lemma), ["今日"]);
+});
+
+test("offers repeated も as a particle without splitting an established expression", () => {
+  const text = "針も糸も借りてもいい";
+  const words = [
+    ["針", "名詞", "一般"], ["も", "助詞", "係助詞"],
+    ["糸", "名詞", "一般"], ["も", "助詞", "係助詞"],
+    ["借り", "動詞", "自立", "借りる"], ["て", "助詞", "接続助詞"],
+    ["も", "助詞", "係助詞"], ["いい", "形容詞", "自立"],
+  ];
+  let end = 0;
+  const tokens = words.map(([segment, pos, tag, lemma = segment]) => {
+    const index = end;
+    end += segment.length;
+    return { segment, pos, tag, lemma, index, end, isWordLike: true };
+  });
+  const rank = createQuizPeekRanker({ version: 4, weights: [10, ...Array(125).fill(0)] });
+  const candidates = [{ start: 6, end: 10, lemma: "てもいい", kind: "expression", common: true }];
+  const ranked = rank(text, { tokens, candidates, flags: () => COMMON });
+  const parts = readingParts(text, tokens, ranked, value => value);
+  assert.deepEqual(parts.filter(part => part.lemma === "も").map(part => [part.type, part.glossContext]), [
+    ["Particle", "additiveParticle"], ["Particle", "additiveParticle"],
+  ]);
+  assert.ok(parts.some(part => part.lemma === "てもいい"));
+});
+
+test("offers an upper lookup for an acceptable option while preserving both words", () => {
+  const text = "遠回りも良し";
+  const tokens = [
+    { index: 0, end: 3, segment: "遠回り", lemma: "遠回り", pos: "名詞", tag: "一般", isWordLike: true },
+    { index: 3, end: 4, segment: "も", lemma: "も", pos: "助詞", tag: "係助詞", isWordLike: true },
+    { index: 4, end: 6, segment: "良し", lemma: "良い", pos: "形容詞", tag: "自立", isWordLike: true },
+  ];
+  const candidates = [{ start: 4, end: 6, lemma: "良し", kind: "word" }];
+  const analysis = { tokens, candidates, flags: () => COMMON };
+  const rank = createQuizPeekRanker({ version: 4, weights: [10, ...Array(125).fill(0)] });
+  const { parts, phrases } = readingLookups(text, analysis, rank(text, analysis), value => value);
+  assert.deepEqual(parts.filter(part => part.lemma).map(part => part.lemma), ["も", "良し"]);
+  assert.deepEqual(phrases.map(({ start, end, lookup }) => [start, end, lookup.lemma, lookup.glossContext]),
+    [[3, 6, "もよい", "acceptableOption"]]);
+});
+
+test("keeps polite reporting speech from being mistaken for a といい expression", () => {
+  const rank = createQuizPeekRanker({ version: 4, weights: [10, ...Array(125).fill(0)] });
+  const marker = { index: 0, end: 1, segment: "と", lemma: "と", pos: "助詞", tag: "格助詞" };
+  const stem = { index: 1, end: 3, segment: "いい", lemma: "いう", pos: "動詞", tag: "自立", conjugationForm: "連用形" };
+  const polite = { index: 3, end: 5, segment: "ます", lemma: "ます", pos: "助動詞", tag: "*" };
+  const expression = { start: 0, end: 3, lemma: "といい", kind: "expression" };
+  const report = { start: 1, end: 5, lemma: "いう", kind: "word", inflected: true };
+  const flags = word => word === "といい" || word === "いう" ? COMMON : 0;
+  const reporting = rank("といいます", { tokens: [marker, stem, polite], candidates: [expression, report], flags });
+  assert.deepEqual(reporting.map(({ lemma }) => lemma), ["いう"]);
+
+  const adjective = { ...stem, pos: "形容詞", lemma: "いい", conjugationForm: "基本形" };
+  const wishing = rank("といい", { tokens: [marker, adjective], candidates: [expression], flags });
+  assert.equal(wishing[0]?.lemma, "といい");
 });
 
 test("keeps attached name honorifics clickable and preserves ordinary words", () => {
@@ -243,19 +331,70 @@ test("keeps complete explanatory endings and restrictions at token boundaries", 
   assert.deepEqual(parse([
     ["橋", "名詞"], ["が", "助詞"], ["揺れ", "動詞", "自立", "揺れる"], ["た", "助動詞"],
     ["ん", "名詞", "非自立"], ["だ", "助動詞"], ["から", "助詞", "接続助詞"],
-  ]), [["んだから", "のだから", "copularCause"]]);
+  ]), [["が", "が", "subjectMarker"], ["んだから", "のだから", "copularCause"]]);
   assert.deepEqual(parse([
     ["先生", "名詞"], ["な", "助動詞"], ["ん", "名詞", "非自立"],
     ["です", "助動詞"], ["か", "助詞", "終助詞"], ["？", "記号"],
   ]), [["なんですか", "なのですか", "explanatoryQuestion"]]);
   assert.deepEqual(parse([
+    ["臨時", "名詞"], ["な", "助動詞"], ["ん", "名詞", "非自立"], ["です", "助動詞"],
+  ]), [["なんです", "のだ", "explanatoryCopula"]]);
+  assert.deepEqual(parse([
     ["本物", "名詞"], ["じゃ", "助詞"], ["ない", "助動詞"], ["か", "助詞", "終助詞"],
-  ]), [["じゃないか", "ではないか", undefined]]);
+  ]), [["じゃないか", "ではないか", "negativeQuestion"]]);
   assert.deepEqual(parse([
     ["これ", "名詞"], ["だけ", "助詞", "副助詞"],
-  ], word => word === "だけ" ? COMMON : 0), [["だけ", "だけ", undefined]]);
+  ], word => word === "だけ" ? COMMON : 0), [["だけ", "だけ", "only"]]);
   assert.deepEqual(parse([["飲ん", "動詞", "自立", "飲む"], ["だ", "助動詞"]]), []);
   assert.deepEqual(parse([["なん", "名詞", "代名詞"], ["だ", "助動詞"]]), []);
+});
+
+test("recovers independent aspect lookups while preserving a dictionary expression", () => {
+  function preferred(words, candidates, flags = () => 0) {
+    let end = 0;
+    const tokens = words.map(([segment, pos, tag, lemma, conjugationForm]) => {
+      const index = end;
+      end += segment.length;
+      return { index, end, segment, pos, tag, lemma, conjugationForm, isWordLike: true };
+    });
+    const text = words.map(([segment]) => segment).join("");
+    return quizPeekExamples(text, { tokens, candidates, flags }, 4).preferred
+      .filter(span => span.recovery === "aspect")
+      .map(span => [text.slice(span.start, span.end), span.lemma, span.glossContext]);
+  }
+  const aspect = [
+    ["で", "助詞", "接続助詞", "で"],
+    ["い", "動詞", "非自立", "いる", "連用形"],
+    ["まし", "助動詞", "*", "ます", "連用形"],
+    ["た", "助動詞", "*", "た", "基本形"],
+  ];
+  assert.deepEqual(preferred([
+    ["研い", "動詞", "自立", "研ぐ", "連用タ接続"], ...aspect,
+  ], [{ start: 0, end: 2, kind: "word", lemma: "研ぐ", verb: true }]),
+    [["でいました", "ている", "progressiveAspect"]]);
+  assert.deepEqual(preferred([
+    ["包み", "動詞", "自立", "包む", "連用形"],
+    ["ちまっ", "動詞", "非自立", "ちまう", "連用タ接続"],
+    ["た", "助動詞", "*", "た", "基本形"],
+  ], [{ start: 0, end: 2, kind: "word", lemma: "包む", verb: true }]),
+    [["ちまった", "てしまう", "completiveAspect"]]);
+  assert.deepEqual(preferred([
+    ["席", "名詞", "一般", "席"], ["を", "助詞", "格助詞", "を"],
+    ["外し", "動詞", "自立", "外す", "連用形"],
+    ["て", "助詞", "接続助詞", "て"], ...aspect.slice(1),
+  ], [
+    { start: 0, end: 9, kind: "expression", lemma: "席を外す", verb: true },
+    { start: 2, end: 4, kind: "word", lemma: "外す", verb: true },
+  ], lemma => lemma === "席を外す" ? EXPRESSION : 0), []);
+  assert.deepEqual(preferred([
+    ["おっ", "動詞", "自立", "おる", "連用タ接続"],
+    ["とっ", "動詞", "非自立", "とる", "連用タ接続"],
+    ["と", "助詞", "接続助詞", "と"],
+    ["、", "記号", "読点", "、"],
+  ], [
+    { start: 0, end: 5, kind: "word", lemma: "おっとっと" },
+    { start: 0, end: 2, kind: "word", lemma: "おる", verb: true },
+  ], lemma => lemma === "おっとっと" ? WORD : 0), []);
 });
 
 test("keeps bound verb endings and light-verb inflections in the same peek", () => {
@@ -283,7 +422,7 @@ test("keeps numeric prefixes and dictionary adverbs with their complements", () 
   const adverb = [["相当", "名詞", "副詞可能"], ["に", "助詞", "格助詞"]];
   assert.deepEqual(protectedPeeks(adverb, word => word === "相当に" ? COMMON : 0), [["相当に", "相当に", undefined]]);
   assert.deepEqual(protectedPeeks(adverb), []);
-  assert.deepEqual(protectedPeeks([["会社", "名詞", "一般"], ["に", "助詞", "格助詞"]]), []);
+  assert.deepEqual(protectedPeeks([["会社", "名詞", "一般"], ["に", "助詞", "格助詞"]]), [["に", "に", "destination"]]);
 });
 
 test("offers affirmative and negative replies while skipping effort sounds", () => {
@@ -301,4 +440,34 @@ test("offers affirmative and negative replies while skipping effort sounds", () 
   assert.deepEqual(parse("ううん", "。"), ["ううん"]);
   assert.deepEqual(parse("うう", "…"), []);
   assert.deepEqual(parse("うん", "？"), []);
+  assert.ok(parse("えっ", "？").includes("えっ"));
+  assert.ok(parse("おい", "！").includes("おい"));
+});
+
+test("a fused quotative has a grammar lookup and can precede an explanatory ending", () => {
+  const marker = ["っていう", "助詞", "格助詞"];
+  assert.deepEqual(protectedPeeks([
+    ["ニレカ", "名詞", "一般"], marker, ["ん", "名詞", "非自立"], ["だ", "助動詞"],
+  ]).slice(-2), [["っていう", "という", "called"], ["んだ", "のだ", "explanatoryCopula"]]);
+  assert.deepEqual(protectedPeeks([
+    ["吹く", "動詞", "自立"], ["という", "助詞", "格助詞"], ["噂", "名詞", "一般"],
+  ]).find(([s]) => s === "という"), ["という", "という", "reportedClause"]);
+  assert.deepEqual(protectedPeeks([["靴", "名詞", "一般"], ["って", "助詞", "格助詞"]]).at(-1),
+    ["って", "って", "casualTopic"]);
+  const text = "っていうか";
+  const tokens = [
+    { segment: "っていう", index: 0, end: 4, lemma: "っていう", pos: "助詞", tag: "格助詞", isWordLike: true },
+    { segment: "か", index: 4, end: 5, lemma: "か", pos: "助詞", isWordLike: true },
+  ];
+  const [whole] = readingParts(text, tokens, [{ start: 0, end: 5, lemma: text, kind: "expression", grammar: true }], s => s);
+  assert.deepEqual([whole.lemma, whole.type, whole.glossContext], [text, "Grammar expression", undefined]);
+});
+
+test("a gap inside the question does not make the preceding words a causal ending", () => {
+  const opening = [["学生", "名詞", "一般"], ["な", "助動詞", "*", "だ"], ["んで", "助詞", "接続助詞"]];
+  assert.ok(protectedPeeks([...opening, ["…", "記号"]]).some(([w, l, g]) =>
+    w === "なんで" && l === "のだから" && g === "copularCause"));
+  for (const tail of [[["？", "記号"]], [[" ", "空白"], ["来る", "動詞"], ["？", "記号"]]]) {
+    assert.ok(!protectedPeeks([...opening, ...tail]).some(([, , g]) => g === "copularCause"));
+  }
 });

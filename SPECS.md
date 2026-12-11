@@ -7,7 +7,9 @@ practice grounded in the dialogue they encounter.
 ## Netflix in-player learning
 
 In the experimental in-player quiz, keep furigana above the kanji and center
-smaller romaji directly below each word or particle with a known pronunciation.
+smaller romaji below each clickable word or expression. Join compact forms
+such as だから (dakara) and preserve meaningful spaces as in てもいい (temo ii).
+Keep partial readings aligned with the text they cover.
 Keep the subtitle card compact and preserve the existing clickable lookup spans.
 Outline the selected span in lavender. Keep its readings in the subtitle and
 put the contextual meaning in prominent text at the bottom of the lookup.
@@ -15,6 +17,10 @@ Place the quieter word type or verb class at the top beside a small mastery
 ring. Give the dictionary verb form a separate wrapping line. Show **0%**
 in the mastery ring when the extension has no score. For proper names, show
 only the **Proper name** label in the lookup and keep the readings in the subtitle.
+Use the cue's wording, dictionary usage restrictions, and source furigana
+when available to choose a contextual dictionary sense in the local lookup.
+Preserve existing fallback definitions when the evidence cannot resolve a
+choice. Leave the subtitle spelling and boundaries intact.
 Keep the Japanese caption anchored as the quiz opens, shows answer feedback,
 and closes. Show the answer choices above it and place replay beside it.
 Clicks within visible caption cards, including their padding, leave playback alone.
@@ -60,27 +66,65 @@ Count exposures to visible Netflix subtitle cues and openings of their word or
 full-expression lookups. Count each visible cue appearance once, including a
 replay. Keep the two totals and the encountered vocabulary in the browser
 profile, including words and expressions with no dictionary entry.
-Automatically save Japanese Netflix text tracks in the extension's IndexedDB.
+In local and research builds, automatically save Japanese Netflix text tracks
+in the extension's IndexedDB and retain manual cue export.
 Capture the current episode ID, original Japanese track and timed cues with
 source furigana when available. Keep one record per Netflix episode ID for
 local retrieval. Capture works independently of English subtitles and Quiz,
 without download permissions or prompts.
+In the unpacked development build, let the viewer switch between live parser
+lookups and reviewed ground truth from the fox menu. Identify the active
+source, flag differences and disclose missing references. Keep sealed test
+labels out of the extension and all reference data out of store builds.
+The Chrome Web Store build must omit subtitle archiving and export, including
+on the local audit URL. Keep in-memory captions, lookups, Quiz, Chat, mastery
+and vocabulary activity available in both builds. Version Chrome releases in the extension manifest.
 
 For Netflix lookups, cover as much meaningful Japanese as possible. Keep
 compounds and constructions together when the combined expression is the useful
 lookup, and retain separate targets for independently meaningful words. Offer
-separate lookups for confidently recognized names and their attached honorifics,
+both views for supported compounds when the components and the phrase each
+make sense in context. Underline the component lookups and place a separate
+clickable line above the whole phrase. Keep the written caption and readings
+intact. When a verb stem and ending have separate lookups, identify the stem
+and its dictionary verb, explain what the ending adds, and show how the two
+combine in the upper lookup. Name the form in context, distinguishing a
+negative request from “without doing” for ないで.
+Accept verified spellings of the same dictionary entry at the same
+boundaries when scoring.
+Make independently meaningful particles clickable and explain their function
+in context. Keep larger expressions selectable. Report standalone particle
+coverage and exact word and expression F1 separately alongside overall F1.
+Offer separate lookups for confidently recognized names and their attached honorifics,
 while preserving ordinary words and expressions with the same endings. In verb
 lookups, show the known class and conjugation beside the mastery ring. Show the
-dictionary form with furigana and up to three dictionary meanings. Put the
-meaning of the subtitle form below a divider when available. Improve
+dictionary form with furigana and up to three dictionary meanings. For
+recognized conjugations, explain the formation in the whole-word lookup
+and show the English meaning of that form below a divider. Show plausible
+readings when the conjugation is ambiguous. Improve
 the parser against cue-by-cue reviewed references kept with the private capture
-corpus. Compare candidates on the accumulated corpus by exact span F1 using
+corpus. New and revised references span all spoken text. Use required labels
+for essential lookups and optional labels for additional valid lookups.
+Compare candidates on the accumulated corpus by exact span F1 using
 source boundaries and dictionary lemma. When accuracy is comparable, prefer
 speed, then simpler code.
-Give the fixer access only to development cues and labels. Keep validation cues,
-labels and predictions private to the reviewer and evaluator. Compare the
-baseline and the frozen candidate before sharing aggregate validation F1.
+Give the fixer access only to development cues and labels. Reserve separate
+validation and sealed test shows. Use validation to choose parser changes and
+score a frozen candidate on test at a deliberate checkpoint. Keep the held-out
+cues, labels and predictions private to the reviewer and evaluator.
+Build each revision from reviewed captures. Group shows and related titles
+before assigning splits, and exclude shared cue duplicates across shows.
+Balance cue lengths, media types and reviewed dialogue features before scoring.
+Report gaps, pooled exact F1, per-show F1 and the equal-weight mean across
+shows. Score the baseline and candidate on the same sealed revision. Keep the
+historical time-block holdout and its normalized cue matches outside development.
+Report its exact F1 separately for continuity with historical scores.
+On the frozen development and validation splits, record independently reviewed
+lookup readings and senses against a pinned dictionary release. Preserve
+matched reading and sense alternatives and allow explicit unknowns and custom
+glosses. Keep the original subtitle text and span references. Score readings,
+dictionary senses and accepted pairs separately from span F1 on the same
+references for both builds. Report eligible and unreviewed spans by show.
 
 ## Hosted support
 

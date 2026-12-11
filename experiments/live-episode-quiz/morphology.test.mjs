@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import wanakana from "./assets/vendor/wanakana.min.js";
-import { COMMON, EXPRESSION, VERBAL_NOUN } from "../live-spans/lexicon.mjs";
-import { grammarPeeks, peekCandidates, readingParts as analyzeReading, refineDestinationVerbs,
+import { COMMON, EXPRESSION, VERBAL_NOUN, WORD } from "../live-spans/lexicon.mjs";
+import { grammarPeeks, loadAnalyzer, peekCandidates, readingLookups, readingParts as analyzeReading, refineDestinationVerbs,
   refineLightVerbBoundaries } from "./morphology.mjs";
 
 const readingParts = (text, tokens, ranked) => analyzeReading(text, tokens, ranked, wanakana.toRomaji);
@@ -10,6 +10,128 @@ const partsOf = group => group.units.flatMap(unit => unit.parts);
 const wordsOf = groups => groups.flatMap(group => group.units.map(unit => [
   unit.parts.map(part => part.text).join(""), unit.romaji,
 ]));
+
+test("keeps independent components and an overlapping activity lookup", () => {
+  const tokens = [
+    { index: 0, end: 2, segment: "ママ", reading: "まま", pos: "名詞", tag: "一般", lemma: "ママ", isWordLike: true },
+    { index: 2, end: 4, segment: "探し", reading: "さがし", pos: "動詞", tag: "自立", lemma: "探す", isWordLike: true },
+    { index: 4, end: 5, segment: "を", pos: "助詞", tag: "格助詞", lemma: "を", isWordLike: true },
+  ];
+  const selection = readingLookups("ママ探しを", { tokens, flags: () => COMMON },
+    [{ kind: "word", start: 0, end: 2, lemma: "ママ" }], wanakana.toRomaji);
+  assert.deepEqual(selection.parts.map(part => part.lemma), ["ママ", "探す", "を"]);
+  assert.deepEqual(selection.phrases.map(({ start, end, lookup }) => [start, end, lookup.lemma]), [[0, 4, "ママ探し"]]);
+  assert.equal(readingLookups("ママを", { tokens: [tokens[0], { ...tokens[2], index: 2, end: 3 }], flags: () => COMMON }, [], wanakana.toRomaji).phrases, undefined);
+});
+
+function analyzerFor(tokenRows, forms = {}) {
+  const index = Buffer.from(JSON.stringify({ version: 1, forms }));
+  return loadAnalyzer(name => name, async () => index, {
+    default: async () => {},
+    loadDictionaryFromBytes: () => ({}),
+    Tokenizer: class {
+      tokenize(text) {
+        let byteEnd = 0;
+        return tokenRows.get(text).map(([surface, pos, tag, lemma, type = "*", form = "*"]) => {
+          const byteStart = byteEnd;
+          byteEnd += Buffer.byteLength(surface);
+          return { surface, byteStart, byteEnd, details: [pos, tag, "*", "*", type, form, lemma, "*"] };
+        });
+      }
+    },
+  });
+}
+
+test("refines colloquial aspect and quotation tokens without changing unquoted verb chains", async () => {
+  const te = ["て", "助詞", "接続助詞", "て"];
+  const past = ["た", "助動詞", "*", "た", "特殊・タ", "基本形"];
+  const call = ["呼ん", "動詞", "自立", "呼ぶ", "五段・バ行", "連用タ接続"];
+  const fused = ["だって", "助詞", "接続助詞", "だって"];
+  const contractedGo = ["っ", "動詞", "非自立", "く", "五段・カ行", "連用タ接続"];
+  const tokenRows = new Map([
+    ["読んでんの", [
+      ["読ん", "動詞", "自立", "読む", "五段・マ行", "連用タ接続"],
+      ["で", "助詞", "接続助詞", "で"], ["ん", "名詞", "非自立", "ん"], ["の", "助詞", "連体化", "の"],
+    ]],
+    ["何をすんの", [
+      ["何", "名詞", "代名詞", "何"], ["を", "助詞", "格助詞", "を"],
+      ["すん", "動詞", "自立", "すむ", "五段・マ行", "連用タ接続"], ["の", "助詞", "終助詞", "の"],
+    ]],
+    ["閉めてって言う", [
+      ["閉め", "動詞", "自立", "閉める", "一段", "連用形"], te, contractedGo, te,
+      ["言う", "動詞", "自立", "言う", "五段・ワ行促音便", "基本形"],
+    ]],
+    ["閉めてって指示された", [
+      ["閉め", "動詞", "自立", "閉める", "一段", "連用形"], te, contractedGo, te,
+      ["指示", "名詞", "サ変接続", "指示"], ["さ", "動詞", "自立", "する", "サ変・スル", "未然形"],
+      ["れ", "動詞", "接尾", "れる", "一段", "連用形"], past,
+    ]],
+    ["静かてって言う", [
+      ["静か", "名詞", "形容動詞語幹", "静か"], te, contractedGo, te,
+      ["言う", "動詞", "自立", "言う", "五段・ワ行促音便", "基本形"],
+    ]],
+    ["待ってって係員に頼まれた", [
+      ["待っ", "動詞", "自立", "待つ", "五段・タ行", "連用タ接続"], te, contractedGo, te,
+      ["係員", "名詞", "一般", "係員"], ["に", "助詞", "格助詞", "に"],
+      ["頼ま", "動詞", "自立", "頼む", "五段・マ行", "未然形"],
+      ["れ", "動詞", "接尾", "れる", "一段", "連用形"], past,
+    ]],
+    ["呼んだって聞いた", [
+      call, fused, ["聞い", "動詞", "自立", "聞く", "五段・カ行イ音便", "連用タ接続"], past,
+    ]],
+    ["呼んだって聞こえない", [
+      call, fused, ["聞こえ", "動詞", "自立", "聞こえる", "一段", "未然形"],
+      ["ない", "助動詞", "*", "ない", "特殊・ナイ", "基本形"],
+    ]],
+    ["笑っちゃうん？", [
+      ["笑っ", "動詞", "自立", "笑う", "五段・ワ行促音便", "連用タ接続"],
+      ["ちゃ", "助詞", "接続助詞", "ちゃ"], ["うん", "感動詞", "*", "うん"], ["？", "記号", "*", "？"],
+    ]],
+    ["笑っちゃ、うん", [
+      ["笑っ", "動詞", "自立", "笑う", "五段・ワ行促音便", "連用タ接続"],
+      ["ちゃ", "助詞", "接続助詞", "ちゃ"], ["、", "記号", "*", "、"], ["うん", "感動詞", "*", "うん"],
+    ]],
+    ["たばこって", [
+      past, ["ばこっ", "動詞", "自立", "ばこる", "五段・ラ行", "連用タ接続"], te,
+    ]],
+    ["持ってって", [
+      ["持っ", "動詞", "自立", "持つ", "五段・タ行", "連用タ接続"], te, contractedGo, te,
+    ]],
+  ]);
+  const analyze = await analyzerFor(tokenRows, { たばこ: COMMON });
+
+  assert.deepEqual(analyze("笑っちゃうん？").tokens.map(t => [t.segment, t.lemma]),
+    [["笑っ", "笑う"], ["ちゃう", "ちゃう"], ["ん", "ん"], ["？", "？"]]);
+  assert.deepEqual(analyze("笑っちゃ、うん").tokens.map(t => t.segment), ["笑っ", "ちゃ", "、", "うん"]);
+  assert.deepEqual(analyze("たばこって").tokens.map(t => [t.segment, t.pos]),
+    [["たばこ", "名詞"], ["って", "助詞"]]);
+  const aspect = analyze("読んでんの");
+  assert.deepEqual(aspect.tokens.map(({ segment, lemma }) => [segment, lemma]),
+    [["読ん", "読む"], ["でん", "でる"], ["の", "の"]]);
+  assert.ok(aspect.candidates.some(span => span.start === 0 && span.end === 4 && span.lemma === "読む"));
+  assert.deepEqual(analyze("何をすんの").tokens.map(({ segment, lemma }) => [segment, lemma]),
+    [["何", "何"], ["を", "を"], ["すん", "する"], ["の", "の"]]);
+
+  const quote = analyze("閉めてって言う");
+  assert.deepEqual(quote.tokens.map(({ segment }) => segment), ["閉め", "て", "って", "言う"]);
+  assert.equal(quote.tokens[1].quoteAfter, true);
+  assert.equal(quote.tokens[2].subtype, "引用");
+  const instruction = analyze("閉めてって指示された").tokens;
+  assert.deepEqual(instruction.slice(0, 4).map(({ segment }) => segment), ["閉め", "て", "って", "指示"]);
+  assert.equal(instruction[1].quoteAfter, true);
+  assert.equal(analyze("静かてって言う").tokens.map(({ segment }) => segment).join(""), "静かてって言う");
+  assert.deepEqual(analyze("持ってって").tokens.map(({ segment }) => segment), ["持っ", "て", "っ", "て"]);
+
+  const delayed = analyze("待ってって係員に頼まれた").tokens;
+  assert.deepEqual(delayed.slice(0, 4).map(({ segment }) => segment), ["待っ", "て", "って", "係員"]);
+  assert.equal(delayed[1].quoteAfter, true);
+
+  const reportedPast = analyze("呼んだって聞いた").tokens;
+  assert.deepEqual(reportedPast.map(({ segment }) => segment), ["呼ん", "だ", "って", "聞い", "た"]);
+  assert.equal(reportedPast[1].conjugationType, "特殊・タ");
+  assert.equal(reportedPast[1].quoteAfter, true);
+  assert.equal(analyze("呼んだって聞こえない").tokens[1].segment, "だって");
+});
 
 test("furigana aligns to the kanji on each side of written kana", () => {
   const text = "受け取った";
@@ -231,6 +353,43 @@ test("peek selection skips speaker labels and keeps dictionary-backed noun compo
   assert.equal(groups.flatMap(partsOf).map(part => part.text).join(""), text);
 });
 
+test("keeps a dictionary-backed noun's prefix when the final token is a noun suffix", () => {
+  const text = "未登録者";
+  const tokens = [
+    { segment: "未", pos: "接頭詞", tag: "名詞接続", index: 0, end: 1 },
+    { segment: "登録", pos: "名詞", tag: "サ変接続", index: 1, end: 3 },
+    { segment: "者", pos: "名詞", tag: "接尾", subtype: "一般", index: 3, end: 4 },
+  ];
+  const input = [
+    { kind: "word", start: 1, end: 4, lemma: "登録者" },
+    { kind: "word", start: 0, end: 4, lemma: "未登録者" },
+  ];
+  const { preferred } = peekCandidates(text, tokens, input);
+  const groups = readingParts(text, tokens, preferred);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].lemma, "未登録者");
+  assert.equal(partsOf(groups[0]).map(part => part.text).join(""), text);
+});
+
+test("uses the verb lemma for an ambiguous stem after an object marker", () => {
+  const stem = {
+    segment: "運び", pos: "動詞", tag: "自立", lemma: "運ぶ", reading: "はこび",
+    conjugationType: "五段・バ行", conjugationForm: "連用形", isWordLike: true,
+  };
+  const flags = word => word === "運ぶ" ? COMMON : 0;
+  const group = analyzeReading("箱を運び", [
+    { segment: "箱", pos: "名詞", index: 0, end: 1 },
+    { segment: "を", pos: "助詞", tag: "格助詞", lemma: "を", index: 1, end: 2 },
+    { ...stem, index: 2, end: 4 },
+  ], [{ kind: "word", start: 2, end: 4, lemma: "運び" }], wanakana.toRomaji, false, flags).at(-1);
+  assert.equal(group.lemma, "運ぶ");
+  assert.equal(partsOf(group).map(part => part.text).join(""), "運び");
+
+  const [unmarked] = analyzeReading("運び", [{ ...stem, index: 0, end: 2 }],
+    [{ kind: "word", start: 0, end: 2, lemma: "運び" }], wanakana.toRomaji, false, flags);
+  assert.equal(unmarked.lemma, "運び");
+});
+
 test("peek selection checks a particle-led inflection against the independent verb", () => {
   const particle = { segment: "に", lemma: "に", pos: "助詞", tag: "格助詞", index: 0, end: 1 };
   const ending = [
@@ -343,7 +502,7 @@ test("word peeks expose the verb group and the conjugation of the whole span", (
   ]), ["Polite past negative", "past-negative"]);
   assert.deepEqual(grammar("Ichidan", "食べる", [
     ["食べ", "一段", "未然形"], ["られる", "一段", "基本形", "られる"],
-  ]), ["〜られる form · plain non-past", undefined]);
+  ]), ["〜られる form · plain non-past", "nonpast"]);
 });
 
 test("dictionary furigana uses the base reading of an irregular verb", () => {
@@ -387,4 +546,298 @@ test("recognizes bound grammar and keeps similarly spelled lexical uses distinct
   assert.equal(peek([["何", "名詞", "代名詞"], da], 0, 1).glossContext, undefined);
   const explanation = peek([["学生", "名詞"], ["な", "助動詞", "*", "だ"], ["ん", "名詞", "非自立"], da], 1, 3);
   assert.equal(explanation.glossContext, "explanatoryCopula");
+});
+
+test("fills standalone particle gaps with contextual hints and keeps complete grammar lookups", () => {
+  function lookups(items, ranked = []) {
+    let text = "";
+    const tokens = items.map(([segment, pos = "助詞", tag = "格助詞", lemma = segment]) => {
+      const index = text.length;
+      text += segment;
+      return { index, end: text.length, segment, pos, tag, lemma, isWordLike: pos !== "記号" };
+    });
+    const groups = readingParts(text, tokens, ranked);
+    assert.equal(groups.flatMap(partsOf).map(p => p.text).join(""), text);
+    return groups.filter(g => g.lemma).map(g => [g.lemma, g.glossContext]);
+  }
+  const noun = word => [word, "名詞", "一般"];
+  const verb = word => [word, "動詞", "自立"];
+  assert.deepEqual(lookups([noun("妹"), ["は"], noun("庭"), ["で"], noun("笛"), ["を"], verb("吹く"), ["よ"]]),
+    [["は", "topic"], ["で", "location"], ["を", "objectMarker"], ["よ", "assertion"]]);
+  assert.deepEqual(lookups([noun("舟"), ["で"], noun("港"), ["へ"], verb("向かう"), ["か"]]),
+    [["で", "settingOrMeans"], ["へ", "direction"], ["か", "question"]]);
+  assert.deepEqual(lookups([noun("筆"), ["で"], verb("書く"), ["と", "助詞", "接続助詞"], verb("にじむ"), ["ね"]]),
+    [["で", "method"], ["と", "condition"], ["ね", "agreement"]]);
+  assert.deepEqual(lookups([noun("春"), ["に"], noun("林"), ["に"], noun("鳥"), ["が"], verb("いる")]),
+    [["に", "timePoint"], ["に", "location"], ["が", "subjectMarker"]]);
+  assert.deepEqual(lookups([noun("兄"), ["に"], ["呼ば", "動詞", "自立", "呼ぶ"], ["れ", "動詞", "接尾", "れる"]]),
+    [["に", "passiveAgent"]]);
+  assert.deepEqual(lookups([noun("雪"), ["と"], verb("答える"), ["が", "助詞", "接続助詞"]]),
+    [["と", "quotation"], ["が", "contrast"]]);
+  assert.deepEqual(lookups([["て", "助詞", "接続助詞"], ["も"], ["いい", "形容詞"], ["よ"]],
+    [{ start: 0, end: 4, lemma: "てもいい", kind: "expression" }]), [["てもいい", undefined], ["よ", "assertion"]]);
+  assert.deepEqual(lookups([["（", "記号"], noun("波"), ["の"], noun("音"), ["）", "記号"],
+    noun("ヘ"), ["へ"], noun("ッ")]), []);
+});
+
+test("chooses compatible dictionary words across a caption and protects established expressions", () => {
+  const tokens = [..."大学生協"].map((segment, index) => ({
+    segment, index, end: index + 1, lemma: segment, pos: "名詞", tag: "一般", isWordLike: true,
+  }));
+  const word = (start, end, probability) => ({
+    start, end, lemma: "大学生協".slice(start, end), kind: "word", probability, priority: probability,
+  });
+  const leading = word(0, 3, 0.94);
+  const candidates = [leading, word(0, 2, 0.88), word(2, 4, 0.84)];
+  const select = choices => readingParts("大学生協", tokens, choices).map(part => part.lemma);
+  assert.deepEqual(select(candidates), ["大学", "生協"]);
+  assert.deepEqual(select([leading, word(0, 2, 0.88)]), ["大学生", undefined]);
+  assert.deepEqual(select([{ ...leading, kind: "expression" }, ...candidates]), ["大学生", undefined]);
+  assert.deepEqual(select([{ ...leading, recovery: "compound" }, ...candidates]), ["大学生", undefined]);
+  assert.deepEqual(select([{ ...leading, probability: NaN }]), ["大学生", undefined]);
+});
+
+test("keeps a recognized identifier intact when its digits also fit a counter", () => {
+  for (const [prefix, digits, suffix] of [["XZ", "482", "型"], ["ＱＶ", "７３１", "号"]]) {
+    const text = prefix + digits + suffix;
+    const tokens = [prefix, digits, suffix].map((segment, i) => ({
+      segment, index: [0, 2, 5][i], end: [2, 5, 6][i], lemma: segment,
+      pos: "名詞", tag: ["一般", "数", "接尾"][i], isWordLike: true,
+    }));
+    const id = { kind: "word", start: 0, end: 5, lemma: prefix + digits, recovery: "abbreviation",
+      priority: 0.82, probability: 0.67 };
+    const quantity = { kind: "word", start: 2, end: 6, lemma: digits + suffix, recovery: "quantity",
+      priority: 0.71, probability: 0.61 };
+    const letters = { kind: "word", start: 0, end: 2, lemma: prefix, priority: 0.65, probability: 0.65 };
+    const parse = spans => readingParts(text, tokens, spans).map(p => p.lemma);
+    assert.deepEqual(parse([id, quantity, letters]), [prefix + digits, undefined]);
+    assert.deepEqual(parse([quantity, letters]), [prefix, digits + suffix]);
+    const withDictionary = readingLookups(text, { tokens, flags: value => value === suffix ? WORD | COMMON : 0 },
+      [id, quantity, letters], wanakana.toRomaji);
+    assert.deepEqual(withDictionary.parts.map(p => p.lemma), [prefix + digits, suffix]);
+  }
+});
+
+test("keeps the noun boundary before a continuing copula and preserves complete predicates", () => {
+  const text = "晴れでございます";
+  const tokens = [
+    { index: 0, end: 2, segment: "晴れ", lemma: "晴れ", pos: "名詞", tag: "一般" },
+    { index: 2, end: 3, segment: "で", lemma: "だ", pos: "助動詞", conjugationType: "特殊・ダ", conjugationForm: "連用形" },
+    { index: 3, end: 6, segment: "ござい", lemma: "ござる", pos: "助動詞", conjugationForm: "連用形" },
+    { index: 6, end: 8, segment: "ます", lemma: "ます", pos: "助動詞", conjugationType: "特殊・マス", conjugationForm: "基本形" },
+  ].map(token => ({ ...token, isWordLike: true }));
+  const noun = { start: 0, end: 2, kind: "word", lemma: "晴れ", priority: 0.74, probability: 0.74, common: true };
+  const extension = { ...noun, end: 3, priority: 0.62, probability: 0.57, inflected: true };
+  const tail = { start: 3, end: 8, kind: "expression", lemma: "ございます", priority: 0.65, probability: 0.5 };
+  const parse = spans => readingParts(text, tokens, spans).filter(part => part.lemma)
+    .map(part => [partsOf(part).map(p => p.text).join(""), part.lemma]);
+  assert.deepEqual(parse([noun, tail, extension]), [["晴れ", "晴れ"], ["ございます", "ございます"]]);
+  const predicate = { ...tail, start: 2, lemma: "でございます", grammar: true };
+  assert.deepEqual(parse([noun, predicate, extension, tail]), [["晴れ", "晴れ"], ["でございます", "でございます"]]);
+  const layer = spans => readingLookups(text, { tokens, flags: () => WORD | COMMON }, spans, wanakana.toRomaji);
+  assert.equal(layer([noun, tail, extension]).phrases, undefined);
+  const layered = layer([noun, tail, extension, { ...predicate, recovery: "particle", priority: 0.48 }]);
+  assert.deepEqual(layered.parts.map(p => p.lemma), ["晴れ", undefined, "ございます"]);
+  assert.deepEqual(layered.phrases.map(p => [p.start, p.end, p.lookup.lemma, p.lookup.glossContext]),
+    [[2, 8, "である", "politeCopula"]]);
+  assert.equal(partsOf(layered.phrases[0].lookup).map(p => p.text).join(""), text.slice(2));
+});
+
+test("the verb, ending and upper lookup agree on the function of ないで", () => {
+  const stem = { segment: "食べ", index: 0, end: 2, pos: "動詞", tag: "自立", lemma: "食べる",
+    conjugationType: "一段", conjugationForm: "未然形", reading: "たべ", isWordLike: true };
+  const negative = { segment: "ない", index: 2, end: 4, pos: "助動詞", lemma: "ない", isWordLike: true };
+  const de = { segment: "で", index: 4, end: 5, pos: "助詞", tag: "接続助詞", lemma: "で", isWordLike: true };
+  const whole = { start: 0, end: 5, kind: "word", lemma: "食べる", verb: true };
+  for (const [after, form, context] of [
+    ["ー！", "Negative request", "negativeRequest"], ["ね", "Negative request", "negativeRequest"],
+    ["ください", "Negative request", "negativeRequest"], ["出かけた", "Negative connective", "negativeConnective"],
+    ["、帰った", "Negative connective", "negativeConnective"], ["ほしい", "Negative ないで form", "negativeLink"],
+  ]) {
+    const text = "食べないで" + after;
+    const tokens = [stem, negative, de, { index: 5, end: text.length, segment: after, pos: after === "ください" ? "動詞" : "記号" }];
+    const { parts, phrases } = readingLookups(text, { tokens, flags: () => 0 },
+      [after === "ください" ? { ...whole, end: 4 } : whole], wanakana.toRomaji, true);
+    const [base, suffix] = parts, [phrase] = phrases;
+    assert.deepEqual(parts.flatMap(partsOf).map(p => p.text).join(""), text);
+    assert.deepEqual([phrase.start, phrase.end, phrase.lookup.lemma, phrase.lookup.form], [0, 5, "食べる", form]);
+    assert.equal(phrase.lookup.glossForm, context);
+    assert.deepEqual([base.lemma, base.masteryReading, suffix.glossContext], ["食べる", "たべる", context]);
+    for (const [part, role] of [[base, "stem"], [suffix, "ending"], [phrase.lookup, "whole"]]) {
+      assert.deepEqual(part.formation, { role, stem: "食べ", ending: "ないで", form });
+    }
+  }
+  const joined = { ...stem, segment: "つない", lemma: "つなぐ", end: 3, conjugationForm: "連用タ接続" };
+  const simple = readingLookups("つないで", { tokens: [joined, { ...de, index: 3, end: 4 }], flags: () => 0 },
+    [{ ...whole, end: 4, lemma: "つなぐ" }], wanakana.toRomaji);
+  assert.equal(simple.parts[0].form, "Te-form");
+  assert.equal(simple.phrases, undefined);
+});
+
+test("an already separate aspect ending gains an upper lookup with the auxiliary tense", () => {
+  const tokens = [
+    { segment: "見", index: 0, end: 1, pos: "動詞", tag: "自立", lemma: "見る",
+      conjugationType: "一段", conjugationForm: "連用形", reading: "み", isWordLike: true },
+    { segment: "て", index: 1, end: 2, pos: "助詞", tag: "接続助詞", lemma: "て", isWordLike: true },
+    { segment: "い", index: 2, end: 3, pos: "動詞", tag: "非自立", lemma: "いる", conjugationForm: "連用形", isWordLike: true },
+    { segment: "た", index: 3, end: 4, pos: "助動詞", lemma: "た", conjugationType: "特殊・タ", conjugationForm: "基本形", isWordLike: true },
+  ];
+  const { parts, phrases } = readingLookups("見ていた", { tokens, flags: () => 0 }, [
+    { start: 0, end: 1, kind: "word", lemma: "見る", verb: true },
+    { start: 1, end: 4, kind: "expression", lemma: "ている", recovery: "aspect", glossContext: "progressiveAspect" },
+  ], wanakana.toRomaji, true);
+  assert.deepEqual(parts.map(p => p.formation.role), ["stem", "ending"]);
+  assert.deepEqual(phrases.map(p => [p.start, p.end, p.lookup.lemma, p.lookup.form]), [[0, 4, "見る", "ている form · plain past"]]);
+});
+
+test("layers a productive auxiliary without changing the predicate, gemination, or source", () => {
+  const stem = { segment: "塗っ", index: 0, end: 2, pos: "動詞", tag: "自立", lemma: "塗る",
+    conjugationType: "五段・ラ行", conjugationForm: "連用タ接続", reading: "ぬっ", isWordLike: true };
+  const te = { segment: "て", index: 2, end: 3, pos: "助詞", tag: "接続助詞", lemma: "て", isWordLike: true };
+  const cases = [
+    ["みる", "てみる", "trialAction"], ["くれる", "てくれる", "receivingFavor"],
+    ["もらう", "てもらう", "requestingFavor"], ["おく", "ておく", "preparation"],
+    ["いく", "ていく", "goingAction"], ["しまう", "てしまう", "completiveAspect"],
+  ];
+  for (const [aux, lemma, glossContext] of cases) {
+    const text = "塗って" + aux;
+    const tokens = [stem, te, { segment: aux, index: 3, end: text.length, pos: "動詞", tag: "非自立",
+      lemma: aux, conjugationForm: "基本形", isWordLike: true }];
+    const whole = { start: 0, end: text.length, kind: "word", lemma: "塗る", verb: true };
+    const run = () => readingLookups(text, { tokens, flags: () => 0 }, [whole], wanakana.toRomaji, true);
+    const { parts, phrases } = run();
+    assert.deepEqual(parts.map(p => p.lemma), ["塗る", lemma]);
+    assert.equal(parts[1].glossContext, glossContext);
+    assert.deepEqual(phrases.map(p => [p.start, p.end, p.lookup.lemma]), [[0, text.length, "塗る"]]);
+    assert.equal(parts.flatMap(partsOf).map(p => p.text).join(""), text);
+    assert.equal(wordsOf(parts).map(([, romaji]) => romaji).join(""), wanakana.toRomaji("ぬって" + aux));
+    assert.deepEqual(parts.flatMap(partsOf), partsOf(phrases[0].lookup));
+    tokens[2].tag = "自立";
+    assert.equal(run().phrases, undefined);
+    tokens[2].tag = "非自立";
+    tokens[1] = { ...te, separateAfter: true };
+    assert.equal(run().phrases, undefined);
+  }
+});
+
+test("only layers obligation when a contracted conditional stands alone or has its negative completion", () => {
+  const verb = { index: 0, end: 2, segment: "急が", pos: "動詞", tag: "自立", lemma: "急ぐ",
+    reading: "いそが", conjugationForm: "未然形", isWordLike: true };
+  const conditional = { index: 2, end: 5, segment: "なきゃ", pos: "助動詞", lemma: "ない", isWordLike: true };
+  const whole = { start: 0, end: 5, kind: "word", lemma: "急ぐ", verb: true };
+  const parse = (tail, extra = []) => readingLookups("急がなきゃ" + tail.map(t => t.segment).join(""),
+    { tokens: [verb, conditional, ...tail], flags: () => 0 }, [whole, ...extra], wanakana.toRomaji);
+  assert.deepEqual(parse([]).parts.map(p => p.lemma), ["急ぐ", "なければならない"]);
+  assert.equal(parse([{ index: 5, end: 8, segment: "無理だ", pos: "名詞", isWordLike: true }]).phrases, undefined);
+  const completed = parse([{ index: 5, end: 7, segment: "いけ", pos: "動詞", lemma: "いける", isWordLike: true },
+    { index: 7, end: 9, segment: "ない", pos: "助動詞", lemma: "ない", isWordLike: true }],
+  [{ start: 5, end: 9, kind: "word", lemma: "いける", verb: true }]);
+  assert.deepEqual(completed.phrases.map(p => [p.start, p.end, p.lookup.glossContext]), [[0, 9, "obligation"]]);
+  assert.deepEqual(completed.parts.map(p => p.lemma), ["急ぐ", "いける"]);
+});
+
+test("exposes a named group and its two parts without turning familiar plurals into names", () => {
+  function parse(stem, head, flags = () => 0) {
+    const text = stem + "たち", split = stem.length, end = text.length;
+    const tokens = head ? [
+      { index: 0, end: split, segment: stem, lemma: stem, pos: "名詞", isWordLike: true, ...head },
+      { index: split, end, segment: "たち", lemma: "たち", pos: "名詞", tag: "接尾", isWordLike: true },
+    ] : [{ index: 0, end, segment: text, lemma: text, pos: "名詞", tag: "一般", isWordLike: true }];
+    const result = readingLookups(text, { tokens, flags }, [{ start: 0, end, lemma: text, kind: "word" }], wanakana.toRomaji);
+    assert.equal(result.parts.flatMap(partsOf).map(p => p.text).join(""), text);
+    return result;
+  }
+  const fused = parse("むにょ", null, word => word === "むにょ" ? WORD : 0);
+  assert.deepEqual(fused.parts.map(p => [p.lemma, p.type, p.glossContext]), [
+    ["むにょ", "Proper name", undefined], ["たち", "Group suffix", "groupSuffix"],
+  ]);
+  assert.deepEqual(wordsOf(fused.parts), [["むにょ", "munyo"], ["たち", "tachi"]]);
+  assert.deepEqual(fused.phrases.map(p => [p.start, p.end, p.lookup.glossContext]), [[0, 5, "namedGroup"]]);
+  const name = parse("花野", { tag: "固有名詞", subtype: "人名", reading: "はなの" });
+  assert.equal(name.parts[0].type, "Proper name");
+  assert.deepEqual(partsOf(name.parts[0]), [{ text: "花野", reading: "はなの" }]);
+  assert.equal(parse("ヤロナ", { tag: "一般" }).parts[0].type, "Proper name");
+  assert.equal(parse("画家", { tag: "一般", reading: "がか" }).phrases, undefined);
+  assert.equal(parse("あなた", { tag: "代名詞" }).phrases, undefined);
+  assert.equal(parse("くるくる").phrases, undefined);
+  assert.equal(parse("おとな", null, word => word === "おとな" ? WORD | COMMON : 0).phrases, undefined);
+  assert.equal(parse("わたし", null, word => word === "わたしたち" ? WORD : 0).phrases, undefined);
+});
+
+test("layers a terminal confirmation, preserving past-tense and explanatory endings", () => {
+  function parse(base, ending, conjugationType, following = "") {
+    const text = base + ending + "よね" + following, start = base.length, end = start + ending.length + 2;
+    let offset = 0;
+    const tokens = [[base, "名詞", "非自立"], [ending, "助動詞", "*"], ["よ", "助詞", "終助詞"],
+      ["ね", "助詞", "終助詞"], [following, "名詞", "一般"]].filter(([s]) => s).map(([segment, pos, tag]) => {
+      const index = offset;
+      offset += segment.length;
+      return { index, end: offset, lemma: segment, segment, pos, tag, isWordLike: true,
+        ...(pos === "助動詞" && { conjugationType }) };
+    });
+    const whole = { start, end, kind: "expression", lemma: text.slice(start, end) };
+    return readingLookups(text, { tokens, flags: () => 0 }, [whole], wanakana.toRomaji);
+  }
+  for (const [ending, form, sense] of [["だ", "特殊・ダ", "plainCopula"], ["です", "特殊・デス", "politeCopula"]]) {
+    const result = parse("", ending, form);
+    assert.deepEqual(result.parts.map(p => [p.lemma, p.type, p.glossContext]), [
+      [ending, "Copula", sense], ["よ", "Particle", "assertion"], ["ね", "Particle", "agreement"],
+    ]);
+    const [{ start, end, lookup }] = result.phrases;
+    assert.deepEqual([start, end, lookup.lemma, lookup.glossContext], [0, ending.length + 2, ending + "よね", "confirmation"]);
+    assert.deepEqual(wordsOf(result.parts), wordsOf([lookup]));
+  }
+  assert.equal(parse("", "だ", "特殊・タ").phrases, undefined);
+  assert.equal(parse("ん", "だ", "特殊・ダ").phrases, undefined);
+  assert.equal(parse("", "だ", "特殊・ダ", "え").phrases, undefined);
+});
+
+test("uses a naming frame for quoted unknowns and recovers a particle absorbed by a group", async () => {
+  const quoted = [["「", "記号", "括弧開"], ["むにょ", "名詞", "一般"], ["」", "記号", "括弧閉"], ["っていう", "助詞", "格助詞"]];
+  const analyze = await analyzerFor(new Map([
+    ["名前は「むにょ」っていう", [["名前", "名詞", "一般"], ["は", "助詞", "係助詞"], ...quoted]],
+    ["「むにょ」っていう", quoted],
+    ["むにょたちは", [["むにょたちは", "名詞", "一般"]]],
+  ]));
+  assert.equal(analyze("名前は「むにょ」っていう").tokens[3].tag, "固有名詞");
+  assert.equal(analyze("「むにょ」っていう").tokens[1].tag, "一般");
+  const text = "むにょたちは", analysis = analyze(text);
+  const { parts } = readingLookups(text, analysis, [{ start: 0, end: 5, lemma: "むにょたち", kind: "word" }], wanakana.toRomaji);
+  assert.deepEqual(wordsOf(parts), [["むにょ", "munyo"], ["たち", "tachi"], ["は", "wa"]]);
+  assert.equal(parts[2].glossContext, "topic");
+});
+
+test("evidence from the current track protects the name and excludes the honorific", async () => {
+  const line = "ゆらぽさん";
+  const analyze = await analyzerFor(new Map([[line, [
+    ["ゆら", "名詞", "一般", "ゆら"], ["ぽ", "名詞", "一般", "ぽ"], ["さん", "名詞", "接尾", "さん"],
+  ]]]));
+  assert.deepEqual(analyze(line, ["ゆらぽさん"]).tokens.map(t => [t.segment, !!t.episodeName]),
+    [["ゆらぽ", true], ["さん", false]]);
+  assert.equal(analyze(line).tokens.length, 3);
+  assert.equal(analyze(line, ["ゆらぽ"]).tokens[0].tag, "固有名詞");
+});
+
+test("lifts a dictionary expression while keeping the object and predicate clickable", () => {
+  const text = "腕を磨く";
+  const tokens = [
+    { index: 0, end: 1, segment: "腕", reading: "うで", pos: "名詞", tag: "一般", lemma: "腕", isWordLike: true },
+    { index: 1, end: 2, segment: "を", reading: "を", pos: "助詞", tag: "格助詞", lemma: "を", isWordLike: true },
+    { index: 2, end: 4, segment: "磨く", reading: "みがく", pos: "動詞", tag: "自立", lemma: "磨く", isWordLike: true },
+  ];
+  const flags = word => word === text ? EXPRESSION : COMMON;
+  const result = readingLookups(text, { tokens, flags }, [{ start: 0, end: 4, lemma: text, kind: "expression" }], wanakana.toRomaji);
+  assert.deepEqual(result.parts.map(p => p.lemma), ["腕", "を", "磨く"]);
+  assert.deepEqual(result.phrases.map(p => [p.start, p.end, p.lookup.lemma]), [[0, 4, text]]);
+});
+
+test("a stretched call keeps the written text and leaves dictionary long vowels alone", () => {
+  for (const [segment, expected] of [["パパー", "パパ"], ["スキー", "スキー"], ["えっ", "えっ"]]) {
+    const tokens = [{ index: 0, end: segment.length, segment, lemma: segment, pos: "名詞", tag: "一般", isWordLike: true }];
+    const flags = w => w === expected || w === "えっと" ? WORD | COMMON : 0;
+    const [part] = analyzeReading(segment, tokens, [{ start: 0, end: segment.length, kind: "word", lemma: segment }],
+      wanakana.toRomaji, false, flags);
+    assert.equal(part.lemma, expected);
+    assert.equal(partsOf(part).map(p => p.text).join(""), segment);
+  }
 });

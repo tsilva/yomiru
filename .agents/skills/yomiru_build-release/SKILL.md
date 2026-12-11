@@ -6,7 +6,9 @@ description: Build, release, or verify the Yomiru Chrome setup website and hoste
 # Yomiru Build Release
 
 Use the canonical `tsilva/yomiru` checkout. Read [AGENTS.md](../../../AGENTS.md)
-and the shared `$private-skills_release-workflow` skill.
+and the shared `$private-skills_release-workflow` skill. Use
+[yomiru_build-chrome-release](../yomiru_build-chrome-release/SKILL.md) for the
+Chrome extension itself.
 
 For a local build, run `pnpm run build` in `web/`. For a status check, identify
 the current deployment, commit, and CI run. Production publication requires an

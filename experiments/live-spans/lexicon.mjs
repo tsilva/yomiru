@@ -1,4 +1,4 @@
-const WORD = 1;
+export const WORD = 1;
 export const COMMON = 2;
 export const EXPRESSION = 4;
 const FUNCTION = 8;
@@ -7,7 +7,7 @@ const GODAN = 32;
 const IKU = 64;
 const SURU = 128;
 const KURU = 256;
-const ADJECTIVE = 512;
+export const ADJECTIVE = 512;
 export const VERBAL_NOUN = 1024;
 const COUNTER = 2048;
 const PREFIX = 4096;

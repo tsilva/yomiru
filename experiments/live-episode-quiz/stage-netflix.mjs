@@ -1,12 +1,17 @@
+import { execFileSync } from "node:child_process";
 import { constants } from "node:fs";
 import { access, copyFile, cp, lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stageBrowserModule, stageEnglishGloss } from "./stage-gloss.mjs";
+import { chromeVersion } from "./chrome-version.mjs";
+import { stageReferences } from "./stage-reference.mjs";
 
 const args = process.argv.slice(2);
+const store = args.includes("--store");
+if (store && args.length !== 1) throw new Error("--store cannot be combined with local build options.");
 const options = new Map();
-for (let index = 0; index < args.length; index += 2) {
+for (let index = 0; !store && index < args.length; index += 2) {
   const [flag, value] = args.slice(index, index + 2);
   if (!["--research-stage", "--chat-origin"].includes(flag) || !value || options.has(flag)) {
     throw new Error("Usage: node experiments/live-episode-quiz/stage-netflix.mjs [--research-stage NAME] [--chat-origin http://127.0.0.1:PORT]");
@@ -21,10 +26,14 @@ if (localChat && (!port || Number(port) < 1 || Number(port) > 65535)) throw new 
 const chatOrigin = localChat ?? "https://yomiru.tsilva.eu";
 const root = dirname(fileURLToPath(import.meta.url));
 const local = resolve(root, "../../.local");
-// Chrome derives the unpacked extension ID from this directory's path.
-const output = researchName ? resolve(local, "parser-research/stages", researchName) : resolve(local, "chrome-extension");
+const manifest = JSON.parse(await readFile(resolve(root, "netflix-manifest.json"), "utf8"));
+const version = chromeVersion(manifest.version);
+// Keep the unpacked path stable because Chrome derives its ID from that path.
+const output = store ? resolve(local, "chrome-web-store", `yomiru-${version}.zip`)
+  : researchName ? resolve(local, "parser-research/stages", researchName) : resolve(local, "chrome-extension");
 const shared = resolve(local, "netflix-extension-assets");
-const build = researchName ? resolve(dirname(output), `.${researchName}-build`) : resolve(local, ".chrome-extension-build");
+const build = store ? resolve(local, ".chrome-web-store-build")
+  : researchName ? resolve(dirname(output), `.${researchName}-build`) : resolve(local, ".chrome-extension-build");
 const candidate = resolve(build, "candidate");
 const previous = resolve(build, "previous");
 const copyOptions = { recursive: true, mode: constants.COPYFILE_FICLONE };
@@ -37,9 +46,19 @@ const jobs = [[resolve(root, "fox-outline.svg"), "assets/fox-outline.svg"],
   [resolve(root, "../../web/lib/netflix-activity-protocol.mjs"), "quiz/netflix-activity-protocol.mjs"],
   [resolve(root, "../../web/lib/netflix-chat-protocol.mjs"), "quiz/netflix-chat-protocol.mjs"]];
 for (const name of ["quiz.css", "netflix.css", "netflix-source.js", "netflix.js", "netflix-worker.mjs", "netflix-dictionary.mjs",
-  "netflix-adapter.mjs", "netflix-captions.mjs", "cues.mjs", "player.mjs", "io.mjs", "morphology.mjs", "reader.mjs",
-  "peek-recovery.mjs", "netflix-capture.mjs", "netflix-chat.mjs", "netflix-chat-worker.mjs", "netflix-activity.mjs"]) {
+  "netflix-adapter.mjs", "netflix-captions.mjs", "cues.mjs", "player.mjs", "io.mjs", "dictionary-senses.mjs", "morphology.mjs", "reader.mjs",
+  "peek-recovery.mjs", "netflix-chat.mjs", "netflix-chat-worker.mjs", "netflix-activity.mjs"]) {
   jobs.push([resolve(root, name), `quiz/${name}`]);
+}
+if (!store) {
+  const player = manifest.content_scripts.find(script => script.js.includes("quiz/netflix.js"));
+  player.js.unshift("quiz/netflix-local.js");
+  if (!researchName) player.js.unshift("quiz/reference-data.js", "quiz/netflix-reference.js");
+  player.css.push("quiz/netflix-local.css");
+  manifest.background.service_worker = "quiz/netflix-local-worker.mjs";
+  for (const name of ["netflix-local.js", "netflix-local.css", "netflix-local-worker.mjs", "netflix-capture.mjs"]) {
+    jobs.push([resolve(root, name), `quiz/${name}`]);
+  }
 }
 for (const name of ["matcher.mjs", "lexicon.mjs", "ranker.mjs"]) {
   jobs.push([resolve(root, "../live-spans", name), `live-spans/${name}`]);
@@ -61,7 +80,7 @@ try {
 
 let keepRecoveryFiles = false;
 try {
-  const installed = await lstat(output).catch(error => {
+  const installed = !store && await lstat(output).catch(error => {
     if (error.code !== "ENOENT") throw error;
     return undefined;
   });
@@ -73,9 +92,11 @@ try {
   await access(resolve(shared, "gloss/mastery")).catch(() => {
     throw new Error(`Build ${resolve(shared, "gloss")} with build-glosses.py to include mastery identities.`);
   });
+  await access(resolve(shared, "gloss/senses/manifest.json")).catch(() => {
+    throw new Error("Generate the context lookup index with build-glosses.py --lookup-senses-only.");
+  });
   await mkdir(candidate);
   for (const name of ["quiz", "live-spans", "assets"]) await mkdir(resolve(candidate, name));
-  const manifest = JSON.parse(await readFile(resolve(root, "netflix-manifest.json"), "utf8"));
   if (localChat) manifest.host_permissions = ["http://127.0.0.1/*"];
   // Wait for every copy and bundle to finish before publishing or cleaning up.
   const results = await Promise.allSettled([
@@ -86,7 +107,10 @@ try {
     stageBrowserModule(new URL("./netflix-chat-drawer.mjs", import.meta.url), resolve(candidate, "quiz/netflix-chat-drawer.mjs")),
     stageBrowserModule(new URL("./mastery.mjs", import.meta.url), resolve(candidate, "quiz/mastery.mjs")),
     stageBrowserModule(new URL("./site-mastery.mjs", import.meta.url), resolve(candidate, "quiz/site-mastery.js"), "iife"),
-    writeFile(resolve(candidate, "package.json"), '{"private":true,"type":"module"}\n'),
+    !store && !researchName && stageReferences(resolve(local, "parser-research"), resolve(candidate, "quiz/reference-data.js")),
+    !store && !researchName && stageBrowserModule(new URL("./netflix-reference.mjs", import.meta.url),
+      resolve(candidate, "quiz/netflix-reference.js"), "iife"),
+    !store && writeFile(resolve(candidate, "package.json"), '{"private":true,"type":"module"}\n'),
     writeFile(resolve(candidate, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n"),
     writeFile(resolve(candidate, "quiz/netflix-chat-config.mjs"), `export const chatOrigin = ${JSON.stringify(chatOrigin)};\n`),
   ]);
@@ -99,16 +123,22 @@ try {
     ...manifest.web_accessible_resources.flatMap(({ resources }) => resources),
   ].map(path => access(resolve(candidate, path))));
 
-  if (installed) await rename(output, previous);
-  try {
-    await rename(candidate, output);
-  } catch (error) {
-    if (installed) {
-      keepRecoveryFiles = true;
-      await rename(previous, output);
-      keepRecoveryFiles = false;
+  if (store) {
+    const archive = resolve(build, "candidate.zip");
+    execFileSync("python3", [resolve(root, "package-chrome.py"), candidate, archive], { stdio: "inherit" });
+    await rename(archive, output);
+  } else {
+    if (installed) await rename(output, previous);
+    try {
+      await rename(candidate, output);
+    } catch (error) {
+      if (installed) {
+        keepRecoveryFiles = true;
+        await rename(previous, output);
+        keepRecoveryFiles = false;
+      }
+      throw error;
     }
-    throw error;
   }
   console.log(`Yomiru ${manifest.version} built to ${output}`);
 } finally {

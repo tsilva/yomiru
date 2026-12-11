@@ -89,7 +89,6 @@
     attached?.abort.abort();
     if (attached?.quiz) attached.quiz.close();
     else attached?.io?.close();
-    attached?.exportButton?.remove();
     attached = undefined;
   }
 
@@ -136,72 +135,6 @@
     return { slot: button, icon };
   }
 
-  async function readCapture(session, io) {
-    const { japanese, rawJapanese } = await io.japaneseTrack();
-    return { version: 2, source: { provider: "netflix", watchId: session.watchId }, cues: japanese, rawJapanese };
-  }
-
-  function startAutomaticCapture(session, io) {
-    let running = false, retry = false, done = false;
-    const send = (type, capture) => runtime.sendMessage({ channel: "yomiru-netflix-capture", type, watchId: session.watchId, capture });
-
-    async function capture() {
-      if (done || !isCurrent(session)) return;
-      if (running) { retry = true; return; }
-      running = true;
-      try {
-        const status = await send("status");
-        if (!status || status.error || !isCurrent(session)) return;
-        done = !status.needed;
-        if (done) return;
-
-        const data = await readCapture(session, io);
-        if (!isCurrent(session)) return;
-        const result = await send("save", data);
-        done = result?.saved === true;
-        if (result?.error) console.warn("Yomiru could not save the Japanese subtitle capture", result.error);
-      } catch (error) {
-        // Captions may arrive after playback starts. The availability event retries the current title.
-        wasInvalidated(error);
-      } finally {
-        running = false;
-        if (retry) { retry = false; void capture(); }
-      }
-    }
-
-    io.onJapaneseAvailable(() => void capture());
-    session.video.addEventListener("playing", capture, { signal: session.abort.signal });
-    void capture();
-  }
-
-  function addCueExport(player, session, io) {
-    const control = document.createElement("button");
-    control.type = "button";
-    control.className = "live-quiz-audit-export";
-    control.textContent = "Export Japanese cues";
-    control.addEventListener("click", async event => {
-      event.stopPropagation();
-      control.disabled = true;
-      try {
-        const capture = await readCapture(session, io);
-        if (!isCurrent(session)) return;
-        const url = URL.createObjectURL(new Blob([JSON.stringify(capture, null, 2) + "\n"], { type: "application/json" }));
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `netflix-${session.watchId}-ja-annotated.json`;
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        control.textContent = "Export Japanese cues";
-      } catch {
-        if (isCurrent(session)) control.textContent = "Export failed. Try again";
-      } finally {
-        control.disabled = false;
-      }
-    }, { signal: session.abort.signal });
-    player.append(control);
-    session.exportButton = control;
-  }
-
   async function check() {
     if (!isActive()) return;
     const id = watchId();
@@ -237,7 +170,10 @@
           throw error;
         }
       }
-      const io = netflixTrackIO(session.watchId, { analyze: texts => dictionary("analyze", texts), hint: word => dictionary("hint", word) });
+      const io = netflixTrackIO(session.watchId, {
+        analyze: (texts, names) => dictionary("analyze", names?.length ? { texts, names } : texts),
+        hint: word => dictionary("hint", word),
+      });
       io.recordActivity = (type, terms, appearances, meaning) => {
         if (!isCurrent(session)) return;
         void runtime.sendMessage({ channel: "yomiru-netflix-activity", type, terms, appearances, meaning }).catch(wasInvalidated);
@@ -250,7 +186,7 @@
         io.subtitleTracks, session.abort.signal, chatHistory);
       const getScrubber = () => player.querySelector('[data-uia="timeline-bar"]') ?? player.querySelector('[data-uia="timeline"]');
       session.io = io;
-      startAutomaticCapture(session, io);
+      globalThis.yomiruLocalTools?.(session, io, isCurrent, wasInvalidated);
       session.quiz = mountEpisodeQuiz({
         host: player, media: video, io, playback: io.playback, mode: quizEnabled ? "quiz" : "watch",
         masteryScore,
@@ -272,7 +208,6 @@
         getScrubber,
       });
       session.quiz.refreshLayout?.();
-      if (new URLSearchParams(location.search).get("yomiru-span-audit") === "1") addCueExport(player, session, io);
     }
   }
 

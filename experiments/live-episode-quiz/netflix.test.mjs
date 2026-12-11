@@ -7,6 +7,7 @@ import { netflixDictionaryListener } from "./netflix-dictionary.mjs";
 import { netflixCaptureListener } from "./netflix-capture.mjs";
 
 const source = await readFile(new URL("./netflix-source.js", import.meta.url), "utf8");
+const localTools = await readFile(new URL("./netflix-local.js", import.meta.url), "utf8");
 const entrypoint = await readFile(new URL("./netflix.js", import.meta.url), "utf8");
 const cdn = "https://example.oca.nflxvideo.net/";
 const subtitle = "WEBVTT\n\n00:01.100 --> 00:02.500\nBring it here.\n";
@@ -280,7 +281,7 @@ test("the capture bridge loads Japanese alone and shares it with the bilingual l
   assert.deepEqual(f.requests.map(([url]) => url), [cdn + "ja", cdn + "en"]);
 });
 
-function contentScript(runtime, chatStubs = {}) {
+function contentScript(runtime, chatStubs = {}, { local = false, search = "" } = {}) {
   const getURL = runtime.getURL;
   const chatModules = {
     "quiz/netflix-chat.mjs": "export const createNetflixChat = () => ({});",
@@ -303,10 +304,10 @@ function contentScript(runtime, chatStubs = {}) {
       if (selector === '[data-uia="control-audio-subtitle"]') return this.subtitles;
     },
   };
-  const location = { pathname: `/watch/${firstTitle}`, search: "" };
+  const location = { pathname: `/watch/${firstTitle}`, search };
   const context = createContext({
     chrome, AbortController, URLSearchParams,
-    document: { documentElement: {}, querySelector: () => host },
+    document: { documentElement: {}, querySelector: () => host, createElement: () => new EventTarget() },
     location, navigation,
     console: { error: (...args) => errors.push(args), warn: (...args) => errors.push(args) },
     addEventListener: window.addEventListener.bind(window),
@@ -318,6 +319,7 @@ function contentScript(runtime, chatStubs = {}) {
       disconnect() { observing = false; }
     },
   });
+  if (local) runInContext(localTools, context);
   runInContext(entrypoint, context, { importModuleDynamically: constants.USE_MAIN_CONTEXT_DEFAULT_LOADER });
   return {
     chrome, host, errors, window,
@@ -532,6 +534,32 @@ test("dictionary worker scopes requests to its own Netflix top-frame content scr
   assert.deepEqual(reply, { result: "海" });
 });
 
+test("only local builds archive and expose export on the audit URL", async () => {
+  for (const local of [false, true]) {
+    const messages = [], controls = [];
+    const modules = {
+      "quiz/player.mjs": "export function mountEpisodeQuiz({ host }) { host.mounted = true; return { close() {} }; }",
+      "quiz/netflix-adapter.mjs": "export const netflixTrackIO = () => ({ onJapaneseAvailable() {} });",
+    };
+    const f = contentScript({
+      id: "yomiru",
+      getURL: path => `data:text/javascript,${encodeURIComponent(modules[path])}`,
+      async sendMessage(message) { messages.push(message.channel); return { needed: false }; },
+    }, {}, { local, search: "?yomiru-span-audit=1" });
+    f.host.append = control => {
+      controls.push(control.textContent);
+      control.remove = () => controls.pop();
+    };
+    await f.render();
+    assert.deepEqual(f.errors, []);
+    assert.equal(f.host.mounted, true);
+    assert.deepEqual(messages, local ? ["yomiru-netflix-capture"] : []);
+    assert.deepEqual(controls, local ? ["Export Japanese cues"] : []);
+    f.navigate("/browse");
+    assert.deepEqual(controls, []);
+  }
+});
+
 test("automatic capture follows the watch route and deduplicates across tabs and worker restarts", async () => {
   const modules = {
     "quiz/player.mjs": "export const mountEpisodeQuiz = () => ({ close() {} });",
@@ -619,7 +647,7 @@ test("automatic capture follows the watch route and deduplicates across tabs and
         void response.then(() => pending.delete(response));
         return response;
       },
-    });
+    }, {}, { local: true });
   }
 
   async function finishCapture() {
@@ -653,4 +681,32 @@ test("automatic capture follows the watch route and deduplicates across tabs and
   }
   assert.deepEqual(first.errors, []);
   assert.deepEqual(concurrent.errors, []);
+});
+
+test("Netflix keeps speaker evidence in the active track and sends only relevant hints", async t => {
+  const { netflixTrackIO } = await import("./netflix-adapter.mjs");
+  const original = { window: globalThis.window, location: globalThis.location };
+  const host = new EventTarget();
+  globalThis.window = host;
+  globalThis.location = { origin: "https://www.netflix.com" };
+  t.after(() => {
+    for (const [k, value] of Object.entries(original)) {
+      if (value === undefined) delete globalThis[k];
+      else globalThis[k] = value;
+    }
+  });
+  host.postMessage = ({ channel, watchId, id }) => {
+    const name = watchId === firstTitle ? "もにゅ" : "るぽん";
+    const rawJapanese = "WEBVTT\n\n00:01.100 --> 00:02.500\n（" + name + "）行こう\n";
+    const data = { channel, id, watchId, type: "japanese-track", rawJapanese };
+    host.dispatchEvent(Object.assign(new Event("message"), { source: host, origin: location.origin, data }));
+  };
+  const dictionary = { analyze: (_, names) => names };
+  const a = netflixTrackIO(firstTitle, dictionary), b = netflixTrackIO(secondTitle, dictionary);
+  t.after(() => { a.close(); b.close(); });
+  await Promise.all([a.japaneseTrack(), b.japaneseTrack()]);
+  assert.deepEqual(a.analyze(["もにゅはどこ"]), ["もにゅ"]);
+  assert.deepEqual(b.analyze(["もにゅはどこ"]), []);
+  assert.deepEqual(b.analyze(["るぽんは来た"]), ["るぽん"]);
+  assert.deepEqual(a.analyze(["別の話"]), []);
 });

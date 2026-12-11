@@ -81,6 +81,103 @@ const japanese = ["山は曇り", "花が咲く", "雪が溶ける", "坂を登�
 const texts = element => [element.textContent, ...element.children.flatMap(texts)].filter(Boolean);
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
+test("clickable spans share a centered reading while retaining ruby, lookup boundaries and activity spelling", async t => {
+  const unit = (text, romaji, reading) => ({ parts: [{ text, reading }], romaji });
+  const parts = [
+    { lemma: "だから", units: [unit("だ", "da"), unit("から", "kara")] },
+    { lemma: "だけど", units: [unit("だ", "da"), unit("けど", "kedo")] },
+    { lemma: "てもいい", units: [unit("て", "te"), unit("も", "mo"), unit("いい", "ii")] },
+    { lemma: "気をつける", units: [unit("気", "ki", "き"), unit("を", "o"), unit("つけて", "tsukete")] },
+  ];
+  const activity = [];
+  const { media, subtitle } = await fixture(t, {
+    dictionary: {
+      analyze: async lines => lines.map(() => ({ parts })),
+      recordActivity: (type, terms) => activity.push(terms.map(term => term.romaji)),
+    },
+  });
+  media.playTo(2);
+  await flush();
+  assert.deepEqual(subtitle.children.map(word => word.attributes.get("aria-label")),
+    ["だから", "だけど", "てもいい", "気をつけて"]);
+  assert.deepEqual(subtitle.children.map(word => {
+    assert.equal(word.children.length, 1);
+    const [written, reading] = word.children[0].children;
+    assert.equal(reading.lang, "ja-Latn");
+    return [texts(written), reading.textContent];
+  }), [
+    [["だ", "から"], "dakara"], [["だ", "けど"], "dakedo"],
+    [["て", "も", "いい"], "temo ii"], [["気", "き", "を", "つけて"], "ki o tsukete"],
+  ]);
+  assert.deepEqual(activity[0], ["da kara", "da kedo", "te mo ii", "ki o tsukete"]);
+});
+
+test("unknown readings and separate buttons keep their own alignment", async t => {
+  const { media, subtitle } = await fixture(t, {
+    dictionary: { analyze: async lines => lines.map(() => ({ parts: [
+      { lemma: "山は", units: [{ parts: [{ text: "山" }] }, { parts: [{ text: "は" }], romaji: "wa" }] },
+      { lemma: "だ", units: [{ parts: [{ text: "だ" }], romaji: "da" }] },
+      { lemma: "から", units: [{ parts: [{ text: "から" }], romaji: "kara" }] },
+    ] })) },
+  });
+  media.playTo(2);
+  await flush();
+  const [partial, first, second] = subtitle.children;
+  assert.deepEqual(partial.children.map(texts), [["山"], ["は", "wa"]]);
+  assert.deepEqual([texts(first), texts(second)], [["だ", "da"], ["から", "kara"]]);
+});
+
+test("the phrase control and its component buttons open distinct lookups", async t => {
+  const term = (text, lemma) => ({ lemma, type: "Noun", units: [{ parts: [{ text }] }] });
+  const lookedUp = [];
+  const { media, subtitle } = await fixture(t, {
+    dictionary: {
+      analyze: async lines => lines.map(text => text === japanese[0].text
+        ? { parts: [term("山", "山"), term("は", undefined), term("曇り", "曇り")],
+          phrases: [{ start: 0, end: 4, lookup: term(text, "combined-test") }] }
+        : { parts: [] }),
+      hint: async ({ lemma }) => { lookedUp.push(lemma); return { glosses: [lemma] }; },
+    },
+  });
+  media.playTo(2);
+  await flush();
+  const [whole, first, , last] = subtitle.children[0].children;
+  assert.equal(whole.attributes.get("aria-label"), "Phrase: 山は曇り");
+  assert.equal(first.attributes.get("aria-label"), "山");
+  assert.equal(last.attributes.get("aria-label"), "曇り");
+  for (const control of [whole, first, last]) control.click();
+  await flush();
+  assert.deepEqual(lookedUp, ["combined-test", "山", "曇り"]);
+});
+
+test("each verb control explains its role and the combined lookup keeps the contextual gloss", async t => {
+  const form = "Negative request";
+  const term = (text, role) => ({
+    lemma: role === "ending" ? "ないで" : "見る", type: role === "ending" ? "Grammar expression" : "Ichidan verb",
+    formation: { role, stem: "見", ending: "ないで", form }, units: [{ parts: [{ text }] }],
+  });
+  const { media, subtitle, hint } = await fixture(t, { dictionary: {
+    analyze: async lines => lines.map(() => ({
+      parts: [term("見", "stem"), { ...term("ないで", "ending"), glossContext: "negativeRequest" }],
+      phrases: [{ start: 0, end: 4, lookup: { ...term("見ないで", "whole"), form, glossForm: "negativeRequest" } }],
+    })),
+    hint: async ({ glossForm, glossContext }) => glossContext ? { glosses: ["don’t do this"] }
+      : { glosses: ["to look"], formGloss: glossForm === "negativeRequest" ? "don’t look" : undefined },
+  } });
+  media.playTo(2);
+  await flush();
+  const [whole, stem, ending] = subtitle.children[0].children;
+  for (const [control, expected] of [
+    [stem, ["Ichidan verb · Verb stem", "見る", "見 is the stem of 見る used before ないで."]],
+    [ending, ["Verb ending · Negative request", "Add ないで to the stem 見 to make a negative request.", "don’t do this"]],
+    [whole, ["Ichidan verb · Negative request", "見 (stem) + ないで → 見ないで", "In this line", "don’t look"]],
+  ]) {
+    control.click();
+    await flush();
+    for (const line of expected) assert.ok(texts(hint).includes(line), line);
+  }
+});
+
 async function fixture(t, { native = false, getScrubber, dictionary, quizToolbar, showEnglishInWatch, mountChat, masteryScore } = {}) {
   let resize;
   const globals = {
@@ -587,6 +684,7 @@ test("verb peeks stack quiet dictionary details above the conjugated meaning and
   const { media, subtitle, hint, resize } = await fixture(t, { dictionary: {
     analyze: async lines => lines.map(() => ({ parts: [{
       lemma: "曇る", type: "Godan verb", form: "Plain past", glossForm: "past",
+      formation: { role: "whole", stem: "曇っ", ending: "た" },
       lemmaParts: [{ text: "曇", reading: "くも" }, { text: "る" }], masteryReading: "くもる",
       units: [{ parts: [{ text: "曇", reading: "くも" }, { text: "った" }], romaji: "kumotta" }],
     }] })),
@@ -604,11 +702,12 @@ test("verb peeks stack quiet dictionary details above the conjugated meaning and
   hint.children[0].scrollHeight = 86;
   word.click();
   await flush();
-  const [header, dictionary, context] = hint.children[0].children;
+  const [header, dictionary, formation, context] = hint.children[0].children;
   assert.deepEqual(texts(header), ["Godan verb · Plain past (た-form)", "64%"]);
   assert.equal(header.children[1].attributes.get("aria-label"), "Mastery 64%");
   assert.deepEqual(texts(dictionary), ["Dictionary form", "曇", "くも", "る", "to cloud over, to become overcast, to fog up"]);
   assert.equal(dictionary.children[1].lang, "ja");
+  assert.deepEqual(texts(formation), ["曇っ (stem) + た → 曇った"]);
   assert.deepEqual(texts(context), ["In this line", "clouded over"]);
   assert.equal(hint.dataset.placement, "below");
   assert.equal(hint.style.left, "542px");
@@ -616,4 +715,50 @@ test("verb peeks stack quiet dictionary details above the conjugated meaning and
   word.bounds = { ...word.bounds, top: 230, bottom: 262 };
   resize();
   assert.equal(hint.dataset.placement, "above");
+});
+
+test("development comparison switches a paused cue instantly and labels an unmatched fallback", async t => {
+  const { referenceTools } = await import("./netflix-reference.mjs");
+  const calls = [];
+  let resolveAnalysis;
+  const waiting = new Promise(resolve => { resolveAnalysis = resolve; });
+  const dictionary = {
+    mountComparison: referenceTools([{ ...japanese[0], spans: [
+      { start: 0, end: 1, lemma: "山" }, { start: 1, end: 2, lemma: "は", category: "particle" },
+      { start: 2, end: 4, lemma: "曇り" },
+    ] }]),
+    analyze: async texts => {
+      await waiting;
+      return texts.map(text => ({ parts: [{ lemma: "雲", units: [{ parts: [{ text }] }] }] }));
+    },
+    hint: async ({ lemma }) => { calls.push(lemma); return { glosses: ["test"] }; },
+  };
+  const { media, subtitle, captions, toolbarControls, hint } = await fixture(t, {
+    quizToolbar: { iconUrl: "fox", onToggle() {} }, dictionary,
+  });
+  const toggle = toolbarControls.children[1].children.find(node => node.textContent === "Ground truth");
+  const badge = captions.children.at(-1);
+  media.currentTime = 2;
+  toggle.click();
+  assert.equal(toggle.attributes.get("aria-checked"), "true");
+  assert.equal(subtitle.children.length, 3);
+  assert.match(badge.textContent, /^Ground truth/);
+  resolveAnalysis();
+  await flush();
+  assert.equal(subtitle.children.length, 3);
+  assert.equal(subtitle.children[1].dataset.differs, "true");
+  subtitle.children[1].click();
+  await flush();
+  assert.deepEqual(calls, ["は"]);
+  assert.equal(hint.hidden, false);
+  toggle.click();
+  assert.equal(hint.hidden, true);
+  assert.equal(subtitle.children.length, 1);
+  assert.match(badge.textContent, /^Live parser/);
+  assert.equal(media.currentTime, 2);
+  toggle.click();
+  media.currentTime = 10;
+  await flush();
+  assert.match(badge.textContent, /Live parser · No matching reference/);
+  assert.equal(subtitle.children.length, 1);
 });

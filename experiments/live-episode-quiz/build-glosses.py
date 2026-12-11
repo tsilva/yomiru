@@ -1,6 +1,7 @@
 """Build shared JMdict lookup shards from a general-purpose dictionary archive."""
 
 import argparse
+import hashlib
 import json
 from collections import defaultdict
 from pathlib import Path
@@ -57,9 +58,55 @@ def build_senses(archive, output):
     )
 
 
+def build_lookup_senses(archive, output):
+    """Preserve each qualified sense, including the dictionary's usage conditions."""
+    target = output / "senses"
+    target.mkdir()
+    shards = defaultdict(dict)
+    for entry in simplified_entries(archive):
+        entry_id = int(entry["id"])
+        kanji_forms = [form["text"] for form in entry["kanji"]]
+        parts_of_speech = []
+        for ordinal, sense in enumerate(entry["sense"], 1):
+            parts_of_speech = sense["partOfSpeech"] or parts_of_speech
+            glosses = list(dict.fromkeys(gloss["text"] for gloss in sense["gloss"]
+                                         if gloss["lang"] == "eng" and gloss["text"]))
+            if not glosses:
+                continue
+            kana_scope = sense["appliesToKana"]
+            kanji_scope = sense["appliesToKanji"]
+            for variant in entry["kana"]:
+                kana = variant["text"]
+                if not kana or ("*" not in kana_scope and kana not in kana_scope):
+                    continue
+                reading = jaconv.kata2hira(normalize("NFKC", kana))
+                restrictions = variant["appliesToKanji"]
+                forms = [kana, *(form for form in kanji_forms
+                                 if ("*" in restrictions or form in restrictions)
+                                 and ("*" in kanji_scope or form in kanji_scope))]
+                row = [f"{entry_id}.{ordinal}", reading, ",".join(parts_of_speech), glosses[:3],
+                       sense["info"], sense["field"], sense["misc"], sense["dialect"]]
+                for form in forms:
+                    spelling = jaconv.kata2hira(normalize("NFKC", form))
+                    if spelling:
+                        shards[ord(spelling[0])].setdefault(spelling, {})[(row[0], reading)] = row
+    for code, values in shards.items():
+        (target / f"{code:x}.json").write_text(
+            json.dumps({word: list(rows.values()) for word, rows in values.items()},
+                       ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+        )
+    with archive.open("rb") as stream:
+        sha256 = hashlib.file_digest(stream, "sha256").hexdigest()
+    (target / "manifest.json").write_text(json.dumps({
+        "version": 1, "archiveSha256": sha256, "source": "JMdict / EDRDG",
+        "license": "https://www.edrdg.org/edrdg/licence.html",
+    }) + "\n", encoding="utf-8")
+
+
 def build(archive, output):
     output.mkdir()
     build_senses(archive, output)
+    build_lookup_senses(archive, output)
     (output / "mastery").mkdir()
     shards = defaultdict(dict)
     identities = defaultdict(dict)
@@ -123,6 +170,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--senses-only", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--senses-only", action="store_true")
+    modes.add_argument("--lookup-senses-only", action="store_true")
     args = parser.parse_args()
-    (build_senses if args.senses_only else build)(args.archive, args.output)
+    if args.lookup_senses_only:
+        build_lookup_senses(args.archive, args.output)
+    else:
+        (build_senses if args.senses_only else build)(args.archive, args.output)

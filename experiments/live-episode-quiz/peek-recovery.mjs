@@ -1,6 +1,6 @@
 import { createRanker, referenceScore, spanExamples } from "../live-spans/ranker.mjs";
-import { ADJECTIVAL_NOUN, COMMON } from "../live-spans/lexicon.mjs";
-import { attachesToPredicate, peekCandidates } from "./morphology.mjs";
+import { ADJECTIVAL_NOUN, COMMON, EXPRESSION, VERBAL_NOUN } from "../live-spans/lexicon.mjs";
+import { attachesToPredicate, isQuotativeExpression, peekCandidates } from "./morphology.mjs";
 
 const kinds = ["particle", "compound", "affix", "name", "katakana", "quantity", "prohibition", "adjective", "grammar"];
 const positions = ["名詞", "動詞", "助動詞", "助詞", "副詞", "形容詞", "感動詞", "接続詞", "連体詞", "接頭詞"];
@@ -37,12 +37,25 @@ const copulaContinuations = new Map([
   ["だ:から", "copularCause"], ["だ:か", "explanatoryQuestion"],
   ["だ:っけ", "recallQuestion"], ["です:か", "explanatoryQuestion"],
 ]);
+const lexicalReaction = /^(?:[えエあアわワ][っッ]|[おオ][いイ])$/u;
 const effortVocalization = /^(?:[うぅウゥ]{2,}|[あぁアァ]{3,}|[えぇエェ]{3,}|[おぉオォ]{3,})[っッー]*$/u;
 
-function recoverClauseEnding(token, previous, after, offer) {
-  const withNa = token.segment === "な" && token.pos === "助動詞" && previous?.pos === "名詞";
+function recoverClauseEnding(token, previous, after, offer, text) {
+  const nominal = previous?.pos === "名詞" || previous?.tag === "副助詞"
+    || /^(?:こう|そう|どう|ああ)$/u.test(previous?.lemma ?? "");
+  const withNa = token.segment === "な" && token.pos === "助動詞" && nominal;
   const linker = withNa ? after(token) : token;
-  const followsPredicate = /^(?:動詞|形容詞|助動詞)$/u.test(previous?.pos ?? "") || teForm(previous);
+  // A subtitle space is not a clause ending. An interrogative can be
+  // followed by a pause and the rest of the question.
+  if (withNa && linker?.segment === "んで" && linker.tag === "接続助詞"
+      && /^[\s。！!…」』”）)]*$/u.test(text.slice(linker.end))) {
+    offer(token, linker, "clauseEnding", "のだから", undefined, "copularCause");
+  }
+  if (nominal && token.segment === "なん" && (token.tag === "非自立" || /^[?？]$/u.test(after(token)?.segment))) {
+    offer(token, token, "clauseEnding", "のだ", undefined, "explanatoryQuestion");
+  }
+  const followsPredicate = /^(?:動詞|形容詞|助動詞)$/u.test(previous?.pos ?? "") || teForm(previous) || isQuotativeExpression(previous)
+    || (previous?.pos === "連体詞" && previous.segment === "ある");
   if ((withNa || followsPredicate) && /^[んの]$/u.test(linker?.segment ?? "")
       && (linker.tag === "非自立" || terminalParticle(linker))) {
     const tail = after(linker);
@@ -51,30 +64,96 @@ function recoverClauseEnding(token, previous, after, offer) {
     if (copula) {
       const particle = after(tail);
       const continuation = copulaContinuations.get(`${copula}:${particle?.segment}`);
-      const lemma = prefix + copula + (continuation ? particle.segment : "");
+      const lemma = continuation === "copularCause" ? "のだから"
+        : !continuation && /^(?:だ|です)$/u.test(copula) ? "のだ"
+        : prefix + copula + (continuation ? particle.segment : "");
       const hint = continuation ?? (copula.endsWith("う") ? "explanatoryConjecture" : "explanatoryCopula");
-      offer(token, continuation ? particle : tail, "clauseEnding", lemma, undefined, hint);
+      const elongated = copula.endsWith("う") && particle?.segment === "う" && particle.pos === "助動詞";
+      offer(token, continuation || elongated ? particle : tail, "clauseEnding",
+        copula.endsWith("う") ? "のだろう" : lemma, undefined, hint);
+    } else if (linker.segment === "ん" && previous?.tag === "非自立"
+        && /^(?:ちゃう|じゃう)$/u.test(previous.lemma) && endsClause(tail)) {
+      offer(token, linker, "clauseEnding", "のだ", undefined,
+        /^[?？]$/u.test(tail?.segment) ? "explanatoryQuestion" : "explanatoryCopula");
+    } else if (tail?.segment === "や" && tail.pos === "助動詞") {
+      offer(token, tail, "clauseEnding", "のだ", undefined, "explanatoryCopula");
     } else if (terminalParticle(tail) && (/^[よね]$/u.test(tail.segment) || (withNa && tail.segment === "か"))) {
       const lemma = tail.segment === "よ" ? prefix + "だ" : prefix + tail.segment;
       offer(token, tail, "clauseEnding", lemma, undefined,
         tail.segment === "か" ? "explanatoryQuestion" : "explanatoryCopula");
-    } else if (withNa && endsClause(tail)) {
-      offer(token, linker, "clauseEnding", "なのだ", undefined, "explanatoryCopula");
+    } else if (endsClause(tail) && (withNa || (linker.segment === "の" && terminalParticle(linker)))) {
+      offer(token, linker, "clauseEnding", "のだ", undefined, "explanatoryCopula");
     }
   }
-  if (token.pos === "助動詞" && /^(?:でしょ|だろ)う?$/u.test(token.segment)) {
-    offer(token, token, "clauseEnding", copulaForms.get(token.segment));
+  if (token.pos === "助動詞" && /^(?:でしょ|だろ|っしょ|やろ)う?$/u.test(token.segment)) {
+    const next = after(token);
+    const last = next?.pos === "助動詞" && next.segment === "う" ? next : token;
+    const lemma = token.segment.startsWith("でしょ") ? "でしょう" : "だろう";
+    offer(token, last, "clauseEnding", lemma, undefined, "explanatoryConjecture");
+  }
+  if (followsPredicate && token.segment === "ん" && token.tag === "非自立"
+      && after(token)?.segment === "じゃん") {
+    offer(token, after(token), "clauseEnding", "のではないか", undefined, "negativeQuestion");
+  }
+  if (token.pos === "助動詞" && token.segment === "じゃん" && previous?.isWordLike) {
+    offer(token, token, "clauseEnding", "じゃないか", undefined, "negativeQuestion");
   }
   const negative = token.pos === "助詞" && token.segment === "じゃ" && after(token);
-  if (negative?.pos === "助動詞" && negative.segment === "ない"
+  if (negative?.pos === "助動詞" && /^(?:ない|ねえ|ねぇ)$/u.test(negative.segment)
       && !/^[のん]$/u.test(previous?.segment ?? "")) {
     const particle = after(negative);
     if (terminalParticle(particle) && particle.segment === "か") {
-      offer(token, particle, "clauseEnding", "ではないか");
+      offer(token, particle, "clauseEnding", "ではないか", undefined, "negativeQuestion");
     } else {
       offer(token, negative, "clauseEnding", "ではない");
     }
   }
+}
+
+function recoverAspect(token, previous, after, offer) {
+  if (previous?.separateAfter || !(previous?.pos === "動詞" || previous?.pos === "助動詞")
+      || !/^(?:連用|未然)/u.test(previous.conjugationForm ?? "")) return;
+  const next = after(token);
+  const progressive = lemma => /^(?:いる|居る|おる)$/u.test(lemma ?? "");
+  const completion = lemma => /^(?:しまう|仕舞う)$/u.test(lemma ?? "");
+  let last = token, lemma;
+  if (teForm(token)) {
+    if (next?.tag === "非自立" && progressive(next.lemma)
+        && !/^(?:られる|れる)$/u.test(after(next)?.lemma ?? "")) lemma = "ている";
+    else if ((next?.tag === "非自立" && completion(next.lemma))
+        || (next?.pos === "動詞" && next.lemma === "まう")) lemma = "てしまう";
+    else if (next?.pos === "助動詞" && /^(?:ます|た|ない)$/u.test(next.lemma)) lemma = "ている";
+    else if (next?.segment === "ん" && next.tag === "非自立"
+        && /^(?:の|だ|です|でしょ|だろう|じゃん|だけど)$/u.test(after(next)?.segment ?? "")) lemma = "ている";
+    else if (/^(?:ろ|まして|マス)$/u.test(next?.segment ?? "")
+        || (/^(?:ねえ|ねぇ)$/u.test(next?.segment ?? "") && endsClause(after(next)))) lemma = "ている";
+    if (!lemma) return;
+    last = next;
+  } else if (token.tag === "非自立" && /^(?:[てで]る|[とど]る)$/u.test(token.lemma)
+      && /^[てでとど]/u.test(token.segment)) {
+    lemma = "ている";
+  } else if (token.pos === "動詞" && /^(?:ちゃう|じゃう|ちまう|じまう)$/u.test(token.lemma)) {
+    lemma = "てしまう";
+  } else if (token.segment === "じゃ" && token.tag === "接続助詞" && /^[うえ]$/u.test(next?.segment ?? "")
+      && previous.conjugationForm === "連用タ接続" && previous.segment.endsWith("ん")) {
+    lemma = "てしまう";
+    last = next;
+  } else {
+    return;
+  }
+  while (!last.separateAfter) {
+    const tail = after(last);
+    if (!tail || (lemma === "てしまう" && teForm(last)) || copulaForms.has(tail.segment) || !attachesToPredicate(last, tail)
+        || tail.pos === "動詞" || (tail.lemma === "だ" && tail.pos === "助動詞")
+        || (tail.segment === "じゃん" && last.segment.endsWith("ん"))) break;
+    last = tail;
+  }
+  if (lemma === "てしまう" && last === token && /[っい]$/u.test(token.segment)) {
+    const following = after(token);
+    if (following?.segment === "なさい") last = following;
+    else return;
+  }
+  offer(token, last, "aspect", lemma, undefined, lemma === "ている" ? "progressiveAspect" : "completiveAspect");
 }
 
 function recoverGrammar(text, tokens, starts, ends, flags, add) {
@@ -89,9 +168,12 @@ function recoverGrammar(text, tokens, starts, ends, flags, add) {
   }
   for (const token of tokens) {
     const next = after(token), third = after(next);
-    recoverClauseEnding(token, before(token), after, offer);
-    if (token.pos === "助詞" && token.tag === "副助詞" && token.segment.length > 1 && (flags(token.lemma) & COMMON)) {
-      offer(token, token, "adverbialParticle", token.lemma);
+    recoverClauseEnding(token, before(token), after, offer, text);
+    recoverAspect(token, before(token), after, offer);
+    if (token.pos === "助詞" && token.tag === "係助詞" && token.segment === "も") {
+      add(token.index, token.end, "standaloneParticle", { glossContext: "additiveParticle" });
+    } else if (token.pos === "助詞" && token.tag === "副助詞" && token.segment.length > 1 && (flags(token.lemma) & COMMON)) {
+      offer(token, token, "standaloneParticle", token.lemma);
     }
     if (!next) continue;
     if (token.pos === "接頭詞" && token.tag === "数接続" && numeral(next)) {
@@ -109,9 +191,10 @@ function recoverGrammar(text, tokens, starts, ends, flags, add) {
         || (token.tag === "非自立" && /^(?:ため|為|よう|様|とおり|通り)$/u.test(token.lemma)))) {
       offer(token, next, "grammarMarker", undefined, [token.lemma]);
     }
-    // Group short dictionary-backed adjectival nouns with the attributive marker.
+    // Group the attributive marker only where the complete expression is common.
     if (token.pos === "名詞" && /^\p{Script=Han}$/u.test(token.segment) && next.lemma === "の"
-        && next.tag === "連体化" && noun(third) && (flags(token.lemma) & (ADJECTIVAL_NOUN | COMMON)) === (ADJECTIVAL_NOUN | COMMON)) {
+        && next.tag === "連体化" && noun(third) && (flags(text.slice(token.index, next.end)) & COMMON)
+        && (flags(token.lemma) & (ADJECTIVAL_NOUN | COMMON)) === (ADJECTIVAL_NOUN | COMMON)) {
       add(token.index, next.end, "adnominal", { glossComponents: [token.lemma] });
     }
     if (token.tag === "代名詞" && next.lemma === "だ" && third?.lemma === "から" && third.tag === "接続助詞") {
@@ -119,8 +202,11 @@ function recoverGrammar(text, tokens, starts, ends, flags, add) {
     }
     if (token.tag === "非自立" && /^(?:ん|の)$/u.test(token.lemma) && next.segment === "じゃ"
         && third?.lemma === "ない" && third.pos === "助動詞") {
-      const last = after(third)?.conjugationType === "特殊・タ" ? after(third) : third;
-      offer(token, last, "grammarMarker", "のでは" + text.slice(third.index, last.end), ["のだ", "ではない"]);
+      const tail = after(third);
+      const last = tail?.conjugationType === "特殊・タ" || teForm(tail) ? tail : third;
+      const question = after(last)?.segment === "か";
+      const lemma = question ? "のではないか" : last.conjugationType === "特殊・タ" ? "のではなかった" : "のではない";
+      offer(token, question ? after(last) : last, "clauseEnding", lemma, undefined, "negativeExplanation");
     }
     if (/^(?:ばっか(?:り)?|ばかり|許り)$/u.test(token.segment) && token.pos === "助詞" && next.lemma === "だ") {
       const last = third?.conjugationType === "特殊・タ" ? third : next;
@@ -159,7 +245,7 @@ function recoverConstructions(text, tokens, all, starts, ends, flags, add, versi
   }
   function predicateEnd(index) {
     let tail;
-    while ((tail = linked(index))) {
+    while (!tokens[index].separateAfter && (tail = linked(index))) {
       const last = tokens[index];
       if (!(attachesToPredicate(last, tail) || imperativeSuffix(tail) || contractedAspect(tail)
           || (teForm(last) && (attachedVerb(tail) || aspectAuxiliary(tail))))) break;
@@ -169,7 +255,9 @@ function recoverConstructions(text, tokens, all, starts, ends, flags, add, versi
   }
   for (const [i, token] of tokens.entries()) {
     const next = linked(i), third = next && linked(i + 1);
-    if (token.tag === "サ変接続" && lightVerb(next)) {
+    const contractedSuru = next?.lemma === "する" && contractedAspect(third) && /^[てで]ん$/u.test(third.segment);
+    if (lightVerb(next) && (token.tag === "サ変接続"
+        || (noun(token) && contractedSuru && (flags(token.lemma) & VERBAL_NOUN)))) {
       let end = version >= 4 ? predicateEnd(i + 1) : verbEnd(i + 1);
       if (linked(end)?.lemma === "とく" && teForm(linked(end + 1))) end += 2;
       const prefix = ends.get(token.index);
@@ -284,6 +372,24 @@ function recover(text, tokens, all, starts, ends, flags, clear, version) {
   }
   for (const [i, token] of tokens.entries()) {
     const next = tokens[i + 1];
+    const reaction = version >= 4 && lexicalReaction.test(token.segment)
+      ? token.segment.replace(/[ァ-ヶ]/gu, char => String.fromCharCode(char.charCodeAt(0) - 0x60))
+      : null;
+    if (reaction && flags(reaction)) {
+      const tail = text.slice(token.end);
+      const separated = reaction === "おい" ? !next || !next.isWordLike || token.end < next.index
+        : reaction === "あっ" ? /^[、,]/u.test(tail)
+        : /^[、,!?！？]/u.test(tail) || (reaction === "えっ" && next?.index > token.end
+          && /^[^\S\r\n]+[^。！？!?\r\n]*[？?]/u.test(tail));
+      // IPADIC can tag a punctuated cry or katakana call as an adverb or noun.
+      const previous = tokens[i - 1];
+      const punctuatedCall = /^[!！]/u.test(tail) && (!previous?.isWordLike
+        || /[\r\n]/u.test(text.slice(previous.end, token.index)))
+        && ((reaction === "わっ" && token.pos === "副詞") || (token.segment === "オイ" && token.pos === "名詞"));
+      if (separated && (token.pos === "感動詞" || punctuatedCall)) {
+        add(token.index, token.end, "lexicalReaction", { lemma: reaction });
+      }
+    }
     const properName = token.pos === "名詞" && token.tag === "固有名詞";
     const hasNameSuffix = version >= 4 && nameSuffix(next) && next.reading && token.end === next.index;
     if (hasNameSuffix
@@ -342,8 +448,9 @@ export function quizPeekExamples(text, { tokens, candidates: all, flags }, versi
   const tokenIndices = new Map(tokens.map(({ index }, i) => [index, i]));
   const conditionals = [];
   const extra = recover(text, tokens, all, starts, ends, flags, clear, version);
-  const particles = extra.filter(span => span.recovery === "adverbialParticle");
-  const eligible = [...candidates, ...extra].filter(span => span.recovery !== "adverbialParticle"
+  // Fill gaps after ranking so a particle cannot take priority over a complete expression.
+  const particles = extra.filter(span => span.recovery === "standaloneParticle");
+  const eligible = [...candidates, ...extra].filter(span => span.recovery !== "standaloneParticle"
     && starts.has(span.start) && ends.has(span.end)
     && (span.kind === "word" || span.kind === "expression") && (extended
       ? /^[\p{L}\p{N}]/u.test(text.slice(span.start, span.end)) : textual.test(text.slice(span.start, span.end))));
@@ -395,14 +502,62 @@ export function quizPeekExamples(text, { tokens, candidates: all, flags }, versi
     }
     return { span, features: featuresForSpan, covered };
   });
+  const verbConditionals = [];
+  for (const first of tokens) {
+    if (!predicate(first) || first.conjugationForm !== "仮定形") continue;
+    const ending = starts.get(first.end);
+    if (ending?.tag !== "接続助詞" || ending.lemma !== "ば") continue;
+    const matches = eligible.filter(span => span.end === ending.end);
+    // Prefer the complete conditional over the bare stem, while leaving
+    // longer lexical verbs and established expressions to the usual ranker.
+    if (matches.some(span => span.start < first.index)) continue;
+    const span = matches.find(span => span.start === first.index && span.lemma === first.lemma && span.inflected);
+    if (span) verbConditionals.push(span);
+  }
+  const aspects = [], aspectHeads = [];
+  for (const aspect of extra) {
+    if (aspect.recovery !== "aspect") continue;
+    // A dictionary expression can retain its figurative meaning when inflected.
+    // Keep that lookup and avoid replacing its verb with a bare homographic stem.
+    if (eligible.some(whole => whole.start < aspect.start && whole.end >= aspect.end
+        && whole.kind === "expression" && ((flags(whole.lemma) & EXPRESSION) || (whole.common && whole.exactLemma)))) continue;
+    const [head] = eligible.filter(span => span.end === aspect.start && span.verb
+        && (span.common || span.recovery === "verbalNoun" || predicate(starts.get(span.start))))
+      .sort((a, b) => a.start - b.start || Number(Boolean(b.common)) - Number(Boolean(a.common)));
+    // Informal sounds can be tokenized as a verb stem and dialectal ending.
+    // Keep an exact dictionary word that covers both parts.
+    if (!head || eligible.some(word => word.kind === "word" && !word.verb && word.start === head.start
+        && word.end >= aspect.end && word.lemma === text.slice(word.start, word.end) && flags(word.lemma))
+        || extra.some(whole => whole.completePredicate && whole.start === head.start
+        && whole.end === aspect.end && whole.lemma !== head.lemma)) continue;
+    aspects.push(aspect);
+    aspectHeads.push(head);
+  }
   const completePredicates = extra.filter(span => span.completePredicate)
     .sort((a, b) => (b.end - b.start) - (a.end - a.start));
+  const quotedPredicates = [];
+  for (const token of tokens) {
+    if (!token.quoteAfter) continue;
+    const endingHere = candidates.filter(span => span.end === token.end && starts.has(span.start));
+    const auxiliary = endingHere.find(span => span.auxiliary && span.verb && predicate(starts.get(span.start)));
+    const compound = endingHere.find(span => span.common && span.verb && predicate(starts.get(span.start))
+      && endingHere.some(tail => tail.auxiliary && tail.verb && tail.start > span.start
+        && starts.get(tail.start).tag === "非自立"));
+    const span = compound ?? auxiliary;
+    // A negative auxiliary may begin a dictionary expression such as なくなる.
+    // Keep the following inflected verb available at a confirmed quote boundary.
+    if (!span || endingHere.some(other => other.start < span.start && other.common
+      && starts.get(other.start).pos !== "助動詞")) continue;
+    if ([...preferred, ...completePredicates].some(other => other.start < span.end && span.start < other.end)) continue;
+    quotedPredicates.push(span);
+  }
   return {
     examples,
     particles,
-    preferred: [...extra.filter(span => span.recovery === "clauseEnding"), ...preferred,
+    preferred: [...aspects, ...extra.filter(span => ["clauseEnding", "lexicalReaction"].includes(span.recovery)),
+      ...preferred,
       ...extra.filter(span => span.recovery === "honorific" || span.glossContext === "nameWithHonorific"),
-      ...completePredicates, ...conditionals],
+      ...aspectHeads, ...completePredicates, ...quotedPredicates, ...verbConditionals, ...conditionals],
   };
 }
 
@@ -423,12 +578,16 @@ function ambiguityPenalty(span, written, first, last, following, flags) {
 
 function studyPeekFilter(text, { tokens, flags }, starts, ends) {
   return (span, covered) => {
-    if (span.recovery === "clauseEnding") return true;
+    if (["clauseEnding", "lexicalReaction", "aspect"].includes(span.recovery)) return true;
     const first = starts.get(span.start), last = ends.get(span.end);
     if (!first || !last) return true;
     covered ??= tokens.filter(token => token.index >= span.start && token.end <= span.end);
     const previous = ends.get(span.start), following = starts.get(span.end);
     const written = text.slice(span.start, span.end);
+    // The polite auxiliary completes the reporting verb after quotative と.
+    if (written === "といい" && first.pos === "助詞" && last.pos === "動詞"
+        && /^(?:いう|言う)$/u.test(last.lemma) && last.conjugationForm === "連用形"
+        && following?.pos === "助動詞" && following.lemma === "ます") return false;
     if (effortVocalization.test(written) && endsClause(following)) return false;
     if (written.length <= 3) {
       const pronunciation = written.replace(/[ァ-ヶ]/gu, char => String.fromCharCode(char.charCodeAt(0) - 0x60));
@@ -442,6 +601,31 @@ function studyPeekFilter(text, { tokens, flags }, starts, ends) {
           && (/^[あいうえおん]{1,3}$/u.test(pronunciation)
             || (pronunciation.length <= 2 && kana.test(pronunciation) && /[…‥]/u.test(text[span.end] ?? "")))) return false;
       if (endsClause(following) && (/^ん{2,3}$/u.test(pronunciation) || /^[はふ][ぁぅー]$/u.test(pronunciation))) return false;
+    }
+    if (covered.length === 2 && first.pos === "名詞" && last.pos === "助詞" && first.end === last.index) {
+      const personalPronoun = first.tag === "代名詞"
+        && /^(?:私|わたし|僕|ぼく|俺|おれ|彼|彼女|誰|だれ|何|なに|なん)$/u.test(first.lemma);
+      const possessiveQuestion = personalPronoun && /^(?:何|なに|なん|誰|だれ)$/u.test(first.lemma)
+        && last.tag === "連体化" && last.lemma === "の" && following?.pos === "名詞"
+        && !/^(?:ため|為)$/u.test(following.lemma);
+      const ordinaryCase = personalPronoun && last.tag === "格助詞" && /^[がをに]$/u.test(last.lemma);
+      const dateTopic = first.tag === "副詞可能" && /^(?:今日|きょう|昨日|きのう|明日|あした|本日)$/u.test(first.lemma)
+        && last.tag === "係助詞" && last.lemma === "は" && !endsClause(following);
+      const modifiedNoun = previous && (previous.pos === "連体詞" || previous.tag === "連体化"
+        || ["動詞", "形容詞", "助動詞"].includes(previous.pos));
+      const temporalCase = modifiedNoun && first.tag === "非自立" && /^(?:時|とき)$/u.test(first.lemma)
+        && last.tag === "格助詞" && last.lemma === "に";
+      const nominalSubject = modifiedNoun && first.tag === "非自立" && last.tag === "格助詞"
+        && last.lemma === "が" && (predicate(following) || following?.pos === "形容詞");
+      if (possessiveQuestion || ordinaryCase || dateTopic || temporalCase || nominalSubject) return false;
+    }
+    // A standalone noun can take a case particle or attributive copula without
+    // forming a lookup expression. Keep attested lexical and grammar spans.
+    if (covered.length === 2 && !span.grammar && !span.exactLemma && noun(first)
+        && (flags(first.lemma) & COMMON) && !(flags(written) & COMMON)) {
+      const caseParticle = last.pos === "助詞" && last.tag === "格助詞" && /^(?:の|に|で|を|が)$/u.test(last.lemma);
+      const attributiveCopula = last.pos === "助動詞" && last.lemma === "だ" && last.segment === "な";
+      if (caseParticle || attributiveCopula) return false;
     }
     if (covered.length > 1 && covered.every(terminalParticle)) return false;
     if (first.pos === "助動詞" && first.lemma === "です" && covered.length > 1 && covered.slice(1).every(terminalParticle)) return false;
@@ -505,10 +689,10 @@ export function createQuizPeekRanker(model) {
       (candidate.probability >= 0.6 && ["verbalNoun", "quantity", "abbreviation"].includes(candidate.recovery))
       || (grammar && candidate.recovery === "predicatePhrase" && candidate.glossComponents && candidate.probability >= 0.55)
     ));
-    const protectedSpans = preferred.filter(span => accepts(span) && !replacements.some(candidate => (
+    const protectedSpans = preferred.filter(span => accepts(span) && (span.recovery === "aspect" || !replacements.some(candidate => (
       candidate.start <= span.start && candidate.end >= span.end
       && (candidate.start < span.start || candidate.end > span.end)
-    )));
+    ))));
     return [...protectedSpans, ...extensions.sort((a, b) => b.probability - a.probability),
       ...ranked, ...particles.filter(span => accepts(span)), ...connectives, ...spoken];
   };

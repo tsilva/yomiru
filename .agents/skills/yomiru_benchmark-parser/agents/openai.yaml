@@ -1,0 +1,4 @@
+interface:
+  display_name: "yomiru: Benchmark Parser"
+  short_description: "Benchmark lookup spans, readings and dictionary senses"
+  default_prompt: "Use $yomiru_benchmark-parser to review captures, pin the span and lookup datasets, and score the parser."

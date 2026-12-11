@@ -1,10 +1,95 @@
 import { conjugationMeaning } from "../assets/conjugation-english.mjs";
+import { createSenseLookup, resolveSense } from "./dictionary-senses.mjs";
 
 const assets = new URL("../assets/", import.meta.url);
 const contextualGlosses = {
+  additiveParticle: ["also, too", "even"],
+  topic: ["as for… (marks the topic or a contrast)"],
+  subjectMarker: ["marks the subject"],
+  objectMarker: ["marks the direct object or a route taken"],
+  direction: ["toward, to"],
+  destination: ["to, at, in (a target, place, recipient or result)"],
+  passiveAgent: ["by (who performed the action in a passive sentence)"],
+  timePoint: ["at, on (a point in time)"],
+  location: ["at, in (a place)"],
+  purpose: ["in order to"],
+  method: ["by, using, with"],
+  groupSize: ["marks who acts together or alone"],
+  duration: ["in, within (a length of time)"],
+  settingOrMeans: ["at, in (where an action happens)", "by, using"],
+  possessive: ["of, ’s (links a modifier to a noun)"],
+  nominalizer: ["the one that…", "the act or fact of…"],
+  quotation: ["marks what someone says or thinks"],
+  coordination: ["and (joins items in a list)"],
+  condition: ["if, when, whenever"],
+  companion: ["with, together with"],
+  casualTopic: ["as for… (casual)", "speaking of…"],
+  question: ["marks a question"],
+  embeddedQuestion: ["whether…", "marks an embedded question"],
+  choice: ["or (marks alternatives)"],
+  indefinite: ["some… (makes a question word indefinite)"],
+  agreement: ["right?", "invites agreement or shared understanding"],
+  assertion: ["you know (draws attention to a point)"],
+  strongAssertion: ["adds force to a statement or warning"],
+  softAssertion: ["adds a personal, often gentle emphasis"],
+  casualEmphasis: ["you know (casual emphasis)"],
+  reflection: ["expresses a feeling or seeks agreement"],
+  prohibitive: ["don’t…"],
+  wonder: ["I wonder…"],
+  openList: ["and, among others"],
+  examples: ["such as, things like"],
+  comparison: ["than, compared with"],
+  limit: ["until, as far as"],
+  only: ["only, just"],
+  onlyNegative: ["nothing but, only (with a negative)"],
+  focus: ["precisely, especially (adds emphasis)"],
+  even: ["even"],
+  extent: ["to the extent of, as much as"],
+  distribution: ["each, at a time"],
+  approximate: ["about, approximately"],
+  mostly: ["only, nothing but"],
+  contrast: ["but, although"],
+  source: ["from, starting at"],
+  cause: ["because, since"],
+  concession: ["even though, despite"],
+  simultaneous: ["while doing…"],
+  role: ["as, in the role of"],
+  perspective: ["for, from the standpoint of"],
+  byMeans: ["by, depending on"],
+  denySuggestion: ["that’s not true", "that’s not the case"],
+  called: ["called, known as"],
+  reportedClause: ["that… (introduces what is said or reported)"],
+  quotativeExpression: ["to say that…", "to call something…"],
+  confirmation: ["…right? (seeks confirmation)", "I know, right? (in reply)"],
+  groupSuffix: ["and the others with this person"],
+  emphaticExample: ["something like… (often conveys surprise or dismissal)"],
+  evenOrExample: ["even", "something like…"],
+  possibility: ["maybe, might"],
+  givenThat: ["now that, since"],
+  toward: ["toward, in relation to"],
+  acceptableOption: ["… is fine too", "… is another option"],
+  plainCopula: ["is, am, are (plain statement)"],
+  politeCopula: ["is, am, are (polite statement)"],
   copularCause: ["because", "since"],
   additionalReason: ["because", "and besides…"],
   interrogativeCopula: ["what is it?", "what is this about?"],
+  receivingFavor: ["someone does this for me or someone on my side"],
+  requestingFavor: ["have someone do this for you"],
+  givingFavor: ["do this for someone else", "expresses determination with てやる"],
+  requestAction: ["please do this"],
+  trialAction: ["try doing this"],
+  preparation: ["do this in advance or leave it done"],
+  comingAction: ["do this and come back", "develop up to now or toward the speaker"],
+  goingAction: ["do this and go on", "continue or develop from here on"],
+  resultingState: ["marks a state resulting from a deliberate action"],
+  obligation: ["have to, must"],
+  negativeRequest: ["don’t do this"],
+  negativeConnective: ["without doing this"],
+  negativeLink: ["links the negative verb to what follows"],
+  negativeQuestion: ["isn’t that so?", "seeks agreement or reminds the listener"],
+  negativeExplanation: ["it isn’t that…", "isn’t it the case that…?"],
+  progressiveAspect: ["marks an ongoing action, habitual action, or resulting state"],
+  completiveAspect: ["marks completion, sometimes with a sense of regret or an unintended result"],
   explanatoryCopula: ["adds an explanation or emphasis"],
   explanatoryQuestion: ["asks for an explanation or confirmation"],
   explanatoryConjecture: ["expresses a guess or seeks confirmation"],
@@ -33,7 +118,9 @@ async function load(path) {
 }
 
 export function createGlossLookup(identify) {
+  const sensesFor = createSenseLookup();
   const dictionaries = new Map();
+  let senses;
   async function findGlosses(lemma) {
     const initial = typeof lemma === "string" && lemma.length <= 512 && lemma.codePointAt(0);
     if (!initial) return [];
@@ -45,35 +132,71 @@ export function createGlossLookup(identify) {
     const index = await dictionaries.get(key);
     return Object.hasOwn(index, lemma) ? index[lemma] : [];
   }
-  return async function hint({ lemma, reading, type, glossContext, glossForm, components, prohibitionVerb } = {}) {
+  return async function hint({ lemma, reading, type, glossContext, glossForm, glossConstructions, conjugationLemma,
+    components, prohibitionVerb, context } = {}) {
+    if (glossContext === "namedGroup" && typeof lemma === "string" && lemma.endsWith("たち")) {
+      return { glosses: [`${lemma.slice(0, -2)} and their group`, "we, us (if the speaker uses their own name)"] };
+    }
     if (glossContext === "nameSuffix") {
       return { glosses: [honorificGlosses.get(lemma) ?? "title used after a name"] };
     }
+    if (typeof conjugationLemma === "string" && typeof glossForm === "string") {
+      const base = (await findGlosses(conjugationLemma)).find(gloss => /^to [a-z]/iu.test(gloss));
+      const noun = !base && conjugationLemma.endsWith("する") && (await findGlosses(conjugationLemma.slice(0, -2)))[0];
+      const glosses = contextualGlosses[glossContext] ?? [];
+      return { glosses, formGloss: conjugationMeaning(base ?? (noun ? `to do this (${noun})` : undefined), glossForm) ?? glosses[0] };
+    }
+    const sense = await resolveSense(sensesFor, {
+      lemma, reading, type, glossContext, context, prohibitionVerb, conjugationLemma,
+    });
+    const trace = sense && { senseId: sense.senseId, lookupReading: sense.reading };
     if (typeof glossContext === "string" && Object.hasOwn(contextualGlosses, glossContext)) {
-      return { glosses: contextualGlosses[glossContext] };
+      return { glosses: sense?.contextualGloss ?? contextualGlosses[glossContext], ...trace };
     }
     // The usual kana spelling いる shares an unqualified index with unrelated verbs.
     const dictionaryLemma = lemma === "いる" && type === "Ichidan verb" ? "居る" : lemma;
+    const identityReading = sense?.reading ?? reading;
     const identity = typeof dictionaryLemma === "string" && dictionaryLemma.length > 0 && dictionaryLemma.length <= 512
-      && typeof reading === "string" && reading.length > 0 && reading.length <= 512
-      && await identify?.(dictionaryLemma.normalize("NFKC"), reading);
-    const glosses = identity?.glosses ?? await findGlosses(dictionaryLemma);
+      && typeof identityReading === "string" && identityReading.length > 0 && identityReading.length <= 512
+      && await identify?.(dictionaryLemma.normalize("NFKC"), identityReading);
+    let glosses = sense?.glosses ?? identity?.glosses ?? await findGlosses(dictionaryLemma);
+    if (!sense && !identity && /^[ぁ-ゖァ-ヶー]+$/u.test(dictionaryLemma) && typeof type === "string"
+        && !(type.endsWith(" verb") && glosses[0]?.startsWith("to "))) {
+      senses ??= fetch(new URL("gloss/by-pos.json", assets)).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+      const entry = (await senses)[dictionaryLemma];
+      if (entry && Object.hasOwn(entry, type)) glosses = entry[type];
+    }
     if (type === "Pronoun" && glosses.some(gloss => personGloss.test(gloss)) && glosses.some(gloss => thingGloss.test(gloss))) {
       return { glosses: ["one (person or thing)"] };
     }
-    if (glosses.length) {
-      const presenceGloss = dictionaryLemma === "居る" ? presenceForms.get(glossForm) : undefined;
-      return { glosses, ...(typeof glossForm === "string" && { formGloss: presenceGloss ?? conjugationMeaning(glosses[0], glossForm) }) };
+    let actionNoun;
+    if (!glosses.length && type === "Suru verb" && dictionaryLemma?.endsWith("する")) {
+      glosses = await findGlosses(dictionaryLemma.slice(0, -2));
+      actionNoun = glosses[0];
     }
     if (typeof prohibitionVerb === "string") {
       const base = (await findGlosses(prohibitionVerb)).find(gloss => /^to [a-z]/iu.test(gloss));
       return { glosses, formGloss: base ? `must not ${base.slice(3)}` : "must not do the preceding action" };
     }
-    if (!Array.isArray(components)) return { glosses };
+    const constructions = Array.isArray(glossConstructions) ? glossConstructions : [];
+    const presenceGloss = dictionaryLemma === "居る" && !constructions.length ? presenceForms.get(glossForm) : undefined;
+    let formGloss = presenceGloss;
+    if (!formGloss && typeof glossForm === "string") {
+      for (const gloss of glosses) {
+        formGloss = conjugationMeaning(gloss, glossForm, constructions);
+        if (formGloss) break;
+      }
+      formGloss ??= conjugationMeaning("to do this", glossForm, constructions);
+      if (formGloss && actionNoun) formGloss += ` (${actionNoun})`;
+    }
+    if (glosses.length || !Array.isArray(components)) {
+      return { glosses, ...trace, ...(sense && identity && { dictionaryId: identity.id }),
+        ...(formGloss && { formGloss }) };
+    }
     const componentGlosses = await Promise.all(components.slice(0, 4).map(async written => ({
       written, gloss: (await findGlosses(written))[0],
     })));
-    return { glosses, componentGlosses: componentGlosses.filter(part => part.gloss) };
+    return { glosses, ...(formGloss && { formGloss }), componentGlosses: componentGlosses.filter(part => part.gloss) };
   };
 }
 

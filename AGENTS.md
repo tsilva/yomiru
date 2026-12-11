@@ -21,9 +21,19 @@ checkout used by Chrome. Keep Chrome pointed at the Git-ignored
 build. See the [local Chrome workflow](experiments/live-episode-quiz/README.md)
 for dictionary inputs and worktree use.
 
-Use [yomiru_research-parser](.agents/skills/yomiru_research-parser/SKILL.md) for
-Netflix lookup parser research rounds that import captures, review reference
-spans, and compare candidates on the accumulated private corpus.
+Use [yomiru_build-chrome-release](.agents/skills/yomiru_build-chrome-release/SKILL.md)
+for a Chrome Web Store release. Build with `stage-netflix.mjs --store` from
+the extension source directory. Keep capture and cue export in local and research
+builds only. Version the Netflix extension in `netflix-manifest.json`. Chrome Web
+Store publication requires an explicit request.
+
+Use [yomiru_benchmark-parser](.agents/skills/yomiru_benchmark-parser/SKILL.md) to
+review Netflix captures and build or score a show-disjoint benchmark. Start
+[yomiru_research-parser](.agents/skills/yomiru_research-parser/SKILL.md) rounds
+with that benchmark and compare both parsers on the same frozen span and lookup
+revisions. Follow the [lookup benchmark guide](docs/lookup-benchmark.md) for
+independent reading and sense review. Keep validation references outside the
+fixer workspace and leave the sealed test for an explicit checkpoint.
 
 ## Hosted support
 

@@ -6,6 +6,29 @@ const stopWords = new Set(["a", "an", "the", "to", "of", "i", "it", "you", "he",
 const fillerReplies = new Set(["ah", "oh", "uh", "um", "hmm", "huh", "yes", "yeah", "no", "ok", "okay"]);
 const speaker = /^\s*[(（][\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー・]{1,14}[)）][\t ]*(?=\S)/gmu;
 
+// Collect evidence from this track only. Keep the list local to its caller so
+// concurrent tabs, seeks and service-worker restarts cannot mix up characters.
+export function episodeNames(lines, raw = "") {
+  const names = new Set(), titles = new Map();
+  const add = name => {
+    if (/^[ぁ-ゖァ-ヶー]{2,12}$/u.test(name) && !/^(.+)\1+$/u.test(name)) names.add(name);
+  };
+  // The parsed track may already have removed the speaker prefix.
+  for (const match of raw.matchAll(/(?:^|>|\n)[ 　]*[（(]([ぁ-ゖァ-ヶー]{2,12})[）)]\s*(?=[^\s<])/gu)) add(match[1]);
+  for (const text of lines) {
+    for (const match of text.matchAll(/(?:^|\n)[- 　]*[（(]([ぁ-ゖァ-ヶー]{2,12})[）)]\s*(?=\S)/gu)) add(match[1]);
+    for (const match of text.matchAll(/(?:名前|あだ名|呼び名|ニックネーム)[はが]?[ 　]*[「『“"]([ぁ-ゖァ-ヶー]{2,12})[」』”"]/gu)) add(match[1]);
+    const intro = /(?:^|[\s、]|[\p{Script=Han}]+の)(?:([ぁ-ゖァ-ヶー]{2,8})の)?(?:名前|あだ名|呼び名)は[ 　]+([ぁ-ゖァ-ヶー]{2,12})[。！？!?]*$/u.exec(text);
+    if (intro) { add(intro[2]); if (intro[1]) add(intro[1]); }
+    for (const match of text.matchAll(/(?:^|[\s、。「])([ァ-ヶー]{2,10})(?:さん|ちゃん|くん|君|様)/gu)) {
+      const name = match[1];
+      titles.set(name, (titles.get(name) ?? 0) + 1);
+      if (titles.get(name) >= 2) add(name);
+    }
+  }
+  return [...names].sort((a, b) => b.length - a.length).slice(0, 256);
+}
+
 function seconds(stamp) {
   return stamp.replace(",", ".").split(":").reduce((clock, field) => clock * 60 + Number(field), 0);
 }
@@ -207,4 +230,51 @@ export function activeCaption(cues, time) {
     if (cues[index].end > time) active.push(cues[index]);
   }
   return active.reverse();
+}
+
+// Source annotations can constrain the reading of an exact written headword.
+function headwordReading(cues, text, start, end) {
+  if (cues.map(cue => cue.text).join("\n") !== text) return;
+  let offset = 0;
+  for (const cue of cues) {
+    const right = offset + cue.text.length;
+    if (start >= offset && end <= right) {
+      let position = start - offset, reading = "", foundRuby = false;
+      const stop = end - offset;
+      const ruby = (cue.ruby ?? []).filter(mark => mark.start < stop && position < mark.end);
+      for (const mark of ruby) {
+        const gap = cue.text.slice(position, mark.start);
+        if (mark.start < position || mark.end > stop || /[^\p{Script=Hiragana}\p{Script=Katakana}ー]/u.test(gap)) return;
+        reading += gap + mark.reading;
+        position = mark.end;
+        foundRuby = true;
+      }
+      const tail = cue.text.slice(position, stop);
+      if (foundRuby && !/[^\p{Script=Hiragana}\p{Script=Katakana}ー]/u.test(tail)) return reading + tail;
+      return;
+    }
+    offset = right + 1;
+  }
+}
+
+export function dictionaryHint(group, { text, start, cues = [], previousType } = {}) {
+  const { lemma, type, glossContext, glossForm, glossConstructions, conjugationLemma, components,
+    prohibitionVerb, formation, lookupReading, masteryReading } = group;
+  const verb = type === "Verb" || type?.endsWith(" verb");
+  let context;
+  if (typeof text === "string" && Number.isInteger(start) && start >= 0 && text.length <= 512) {
+    const surface = group.units.flatMap(unit => unit.parts).map(piece => piece.text).join("");
+    const end = start + surface.length;
+    if (surface && text.slice(start, end) === surface) {
+      const reading = lemma === surface ? headwordReading(cues, text, start, end) : undefined;
+      context = { before: text.slice(0, start), after: text.slice(end), surface, previousType,
+        ...(reading && { sourceReading: reading }) };
+    }
+  }
+  return {
+    lemma, type, glossContext, glossForm: formation?.role === "stem" ? undefined : glossForm,
+    glossConstructions, conjugationLemma, components, prohibitionVerb,
+    ...((verb || lookupReading) && { reading: lookupReading ?? masteryReading }),
+    ...(context && { context }),
+  };
 }

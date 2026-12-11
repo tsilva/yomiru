@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { activeCaption, buildQuestions, pairCaptions, parseCaptions } from "./cues.mjs";
+import { activeCaption, buildQuestions, episodeNames, pairCaptions, parseCaptions } from "./cues.mjs";
 
 const cue = (start, end, text) => ({ start, end, text });
 
@@ -48,4 +48,11 @@ test("keeps matched one-word dialogue and skips filler replies", () => {
   const questions = buildQuestions(data);
   assert.equal(questions.length, 4);
   assert.ok(questions.every(row => !row.choices.includes("Yeah.")));
+});
+
+test("name evidence is track-local and needs a speaker, introduction or repeated title", () => {
+  const hints = episodeNames(["僕の名前は ぽにゃる", "ミレナさん、こちらへ", "ミレナさん、どうぞ",
+    "ルシカさん、待って", "（風の音）", "「こなつ」と書く"], "<p>（かのぴ）行こう</p>");
+  assert.deepEqual(new Set(hints), new Set(["ぽにゃる", "ミレナ", "かのぴ"]));
+  assert.deepEqual(episodeNames(["かのぴは来ない", "ルシカさん、こんばんは"]), []);
 });

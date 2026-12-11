@@ -1,0 +1,4 @@
+interface:
+  display_name: "yomiru: Build Chrome Release"
+  short_description: "Version and package the Netflix extension for Chrome"
+  default_prompt: "Use $yomiru_build-chrome-release to prepare a versioned Chrome Web Store ZIP and verify it locally."
