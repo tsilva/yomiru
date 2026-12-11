@@ -73,13 +73,5 @@
       "width": 0,
       "height": 0
     }
-  ],
-  "integrations": {
-    "stremio": {
-      "path": "stremio/icon-256.png",
-      "width": 256,
-      "height": 256,
-      "package_path": "src/yomiru/assets/icon.png"
-    }
-  }
+  ]
 }

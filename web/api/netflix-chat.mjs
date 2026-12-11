@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
-import { chatProvider, createLimiter, readBody } from "./practice-chat.mjs";
+import { chatProvider, createLimiter, readBody } from "../lib/chat-provider.mjs";
 import {
   chatLines, chatSessionPattern, maxChatBytes, maxHistory, maxLookups, maxReplyLength, netflixChatStream, readLookup,
   readSubtitleArguments, readSubtitleResult, readTurn, subtitleTool,

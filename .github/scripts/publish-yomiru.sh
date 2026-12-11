@@ -18,11 +18,7 @@ fail() { printf '%s\n' "$*" >&2; exit 1; }
 [[ "${GITHUB_RUN_ID:-}" =~ ^[1-9][0-9]{0,17}$ &&
    "${GITHUB_RUN_ATTEMPT:-}" =~ ^[1-9][0-9]{0,2}$ ]] || fail 'Missing the GitHub workflow run or attempt.'
 archive="${RUNNER_TEMP:?}/yomiru-web-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-manifest="$archive/public/manifest.json"
-
-load_release_version() {
-  version="$(jq -er 'select(.id == "community.yomiru.published") | .version | strings' "$manifest")"
-}
+version="${sha:0:12}"
 
 verify_main() {
   local current_sha
@@ -79,10 +75,10 @@ prepare_artifact() {
 verify_artifact() {
   local output=.vercel/output
   if [[ ! -s "$output/config.json" || ! -s "$output/static/index.html" ||
-        ! -s "$output/functions/api/library.func/.vc-config.json" ||
-        ! -s "$output/functions/api/subtitles.func/.vc-config.json" ]] ||
-     ! cmp -s "$manifest" "$output/static/manifest.json"; then
-    fail 'The prebuilt output is missing the site, Vercel Functions, or the approved manifest.'
+        ! -s "$output/functions/api/netflix-chat.func/.vc-config.json" ||
+        ! -s "$output/functions/api/retired-subtitles.func/.vc-config.json" ||
+        -e "$output/static/manifest.json" ]]; then
+    fail 'The prebuilt output is missing the Chrome support site or includes the retired add-on.'
   fi
 }
 
@@ -93,22 +89,8 @@ deployment_is() {
   ' >/dev/null
 }
 
-public_manifest() { curl -fsS --max-time 15 "https://$site/manifest.json"; }
-
-check_manifest() {
-  public_manifest | python3 .github/scripts/release_yomiru.py check-manifest "$manifest"
-}
-
-check_release() {
-  local base
-  base="$(jq -er '.meta.yomiruReleaseCommit | strings | select(test("^[a-f0-9]{40}$"))' <<< "$1")" ||
-    fail 'Cannot verify the source commit of the live deployment.'
-  public_manifest | python3 .github/scripts/release_yomiru.py check-release "$base" "$sha" \
-    --summary "$GITHUB_STEP_SUMMARY"
-}
-
 report_release() {
-  printf 'Yomiru is live at https://%s/ (%s, Stremio add-on %s)\n' "$site" "$1" "$version" |
+  printf 'Yomiru is live at https://%s/ (%s, revision %s)\n' "$site" "$1" "$version" |
     tee -a "$GITHUB_STEP_SUMMARY"
   printf 'YOMIRU_RELEASE=%s %s %s\n' "$sha" "$version" "$1"
 }
@@ -129,7 +111,7 @@ live_release() {
 verify_public_release() {
   local id="$1"
   for _ in {1..24}; do
-    if [[ "$(live_deployment)" == "$id" ]] && check_manifest 2>/dev/null; then
+    if [[ "$(live_deployment)" == "$id" ]] && python3 .github/scripts/release_yomiru.py verify-public >/dev/null 2>&1; then
       report_release "$id"
       return
     fi
@@ -153,7 +135,6 @@ prepare_release() {
   verify_main
   mkdir "$archive"
   git archive --format=tar "$sha:web" | tar -xf - -C "$archive"
-  load_release_version
   current_id="$(live_deployment)" || fail 'Cannot verify the current Vercel production domain.'
   current_release="$(live_release "$current_id")" || fail 'Cannot verify the live release metadata.'
   if deployment_is "$current_id" <<< "$current_release"; then
@@ -163,18 +144,14 @@ prepare_release() {
     printf 'deployment=%s\nalready_live=true\n' "$current_id" >> "$GITHUB_OUTPUT"
     return
   fi
-  check_release "$current_release"
 
   # A staged candidate can only be promoted with the upload from this attempt.
   printf 'already_live=false\n' >> "$GITHUB_OUTPUT"
 }
 
 promote_release() {
-  local id="$1" already_live="$2" uploaded="$3" deployment state current_id current_release
+  local id="$1" already_live="$2" uploaded="$3" deployment state current_id
   [[ "$id" =~ ^dpl_[A-Za-z0-9]+$ ]] || fail 'Vercel did not return a recognized deployment ID.'
-  mkdir -p "$archive/public"
-  git show "$sha:web/public/manifest.json" > "$manifest"
-  load_release_version
   printf 'Vercel deployment %s for %s\n' "$id" "$sha"
 
   if [[ "$already_live" == true ]]; then
@@ -207,8 +184,7 @@ promote_release() {
 
   current_id="$(live_deployment)" || fail 'Cannot verify the current Vercel production domain.'
   if [[ "$current_id" != "$id" ]]; then
-    current_release="$(live_release "$current_id")" || fail 'Cannot verify the live release metadata.'
-    check_release "$current_release"
+    live_release "$current_id" >/dev/null || fail 'Cannot verify the live release metadata.'
     verify_main
     [[ "$(live_deployment)" == "$current_id" ]] || fail 'The live deployment changed before promotion.'
     vercel api "/v10/projects/$project/promote/$id?teamId=$team" --method POST >/dev/null

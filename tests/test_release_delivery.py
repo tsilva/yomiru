@@ -9,6 +9,8 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import HTTPError
+from urllib.response import addinfourl
 
 script = Path(__file__).resolve().parents[1] / ".github/scripts/release_yomiru.py"
 spec = importlib.util.spec_from_file_location("release_yomiru", script)
@@ -17,7 +19,7 @@ spec.loader.exec_module(release)
 
 SHA = "1" * 40
 REPO = {"id": release.REPO_ID}
-MANIFEST = {"id": release.ADDON, "version": "0.74.0", "resources": ["catalog", "subtitles"]}
+VERSION = SHA[:12]
 
 
 def run(event, **changes):
@@ -32,6 +34,23 @@ def run(event, **changes):
 
 
 class ReleaseDeliveryTests(unittest.TestCase):
+    def test_public_verification_requires_the_homepage_and_retired_routes(self):
+        def response(request, *, timeout):
+            url = request.full_url
+            if request.selector == "/":
+                return addinfourl(io.BytesIO(), {}, url, 200)
+            raise HTTPError(url, 410, "Gone", {}, io.BytesIO())
+
+        with patch.object(release, "urlopen", side_effect=response):
+            results = release.verify_public()
+        self.assertEqual(results["/"], 200)
+        self.assertEqual(results["/manifest.json"], 410)
+
+        with patch.object(release, "urlopen", side_effect=lambda request, **kwargs:
+                          addinfourl(io.BytesIO(), {}, request.full_url, 200)):
+            with self.assertRaisesRegex(release.ReleaseError, "/manifest.json returned 200"):
+                release.verify_public()
+
     def test_reuse_checks_match_the_shared_scanner_and_sync_job(self):
         workflow = script.parents[1] / "workflows" / release.WORKFLOW
         source = workflow.read_text(encoding="utf-8")
@@ -48,13 +67,11 @@ class ReleaseDeliveryTests(unittest.TestCase):
         deployment = {
             "id": "dpl_fixture", "projectId": project, "target": "production",
             "readyState": "READY", "prebuilt": True,
-            "meta": {"yomiruReleaseCommit": SHA, "yomiruReleaseVersion": MANIFEST["version"],
+            "meta": {"yomiruReleaseCommit": SHA, "yomiruReleaseVersion": VERSION,
                      "yomiruBuildMode": "prebuilt", "prebuiltCommit": SHA,
                      "prebuiltRun": "42", "prebuiltRunAttempt": "1"},
         }
         with tempfile.TemporaryDirectory() as temp:
-            manifest = Path(temp, "fixture-manifest.json")
-            manifest.write_text(json.dumps(MANIFEST), encoding="utf-8")
             env = {
                 "PATH": os.environ["PATH"], "RUNNER_TEMP": temp,
                 "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REF": "refs/heads/main",
@@ -76,7 +93,6 @@ class ReleaseDeliveryTests(unittest.TestCase):
                             git() {
                                 case "$1" in
                                   rev-parse) printf '%s\n' "$GITHUB_SHA" ;;
-                                  show) cat "$FIXTURE_MANIFEST" ;;
                                 esac
                             }
                             source "$1"
@@ -88,7 +104,6 @@ class ReleaseDeliveryTests(unittest.TestCase):
                         env={
                             **env,
                             "FIXTURE": json.dumps(deployment),
-                            "FIXTURE_MANIFEST": str(manifest),
                         },
                         capture_output=True, text=True, timeout=5,
                     )
@@ -167,74 +182,6 @@ class ReleaseDeliveryTests(unittest.TestCase):
             command.assert_called_once()
             self.assertEqual(command.call_args.args[0][-2:], ["-f", f"release_sha={SHA}"])
 
-    def test_release_kind_controls_manifest_changes(self):
-        release.check_manifest(MANIFEST, MANIFEST, "website")
-        newer = {**MANIFEST, "version": "0.75.0"}
-        release.check_manifest(newer, MANIFEST, "addon")
-        for kind, manifest in (
-            ("website", newer), ("website", {**MANIFEST, "name": "Edited"}),
-            ("addon", MANIFEST), ("addon", {**MANIFEST, "version": "0.73.0"}),
-            ("addon", {**newer, "id": "different.addon"}),
-        ):
-            with (self.subTest(kind=kind, manifest=manifest),
-                  self.assertRaises(release.ReleaseError)):
-                release.check_manifest(manifest, MANIFEST, kind)
-
-    def test_classification_detects_addon_changes_since_the_deployed_commit(self):
-        with tempfile.TemporaryDirectory() as root:
-            def git(*args):
-                return release.command(["git", *args], "Preparing test commits", root=root).strip()
-
-            def commit(**files):
-                for path, content in files.items():
-                    target = Path(root) / path
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_text(content, encoding="utf-8")
-                git("add", ".")
-                git("-c", "commit.gpgsign=false", "commit", "-m", "Fixture")
-                return git("rev-parse", "HEAD")
-
-            def classify(base, candidate, live=None):
-                output = io.StringIO()
-                with redirect_stdout(output):
-                    release.classify_release(base, candidate, root, live)
-                return output.getvalue()
-
-            git("init", "--quiet")
-            git("config", "user.name", "Yomiru test")
-            git("config", "user.email", "test@example.test")
-            routing = {"rewrites": [
-                {"source": "/subtitles/:id", "destination": "/api/subtitles"},
-                {"source": "/episode/practice", "destination": "/index.html"},
-            ]}
-            base = commit(**{release.MANIFEST_PATH: json.dumps(MANIFEST),
-                             release.ROUTING_PATH: json.dumps(routing)})
-            routing["rewrites"][1]["source"] = "/lesson/practice"
-            website = commit(**{release.ROUTING_PATH: json.dumps(routing),
-                                "web/src/WordDrill.jsx": "// Website-only edit"})
-            self.assertIn("Detected website", classify(base, website, MANIFEST))
-            with self.assertRaisesRegex(release.ReleaseError, "public manifest does not match"):
-                classify(base, website, {**MANIFEST, "version": "0.73.0"})
-
-            bumped = {**MANIFEST, "version": "0.75.0"}
-            version_only = commit(**{release.MANIFEST_PATH: json.dumps(bumped)})
-            with self.assertRaisesRegex(release.ReleaseError, "website release must keep"):
-                classify(base, version_only, MANIFEST)
-            addon = commit(**{"web/api/subtitles.mjs": "export default function serve() {}"})
-            mixed = commit(**{"web/src/WordDrill.jsx": "// Follow-up website-only edit"})
-            self.assertIn("web/api/subtitles.mjs", classify(base, mixed, MANIFEST))
-            self.assertIn("Detected website", classify(addon, mixed, bumped))
-            with self.assertRaisesRegex(release.ReleaseError, "must be newer"):
-                classify(addon, commit(**{"web/lib/library.mjs": "// Shared runtime"}), bumped)
-
-            routing["rewrites"][0]["destination"] = "/api/new-subtitles"
-            revised = {**bumped, "name": "Yomiru subtitles"}
-            candidate = commit(**{release.ROUTING_PATH: json.dumps(routing),
-                                  release.MANIFEST_PATH: json.dumps(revised)})
-            output = classify(base, candidate, MANIFEST)
-            self.assertIn(release.MANIFEST_PATH, output)
-            self.assertIn(release.ROUTING_PATH, output)
-
     def test_recorded_dispatch_attempt_is_looked_up_without_resubmitting(self):
         found = run("workflow_dispatch", id=9)
         checks = iter([[], [found]])
@@ -248,45 +195,6 @@ class ReleaseDeliveryTests(unittest.TestCase):
             self.assertEqual(result, found)
             command.assert_not_called()
 
-    def test_dependency_details_are_reported_before_an_unchanged_manifest_is_rejected(self):
-        output = io.StringIO()
-        detail = "Direct dependency postgres · postgres@3.4.8 → postgres@3.4.9"
-        with (tempfile.TemporaryDirectory() as temp,
-              patch.object(release, "committed_json", return_value=MANIFEST),
-              patch.object(release, "command", return_value=f"M\0{release.LOCKFILE_PATH}\0"),
-              patch.object(release, "stremio_dependency_changes", return_value={
-                  "changed": True, "details": [detail],
-              }), redirect_stdout(output)):
-            summary = Path(temp) / "summary.md"
-            with self.assertRaisesRegex(release.ReleaseError, "must be newer"):
-                release.classify_release(SHA, "2" * 40, Path.cwd(), MANIFEST, summary=summary)
-            markdown = summary.read_text(encoding="utf-8")
-        self.assertIn("Detected addon release", output.getvalue())
-        self.assertIn(detail, output.getvalue())
-        self.assertIn("**Type** Stremio add-on", markdown)
-        self.assertIn("**Manifest check** Blocked.", markdown)
-        self.assertIn("### Stremio dependency changes", markdown)
-        self.assertIn(f"    {detail}", markdown)
-
-    def test_website_summary_keeps_only_the_latest_comparison(self):
-        with (tempfile.TemporaryDirectory() as temp,
-              patch.object(release, "committed_json", return_value=MANIFEST),
-              patch.object(release, "command", return_value=""),
-              redirect_stdout(io.StringIO()) as log):
-            summary = Path(temp) / "summary.md"
-            candidate = "3" * 40
-            for base in (SHA, "2" * 40):
-                release.classify_release(base, candidate, Path.cwd(), MANIFEST, summary=summary)
-            markdown = summary.read_text(encoding="utf-8")
-        self.assertEqual(markdown.count("## Release classification"), 1)
-        self.assertNotIn("1111111", markdown)
-        self.assertIn("`2222222` → `3333333`", markdown)
-        self.assertIn("**Type** Website-only", markdown)
-        self.assertIn("**Stremio version** `0.74.0` → `0.74.0`", markdown)
-        self.assertIn("**Manifest check** Passed", markdown)
-        self.assertNotIn("### Stremio dependency changes", markdown)
-        self.assertEqual(log.getvalue().count("Detected website release"), 2)
-
     def test_deployment_receipt_requires_the_exact_commit_and_version(self):
         marker = f"publish\tYOMIRU_RELEASE={SHA} 0.65.1 dpl_123\n"
         self.assertEqual(release.deployment_receipt(marker, SHA, "0.65.1"), "dpl_123")
@@ -299,12 +207,7 @@ class ReleaseDeliveryTests(unittest.TestCase):
     def test_command_resumes_an_existing_dispatch_and_returns_a_verified_receipt(self):
         ci = run("push", id=2, path=".github/workflows/ci.yml", status="completed")
         dispatch = run("workflow_dispatch", id=3, status="completed")
-        manifest = {"id": release.ADDON, "version": "0.65.1"}
-        public_data = {
-            "/manifest.json": manifest,
-            "/catalog/series/published-series.json": {"metas": [{"id": "tt0112159"}]},
-            "/subtitles/series/tt0112159:1:1.json": {"subtitles": [{"url": "https://example.test/a.ass"}]},
-        }
+        public = {"/": 200, "/manifest.json": 410}
 
         def read(path, env=None):
             if path == "user":
@@ -325,10 +228,8 @@ class ReleaseDeliveryTests(unittest.TestCase):
         def command(args, operation, **kwargs):
             if args[:2] == ["git", "symbolic-ref"]:
                 return "main\n"
-            if args[:2] == ["git", "show"]:
-                return json.dumps(manifest)
             self.assertEqual(args[:7], ["gh", "run", "view", "3", "--job", "4", "--log"])
-            return f"YOMIRU_RELEASE={SHA} 0.65.1 dpl_123\n"
+            return f"YOMIRU_RELEASE={SHA} {VERSION} dpl_123\n"
 
         output = io.StringIO()
         with (tempfile.TemporaryDirectory() as root,
@@ -336,12 +237,12 @@ class ReleaseDeliveryTests(unittest.TestCase):
                   release, "__file__", str(Path(root) / ".github" / "scripts" / script.name)),
               patch.object(release, "api", side_effect=read),
               patch.object(release, "command", side_effect=command),
-              patch.object(release, "public_json", side_effect=public_data.__getitem__),
+              patch.object(release, "verify_public", return_value=public),
               redirect_stdout(output),
               redirect_stderr(io.StringIO())):
             release.release(SHA)
         self.assertEqual(json.loads(output.getvalue()), {
-            "version": "0.65.1", "sha": SHA, "deployment": "dpl_123",
+            "version": VERSION, "sha": SHA, "deployment": "dpl_123",
             "ci": release.run_url(2), "release": release.run_url(3),
-            "public": {"manifest": "0.65.1", "series": "tt0112159", "subtitleCount": 1},
+            "public": public,
         })

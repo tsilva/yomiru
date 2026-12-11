@@ -178,7 +178,6 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           source .github/scripts/publish-yomiru.sh
-          load_release_version
           verify_main
           result="$(cd "$archive" && vercel deploy --prebuilt --prod --skip-domain --archive=tgz --yes --non-interactive \
             --meta "yomiruReleaseCommit=$sha" --meta "yomiruReleaseVersion=$version" --meta yomiruBuildMode=prebuilt \

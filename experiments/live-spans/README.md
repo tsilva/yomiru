@@ -74,5 +74,4 @@ Pass `rankerUrl` on initialization to also receive `practiceCandidates`.
 Each result includes `selected`, `alternatives`, `grammar`, and `candidates`.
 The `selected` spans form a non-overlapping lexical analysis. Grammar and
 alternate lookups can overlap it. Workers accept one to three cues per request
-and cap each cue at 512 UTF-16 code units. This experiment runs independently of
-the shipped Stremio overlay and the reviewed Practice pipeline.
+and cap each cue at 512 UTF-16 code units.

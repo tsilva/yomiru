@@ -108,18 +108,6 @@
       "path": "image-assets/web-seo/site.webmanifest",
       "sha256": "9eaccc3bffc211191c21d5e3bbdfd9a85f6bedcab5a36a7f1b9918be551c0880",
       "source": "image-assets/sources/icon-source-keyed.png"
-    },
-    {
-      "role": "stremio-icon",
-      "path": "image-assets/stremio/icon-256.png",
-      "sha256": "7516f7e3a84923e46c2571ec6e7dcbc2e18409de2e7934e5bdff2b0535c1cda6",
-      "source": "image-assets/sources/icon-source-keyed.png"
-    },
-    {
-      "role": "stremio-icon",
-      "path": "src/yomiru/assets/icon.png",
-      "sha256": "7516f7e3a84923e46c2571ec6e7dcbc2e18409de2e7934e5bdff2b0535c1cda6",
-      "source": "image-assets/sources/icon-source-keyed.png"
     }
   ]
 }

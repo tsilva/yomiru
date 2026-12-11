@@ -10,8 +10,8 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
-from urllib.error import URLError
-from urllib.request import urlopen
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 REPO = "tsilva/yomiru"
 REPO_ID = 1462854175
@@ -19,33 +19,7 @@ OWNER_ID = 26742
 API = f"repos/{REPO}/actions"
 WORKFLOW = "production-delivery.yml"
 SITE = "https://yomiru.tsilva.eu"
-ADDON = "community.yomiru.published"
 SHA = re.compile(r"[a-f0-9]{40}")
-VERSION = re.compile(r"(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})")
-MANIFEST_PATH = "web/public/manifest.json"
-ROUTING_PATH = "web/vercel.json"
-PACKAGE_PATH = "web/package.json"
-LOCKFILE_PATH = "web/pnpm-lock.yaml"
-SHARED_WEBSITE_BODIES = (
-    "web/lib/browse.mjs", "web/lib/database.mjs", "web/lib/incremental-publication.mjs",
-)
-# Stremio handlers, their shared runtime modules, and files used to build or serve them.
-# Update this list when adding a runtime dependency to the Stremio surface.
-ADDON_INPUTS = (
-    "web/api/catalogue.mjs", "web/api/library.mjs", "web/api/retired-subtitles.mjs",
-    "web/api/subtitles.mjs", "web/db/incremental.sql", "web/db/schema.sql", "web/db/serving.sql",
-    "web/db/subtitle-uploads.sql", "web/library-storage.json", PACKAGE_PATH,
-    LOCKFILE_PATH, "web/pnpm-workspace.yaml", "web/public/assets/fox.png",
-    "web/lib/ass-storage.mjs", "web/lib/browse.mjs", "web/lib/catalogue.mjs",
-    "web/lib/compatibility-storage.mjs", "web/lib/compatibility.mjs", "web/lib/conjugations.mjs",
-    "web/lib/database-feedback.mjs", "web/lib/database.mjs", "web/lib/episode-artwork.mjs",
-    "web/lib/feedback-links.mjs", "web/lib/incremental-publication.mjs", "web/lib/jmdict.mjs",
-    "web/lib/library.mjs", "web/lib/publication-io.mjs", "web/lib/published-library.mjs",
-    "web/lib/r2-publication.mjs", "web/lib/r2.mjs", "web/lib/sentry-event.mjs",
-    "web/lib/sentry-server.mjs", "web/lib/source-archive.mjs", "web/lib/storage-config.mjs",
-    "web/lib/subtitle-cleanup.mjs", "web/lib/vocabulary.mjs", "web/src/library-episodes.mjs",
-    "web/src/library-movies.mjs",
-)
 HUB_REPO = "tsilva/.github"
 HUB_WORKFLOWS = f"{HUB_REPO}/.github/workflows"
 LOCAL_SCANNER = ".github/workflows/secret-scanning.yml"
@@ -197,173 +171,32 @@ def existing_dispatch(read, sha):
                  if owner_dispatch(run, sha)), None)
 
 
-def public_json(path):
-    try:
-        with urlopen(SITE + path, timeout=15) as response:
-            if response.geturl() != SITE + path:
-                raise ReleaseError(f"Unexpected redirect from the public {path} endpoint.")
-            return json.loads(response.read(2 * 1024 * 1024))
-    except (URLError, TimeoutError, ValueError) as error:
-        raise ReleaseError(f"Could not verify the public {path} endpoint.") from error
-
-
-def manifest_version(manifest):
-    version = manifest.get("version") if isinstance(manifest, dict) else None
-    if (not isinstance(version, str) or manifest.get("id") != ADDON
-            or not VERSION.fullmatch(version)):
-        raise ReleaseError("Invalid Yomiru add-on identity or version.")
-    return version
-
-
-def committed_text(sha, path, root):
-    return command(["git", "show", f"{sha}:{path}"], f"Reading {path} at {sha[:7]}", root=root)
-
-
-def committed_json(sha, path, root):
-    return json.loads(committed_text(sha, path, root))
-
-
-def stremio_routing(config):
-    # Practice page rewrites target the website and never serve Stremio routes.
-    return {**config, "rewrites": [rule for rule in config.get("rewrites", [])
-                                  if not (rule.get("destination") == "/index.html"
-                                          and rule.get("source", "").endswith("/practice"))]}
-
-
-def stremio_source_changed(path, base, candidate, root):
-    contents = {
-        key: committed_text(sha, path, root)
-        for key, sha in (("base", base), ("candidate", candidate))
-    }
-    compare = Path(__file__).with_name("stremio-source.mjs")
-    result = command(["node", str(compare)], f"Comparing Stremio source in {path}",
-                     root=root, input=json.dumps({"path": path, **contents}))
-    return result.strip() != "unchanged"
-
-
-def committed_dependency_inputs(sha, root):
-    runtime_sources = [path for path in ADDON_INPUTS if path.endswith(".mjs")]
-    tracked = command(["git", "ls-tree", "-r", "--name-only", "-z", sha, "--", *runtime_sources],
-                      f"Finding Stremio source files at {sha[:7]}", root=root)
-    return {
-        "manifest": committed_text(sha, PACKAGE_PATH, root),
-        "lockfile": committed_text(sha, LOCKFILE_PATH, root),
-        "sources": {path: committed_text(sha, path, root) for path in tracked.split("\0") if path},
-    }
-
-
-def stremio_dependency_changes(base, candidate, root):
-    payload = {key: committed_dependency_inputs(sha, root)
-               for key, sha in (("base", base), ("candidate", candidate))}
-    compare = Path(__file__).with_name("stremio-dependencies.mjs")
-    return json.loads(command(["node", str(compare)], "Comparing resolved Stremio dependencies",
-                              root=root, input=json.dumps(payload)))
-
-
-def addon_changes(base, candidate, root, base_manifest, candidate_manifest):
-    paths = command(["git", "diff", "--no-renames", "--name-status", "-z", base, candidate,
-                     "--", ROUTING_PATH, *ADDON_INPUTS],
-                    "Comparing the deployed and candidate add-on inputs", root=root)
-    fields = iter(paths.split("\0")[:-1])
-    statuses = {path: status for status, path in zip(fields, fields, strict=True)}
-    changes = set(statuses)
-    if statuses.get(ROUTING_PATH) == "M":
-        if stremio_routing(committed_json(base, ROUTING_PATH, root)) == stremio_routing(
-            committed_json(candidate, ROUTING_PATH, root)
-        ):
-            changes.remove(ROUTING_PATH)
-    for path in SHARED_WEBSITE_BODIES:
-        if statuses.get(path) == "M" and not stremio_source_changed(path, base, candidate, root):
-            changes.remove(path)
-    package_files = changes & {PACKAGE_PATH, LOCKFILE_PATH}
-    dependency_details = []
-    if package_files and all(statuses[path] == "M" for path in package_files):
-        dependency_changes = stremio_dependency_changes(base, candidate, root)
-        if dependency_changes["changed"]:
-            dependency_details = dependency_changes["details"]
-        else:
-            changes.difference_update(package_files)
-    if ({key: value for key, value in base_manifest.items() if key != "version"}
-            != {key: value for key, value in candidate_manifest.items() if key != "version"}):
-        changes.add(MANIFEST_PATH)
-    return sorted(changes), dependency_details
-
-
-def check_manifest(candidate, live, kind):
-    candidate_version = manifest_version(candidate)
-    live_version = manifest_version(live)
-    if kind == "website":
-        if candidate != live:
-            raise ReleaseError("A website release must keep the public Stremio manifest unchanged.")
-        return
-    candidate_parts = tuple(map(int, candidate_version.split(".")))
-    live_parts = tuple(map(int, live_version.split(".")))
-    if candidate_parts <= live_parts:
-        raise ReleaseError(
-            f"Add-on version {candidate_version} must be newer than public version {live_version}.")
-
-
-def write_release_summary(path, kind, base, candidate, versions, validation, changes, dependencies):
-    base_version, candidate_version = versions
-    classification = "Website-only" if kind == "website" else "Stremio add-on"
-    lines = [
-        "## Release classification",
-        "",
-        f"- **Type** {classification}",
-        f"- **Commit** `{base[:7]}` → `{candidate[:7]}`",
-        f"- **Stremio version** `{base_version}` → `{candidate_version}`",
-        f"- **Manifest check** {validation}",
-    ]
-    if changes:
-        lines.extend(["", "### Changed add-on inputs", "", *(f"- `{path}`" for path in changes)])
-    if dependencies:
-        lines.extend(["", "### Stremio dependency changes", ""])
-        lines.extend(f"    {line}" for detail in dependencies for line in detail.splitlines())
-    # The publish step checks twice. Keep the latest comparison and let its
-    # deployment receipt append to the same step summary after verification.
-    path.write_text("\n".join(lines) + "\n\n", encoding="utf-8")
-
-
-def classify_release(base, candidate, root, live=None, summary=None):
-    if not SHA.fullmatch(base) or not SHA.fullmatch(candidate):
-        raise ReleaseError("Supply the deployed and candidate full commit SHAs.")
-    base_manifest = committed_json(base, MANIFEST_PATH, root)
-    candidate_manifest = committed_json(candidate, MANIFEST_PATH, root)
-    versions = manifest_version(base_manifest), manifest_version(candidate_manifest)
-    changes, dependency_details = addon_changes(base, candidate, root, base_manifest,
-                                               candidate_manifest)
-    if live is not None and live != base_manifest:
-        raise ReleaseError("The public manifest does not match the deployed commit.")
-    kind = "addon" if changes else "website"
-    print(f"Detected {kind} release against {base[:7]}.")
-    if changes:
-        print("Changed add-on inputs:", *changes, sep="\n  ")
-    if dependency_details:
-        print("Stremio dependency changes", *dependency_details, sep="\n  ", flush=True)
-    if live is not None:
-        validation = "Passed"
+def verify_public():
+    paths = (
+        "/", "/manifest.json", "/catalog/series/published-series.json",
+        "/meta/series/tt0112159.json", "/subtitles/series/tt0112159:1:1.json",
+        "/library/index.json", "/api/catalogue", "/evangelion-tt0112159/s01e01/practice",
+    )
+    statuses = {}
+    for path in paths:
+        request = Request(f"{SITE}{path}", headers={"Cache-Control": "no-cache"})
         try:
-            check_manifest(candidate_manifest, live, kind)
-        except ReleaseError as error:
-            validation = f"Blocked. {error}"
-            raise
-        finally:
-            if summary is not None:
-                write_release_summary(summary, kind, base, candidate, versions, validation,
-                                      changes, dependency_details)
-
-
-def verify_public(manifest):
-    version = manifest_version(manifest)
-    if public_json("/manifest.json") != manifest:
-        raise ReleaseError(f"Public manifest does not match the committed manifest ({version}).")
-    series = public_json("/catalog/series/published-series.json")["metas"]
-    tracks = public_json("/subtitles/series/tt0112159:1:1.json")["subtitles"]
-    if (not isinstance(series, list) or not any(item.get("id") == "tt0112159" for item in series)
-            or not isinstance(tracks, list) or not tracks
-            or not all(str(track.get("url", "")).startswith("https://") for track in tracks)):
-        raise ReleaseError("Representative Stremio catalogue or subtitle discovery did not match.")
-    return {"manifest": version, "series": "tt0112159", "subtitleCount": len(tracks)}
+            with urlopen(request, timeout=15) as response:
+                status = response.status
+                served_url = response.geturl()
+        except HTTPError as error:
+            status = error.code
+            served_url = error.geturl()
+            error.close()
+        except OSError as error:
+            raise ReleaseError(f"Could not verify the public route {path}.") from error
+        if served_url != request.full_url:
+            raise ReleaseError(f"Public route {path} redirected.")
+        expected = 200 if path == "/" else 410
+        if status != expected:
+            raise ReleaseError(f"Public route {path} returned {status}. Expected {expected}.")
+        statuses[path] = status
+    return statuses
 
 
 def deployment_receipt(log, sha, version):
@@ -408,8 +241,7 @@ def release(sha):
     branch = command(["git", "symbolic-ref", "--short", "HEAD"], "Checking local branch", root=root)
     if branch.strip() != "main":
         raise ReleaseError("Start the release from the canonical checkout on main.")
-    manifest = committed_json(sha, MANIFEST_PATH, root)
-    version = manifest_version(manifest)
+    version = sha[:12]
     token_variables = {"GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"}
     env = {key: value for key, value in os.environ.items() if key not in token_variables}
 
@@ -448,7 +280,7 @@ def release(sha):
                            "--log", "--repo", f"github.com/{REPO}"],
                           "Reading the final publish job log", env=env)
             deployment = deployment_receipt(log, sha, version)
-            public = verify_public(manifest)
+            public = verify_public()
         except ReleaseError as error:
             raise ReleaseError(f"{error} See {run_url(run['id'])}.") from error
         print(json.dumps({
@@ -462,32 +294,15 @@ def main():
     subcommands = parser.add_subparsers(dest="mode", required=True)
     publish = subcommands.add_parser("publish", help="Publish an approved main commit")
     publish.add_argument("sha")
-    validate = subcommands.add_parser("check-manifest", help="Compare with live JSON on stdin")
-    validate.add_argument("manifest", type=Path)
-    for mode, help_text in (
-        ("classify", "Compare the add-on inputs of two commits without deploying"),
-        ("check-release", "Detect the release kind and enforce its manifest policy"),
-    ):
-        classify = subcommands.add_parser(mode, help=help_text)
-        classify.add_argument("base")
-        classify.add_argument("candidate")
-        if mode == "check-release":
-            classify.add_argument("--summary", type=Path, help="Write an Actions step summary")
+    subcommands.add_parser("verify-public", help="Verify Chrome support and retired routes")
     subcommands.add_parser("reuse-sync", help="Check automatic sync evidence in GitHub Actions")
     subcommands.add_parser("verify-retry-sync", help="Check the current GitHub Actions retry")
     args = parser.parse_args()
     try:
         if args.mode == "publish":
             release(args.sha)
-        elif args.mode == "check-manifest":
-            manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
-            check_manifest(manifest, json.load(sys.stdin), "website")
-        elif args.mode in ("classify", "check-release"):
-            live = json.load(sys.stdin) if args.mode == "check-release" else None
-            if args.mode == "check-release":
-                manifest_version(live)
-            classify_release(args.base, args.candidate, Path(__file__).resolve().parents[2], live,
-                             summary=getattr(args, "summary", None))
+        elif args.mode == "verify-public":
+            print(json.dumps(verify_public()))
         elif args.mode == "reuse-sync":
             check_reuse()
         else:

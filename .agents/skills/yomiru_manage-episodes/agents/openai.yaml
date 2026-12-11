@@ -1,4 +1,0 @@
-interface:
-  display_name: "yomiru: Manage Episodes"
-  short_description: "Prepare, review and publish Yomiru episodes and movies"
-  default_prompt: "Use $yomiru_manage-episodes to generate or regenerate a Yomiru episode or movie and verify its Furigana + English and Romaji + English tracks, artwork, Practice, and Verb Trainer."

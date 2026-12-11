@@ -5,18 +5,16 @@
   <!-- repo-tagline:end -->
 </p>
 
-Yomiru helps you learn Japanese through anime dialogue. Practice on the website
-or use the Yomiru add-on for Japanese learning subtitles in Stremio.
+Yomiru helps you learn Japanese from Netflix dialogue in Chrome. The extension
+adds subtitle readings, contextual word lookups, and quizzes while you watch.
 
 ## Try it
 
-Open [Yomiru](https://yomiru.tsilva.eu), select **Practice**, and choose an
-episode to start its quiz.
+Follow the [Chrome extension setup guide](experiments/live-episode-quiz/README.md)
+to load the extension locally. Play a Netflix episode with Japanese subtitles
+and use the extension to look up words as they appear.
 
-- [Install the hosted Stremio add-on](docs/usage.md#hosted-library)
-- [Choose a subtitle source](docs/usage.md#choosing-a-source-in-stremio)
-- [Build a track from local files](docs/usage.md#build-and-watch-a-track)
-- [Development](docs/development.md) and [admin publishing](docs/publishing.md)
+[Yomiru website](https://yomiru.tsilva.eu) · [Development guide](docs/development.md)
 
 ## License
 

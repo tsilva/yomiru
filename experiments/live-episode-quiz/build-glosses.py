@@ -8,12 +8,58 @@ from unicodedata import normalize
 
 import jaconv
 
-from yomiru.translation import digest
-from yomiru.vocabulary import simplified_entries
+from yomiru.vocabulary import digest, simplified_entries
+
+
+def sense_classes(tags):
+    for tag in tags:
+        if tag.startswith("v5"):
+            yield "Godan verb"
+        elif tag.startswith("v1"):
+            yield "Ichidan verb"
+        elif tag in {"adj-i", "adj-ix", "adj-ku", "adj-shiku"}:
+            yield "I-adjective"
+        elif tag in {"pn", "adj-na", "int"}:
+            yield {"pn": "Pronoun", "adj-na": "Na-adjective", "int": "Interjection"}[tag]
+
+
+def build_senses(archive, output):
+    """Keep distinct POS readings only for ambiguous kana forms."""
+    candidates = defaultdict(dict)
+    seen = set()
+    ambiguous = set()
+    for entry in simplified_entries(archive):
+        for variant in entry["kana"]:
+            word = variant["text"]
+            if word in seen:
+                ambiguous.add(word)
+            seen.add(word)
+            for sense in entry["sense"]:
+                scope = sense["appliesToKana"]
+                if "*" not in scope and word not in scope:
+                    continue
+                glosses = [g["text"] for g in sense["gloss"] if g["lang"] == "eng"][:3]
+                if not glosses:
+                    continue
+                for kind in sense_classes(sense["partOfSpeech"]):
+                    if kind.endswith("verb") and not glosses[0].startswith("to "):
+                        continue
+                    choices = candidates[word]
+                    common = bool(variant.get("common"))
+                    if kind not in choices or (common and not choices[kind][0]):
+                        choices[kind] = common, glosses
+    index = {
+        word: {kind: glosses for kind, (_, glosses) in choices.items()}
+        for word, choices in candidates.items() if word in ambiguous
+    }
+    (output / "by-pos.json").write_text(
+        json.dumps(index, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+    )
 
 
 def build(archive, output):
     output.mkdir()
+    build_senses(archive, output)
     (output / "mastery").mkdir()
     shards = defaultdict(dict)
     identities = defaultdict(dict)
@@ -77,5 +123,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--senses-only", action="store_true")
     args = parser.parse_args()
-    build(args.archive, args.output)
+    (build_senses if args.senses_only else build)(args.archive, args.output)

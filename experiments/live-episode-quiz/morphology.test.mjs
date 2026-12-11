@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import wanakana from "../../stremio-web-extension/vendor/wanakana.min.js";
+import wanakana from "./assets/vendor/wanakana.min.js";
 import { COMMON, EXPRESSION, VERBAL_NOUN } from "../live-spans/lexicon.mjs";
 import { grammarPeeks, peekCandidates, readingParts as analyzeReading, refineDestinationVerbs,
   refineLightVerbBoundaries } from "./morphology.mjs";

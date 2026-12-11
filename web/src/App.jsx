@@ -1,10 +1,6 @@
-import { useState } from "react";
 import { HeroSubtitles } from "./HeroSubtitles.jsx";
-import { PracticeLauncher } from "./PracticeLauncher.jsx";
 
 export function App() {
-  const [practicePickerOpen, setPracticePickerOpen] = useState(false);
-
   return (
     <>
       <div className="landing">
@@ -43,12 +39,14 @@ export function App() {
         <main className="hero" aria-labelledby="hero-title">
           <div className="hero__content">
             <h1 id="hero-title">Japanese,<br />one episode at a time.</h1>
-            <p>Learn Japanese using anime subtitles.</p>
-            <PracticeLauncher onPickerChange={setPracticePickerOpen} />
+            <p>Learn Japanese from Netflix subtitles with Yomiru for Chrome.</p>
+            <a className="install" href="https://github.com/tsilva/yomiru#try-it">
+              <span className="install__face">Chrome extension setup</span>
+            </a>
           </div>
         </main>
 
-        <HeroSubtitles suspended={practicePickerOpen} />
+        <HeroSubtitles />
       </div>
     </>
   );

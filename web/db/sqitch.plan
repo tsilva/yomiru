@@ -1,6 +1,0 @@
-%syntax-version=1.0.0
-%project=yomiru
-%uri=https://github.com/tsilva/yomiru
-
-corpus-publisher-baseline 2026-12-03T21:36:55Z Tiago Silva <26742+tsilva@users.noreply.github.com> # Record the existing corpus publisher and Practice index.
-episode-corpus-publisher [corpus-publisher-baseline] 2026-12-03T21:36:56Z Tiago Silva <26742+tsilva@users.noreply.github.com> # Stage and activate Practice-only revisions.

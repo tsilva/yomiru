@@ -48,7 +48,7 @@ for (const name of ["span-index.json", "ranker.json"]) {
   jobs.push([resolve(shared, name), `assets/${name}`]);
 }
 for (const name of ["wanakana.min.js", "wanakana.LICENSE"]) {
-  jobs.push([resolve(root, "../../stremio-web-extension/vendor", name), `assets/${name}`]);
+  jobs.push([resolve(root, "assets/vendor", name), `assets/${name}`]);
 }
 
 await mkdir(dirname(output), { recursive: true });
@@ -80,7 +80,7 @@ try {
   // Wait for every copy and bundle to finish before publishing or cleaning up.
   const results = await Promise.allSettled([
     ...jobs.map(([source, destination]) => copyFile(source, resolve(candidate, destination), constants.COPYFILE_FICLONE)),
-    cp(resolve(root, "../../stremio-web-extension/icons"), resolve(candidate, "icons"), copyOptions),
+    cp(resolve(root, "assets/icons"), resolve(candidate, "icons"), copyOptions),
     ...["ipadic", "wasm", "gloss"].map(name => cp(resolve(shared, name), resolve(candidate, `assets/${name}`), copyOptions)),
     stageEnglishGloss(resolve(candidate, "assets")),
     stageBrowserModule(new URL("./netflix-chat-drawer.mjs", import.meta.url), resolve(candidate, "quiz/netflix-chat-drawer.mjs")),

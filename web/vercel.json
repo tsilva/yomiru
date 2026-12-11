@@ -5,45 +5,76 @@
   "buildCommand": "pnpm run build",
   "outputDirectory": "dist/client",
   "functions": {
-    "api/*.mjs": { "includeFiles": "{library-storage.json,db/incremental.sql,db/serving.sql,db/practice-postings.sql,db/practice-bands.sql,db/subtitle-uploads.sql}", "maxDuration": 60 }
+    "api/netflix-chat.mjs": {
+      "maxDuration": 60
+    }
   },
   "rewrites": [
-    { "source": "/f/:code", "destination": "/api/retired-subtitles" },
-    { "source": "/track/:trackId.ass", "destination": "/api/retired-subtitles" },
-    { "source": "/api/feedback", "destination": "/api/retired-subtitles" },
-    { "source": "/api/track", "destination": "/api/retired-subtitles" },
-    { "source": "/compatibility", "destination": "/api/retired-subtitles" },
-    { "source": "/library/:file", "destination": "/api/library?file=:file" },
-    { "source": "/catalog/:type/:id/:extra.json", "destination": "/api/catalogue?resource=catalog&type=:type&id=:id&extra=:extra" },
-    { "source": "/catalog/:type/:id.json", "destination": "/api/catalogue?resource=catalog&type=:type&id=:id" },
-    { "source": "/meta/:type/:id.json", "destination": "/api/catalogue?resource=meta&type=:type&id=:id" },
-    { "source": "/subtitles/:type/:id/:extra.json", "destination": "/api/subtitles?type=:type&id=:id&extra=:extra" },
-    { "source": "/subtitles/:type/:id.json", "destination": "/api/subtitles?type=:type&id=:id" },
-    { "source": "/:series([a-z0-9-]+-tt[0-9]+)/:episode(s[0-9]+e[0-9]+)/practice", "destination": "/index.html" },
-    { "source": "/:collection([a-z0-9-]+)/:movie([a-z0-9-]+-tt[0-9]+)/practice", "destination": "/index.html" }
+    {
+      "source": "/manifest.json",
+      "destination": "/api/retired-subtitles"
+    },
+    {
+      "source": "/catalog/:path*",
+      "destination": "/api/retired-subtitles"
+    },
+    {
+      "source": "/meta/:path*",
+      "destination": "/api/retired-subtitles"
+    },
+    {
+      "source": "/subtitles/:path*",
+      "destination": "/api/retired-subtitles"
+    },
+    {
+      "source": "/library/:path*",
+      "destination": "/api/retired-subtitles"
+    },
+    {
+      "source": "/f/:code",
+      "destination": "/api/retired-subtitles"
+    },
+    {
+      "source": "/track/:trackId.ass",
+      "destination": "/api/retired-subtitles"
+    },
+    {
+      "source": "/compatibility",
+      "destination": "/api/retired-subtitles"
+    },
+    {
+      "source": "/api/:legacy(admin-publish|browse|catalogue-reset|catalogue|compatibility|feedback|library|practice-chat|subtitle-cleanup|subtitle-gzip-migration|subtitles|track|vocabulary|vocabulary-selection)",
+      "destination": "/api/retired-subtitles"
+    },
+    {
+      "source": "/:series([a-z0-9-]+-tt[0-9]+)/:episode(s[0-9]+e[0-9]+)/practice",
+      "destination": "/api/retired-subtitles"
+    },
+    {
+      "source": "/:collection([a-z0-9-]+)/:movie([a-z0-9-]+-tt[0-9]+)/practice",
+      "destination": "/api/retired-subtitles"
+    }
   ],
   "headers": [
     {
       "source": "/(.*)",
       "headers": [
-        {"key": "X-Content-Type-Options", "value": "nosniff"},
-        {"key": "Referrer-Policy", "value": "strict-origin-when-cross-origin"},
-        {"key": "X-Frame-Options", "value": "DENY"},
-        {"key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()"}
-      ]
-    },
-    {
-      "source": "/manifest.json",
-      "headers": [
-        {"key": "Access-Control-Allow-Origin", "value": "*"},
-        {"key": "Cache-Control", "value": "public, no-cache"}
-      ]
-    },
-    {
-      "source": "/library/(.*)",
-      "headers": [
-        {"key": "Access-Control-Allow-Origin", "value": "*"},
-        {"key": "Cache-Control", "value": "public, max-age=300"}
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=()"
+        }
       ]
     }
   ]

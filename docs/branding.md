@@ -13,13 +13,6 @@ backgrounds. The primary logo includes the name; small icons contain no text.
 | Wide preview | `image-assets/web-seo/og-image-1200x630.png` |
 | Transparent sources and original generation outputs | `image-assets/sources/` |
 
-The add-on manifest serves the fox at `/assets/icon.png`, packaged in
-`src/yomiru/assets/icon.png` from the 256 px export in `image-assets/stremio/`.
-The export retains the existing selected artwork and generation provenance.
-`image-assets/manifest.json` records the Stremio export
-under `integrations`; HTTP tests independently verify the packaged PNG dimensions.
-The README continues to use root `logo.png`.
-
 The landing-page header pairs `/assets/fox.png` with live text: “Yomiru” above
 smaller hiragana “よみる”. Both lines share a left edge, and the combined text
 block is vertically centered beside the fox at every responsive size.

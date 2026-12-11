@@ -1,11 +1,9 @@
-"""Publish Japanese-source vocabulary; dictionary meanings never define word identity."""
+"""Build Japanese vocabulary identities and read the JMdict source."""
 
-import gzip
 import hashlib
 import json
 import re
 import tarfile
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import cutlet
@@ -14,7 +12,6 @@ import unidic_lite
 
 from yomiru.japanese import source_forms
 from yomiru.study_vocabulary import excluded_use, speaker_names
-from yomiru.translation import digest
 
 ANALYSIS = "unidic-lite-1.0.8-words-v4"
 ATTRIBUTION = {
@@ -22,23 +19,6 @@ ATTRIBUTION = {
     "copyright": "James William BREEN and the Electronic Dictionary Research and Development Group",
     "license": "CC BY-SA 4.0", "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
 }
-
-
-POS_PREFIXES = {
-        "名詞": ("n", "pn", "num", "ctr", "adj-no", "adj-na", "adj-f", "vs", "suf"),
-        "代名詞": ("pn",), "動詞": ("v",),
-        "形容詞": ("adj-i", "adj-ku", "adj-shiku"),
-        "形状詞": ("adj-na", "adj-no", "adj-t", "adj-pn"),
-        "助詞": ("prt",), "助動詞": ("aux", "cop"), "副詞": ("adv",), "感動詞": ("int",),
-        "接続詞": ("conj",), "接頭辞": ("pref", "n-pref"),
-        "接尾辞": ("suf", "n-suf", "ctr", "adj", "aux", "n"),
-        "連体詞": ("adj-pn", "adj-no", "adj-na"),
-}
-
-
-def compatible_pos(pos: str, tags: list[str]) -> bool:
-    prefixes = POS_PREFIXES.get(pos.split("/")[0])
-    return not prefixes or not tags or any(tag.startswith(prefixes) for tag in tags)
 
 
 def simplified_entries(path):
@@ -59,38 +39,10 @@ def simplified_entries(path):
                 yield entry
 
 
-def simplified_meanings(wanted, path):
-    for entry in simplified_entries(path):
-        spellings = [v["text"] for v in entry["kanji"] + entry["kana"]]
-        for spelling in dict.fromkeys(spellings):
-            for word in wanted.get(spelling, []):
-                if not any(jaconv.kata2hira(k["text"]) == word["reading"] and (
-                    spelling == word["reading"] or "*" in k["appliesToKanji"]
-                    or spelling in k["appliesToKanji"]
-                ) for k in entry["kana"]):
-                    continue
-                inherited = []
-                for sense in entry["sense"]:
-                    inherited = sense["partOfSpeech"] or inherited
-                    if not compatible_pos(word["pos"], inherited):
-                        continue
-                    if ("*" not in sense["appliesToKanji"]
-                        and spelling not in sense["appliesToKanji"]):
-                        continue
-                    if ("*" not in sense["appliesToKana"]
-                        and word["reading"] not in [
-                            jaconv.kata2hira(k) for k in sense["appliesToKana"]
-                        ]):
-                        continue
-                    for gloss in sense["gloss"]:
-                        if gloss["lang"] == "eng":
-                            meanings = word["meanings"].setdefault("eng", [])
-                            if gloss["text"] not in meanings:
-                                meanings.append(gloss["text"])
-
-
-def anchor_identity(rows: list[dict]) -> str:
-    return digest([{k: row[k] for k in ("id", "start", "end", "japanese")} for row in rows])
+def digest(value) -> str:
+    return hashlib.sha256(json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode()).hexdigest()
 
 
 def extract_words(rows: list[dict]) -> list[dict]:
@@ -195,97 +147,3 @@ def analyze_words(
     if any(pending.values()):
         raise ValueError("A reviewed exclusion did not match the exact source token")
     return sorted(words.values(), key=lambda w: w["id"]), cues
-
-
-def dictionary_meanings(words: list[dict], path: Path) -> dict:
-    """Read bounded JMdict English data, retaining only matching entries."""
-    if path.is_symlink() or not path.is_file() or path.stat().st_size > 32 * 1024 * 1024:
-        raise ValueError("Supply a regular JMdict English XML or gzip file below 32 MiB")
-    wanted = {}
-    for word in words:
-        wanted.setdefault(word["word"], []).append(word)
-    if path.name.endswith(".json.tgz"):
-        simplified_meanings(wanted, path)
-        return {**ATTRIBUTION, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
-    opener = gzip.open if path.suffix == ".gz" else open
-    with opener(path, "rb") as stream:
-        # JMdict's DTD defines POS entities; gloss/restriction fields need no DTD.
-        # Replace those entity references, without resolving files or external URLs.
-        data = stream.read(96 * 1024 * 1024 + 1)
-    if len(data) > 96 * 1024 * 1024:
-        raise ValueError("JMdict decompressed data exceeds 96 MiB")
-    data = re.sub(br"<!DOCTYPE[\s\S]*?\]>", b"", data)
-    data = re.sub(br"&(?!(?:amp|lt|gt|apos|quot);)([A-Za-z0-9-]+);", br"\1", data)
-    import io
-
-    iterator = ET.iterparse(io.BytesIO(data), events=("start", "end"))
-    _, root = next(iterator)
-    for event, element in iterator:
-        if event != "end" or element.tag != "entry":
-            continue
-        spellings = [e.text for e in element.findall("k_ele/keb")]
-        readings = [e.text for e in element.findall("r_ele/reb")]
-        for spelling in dict.fromkeys(spellings + readings):
-            for word in wanted.get(spelling, []):
-                if word["reading"] not in [jaconv.kata2hira(k) for k in readings]:
-                    continue
-                meanings = word["meanings"].setdefault("eng", [])
-                inherited = []
-                for sense in element.findall("sense"):
-                    inherited = [e.text for e in sense.findall("pos")] or inherited
-                    if not compatible_pos(word["pos"], inherited):
-                        continue
-                    restricted_words = [e.text for e in sense.findall("stagk")]
-                    restricted_readings = [e.text for e in sense.findall("stagr")]
-                    if restricted_words and spelling not in restricted_words:
-                        continue
-                    if restricted_readings and word["reading"] not in [
-                        jaconv.kata2hira(k) for k in restricted_readings
-                    ]:
-                        continue
-                    for gloss in sense.findall("gloss"):
-                        if gloss.get("{http://www.w3.org/XML/1998/namespace}lang", "eng") == "eng":
-                            if gloss.text and gloss.text not in meanings:
-                                meanings.append(gloss.text)
-        element.clear()
-        root.clear()
-    return {**ATTRIBUTION, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
-
-
-def attach_vocabulary(index, rows, directory, video_ids, dictionary=None, *, analyzed_words=None):
-    anchor = anchor_identity(rows)
-    episode = None
-    requested_ids = set(video_ids)
-    for existing in index.get("vocabulary", []):
-        existing_ids = set(existing["videoIds"])
-        if existing_ids & requested_ids and existing["anchor"] != anchor:
-            raise ValueError("Japanese source changed; explicitly migrate the episode source first")
-        if requested_ids <= existing_ids:
-            episode = existing
-    from yomiru.registry import attach_registry_vocabulary
-
-    return attach_registry_vocabulary(
-        index, rows, directory, video_ids, dictionary,
-        episode=episode, analyzed_words=analyzed_words,
-    )
-
-
-def prepare_vocabulary(pairs: Path, directory: Path, video_ids: list[str], dictionary: Path):
-    """Attach vocabulary only to an exact, already-published generation."""
-    from yomiru.registry import commit_index
-
-    index_path = directory / "index.json"
-    original = index_path.read_bytes()
-    index = json.loads(original)
-    pairs_data = pairs.read_bytes()
-    generation = hashlib.sha256(pairs_data).hexdigest()
-    matching = [t for t in index["tracks"] if t.get("generation") == generation]
-    if not matching or not set(video_ids) <= {v for t in matching for v in t["videoIds"]}:
-        raise ValueError("Pairs must match the exact published episode generation")
-    rows = json.loads(pairs_data)["cues"]
-    result = attach_vocabulary(index, rows, directory, video_ids, dictionary)
-    for track in matching:
-        track["anchor"] = result["anchor"]
-    index["revision"] = digest({k: index[k] for k in ("tracks", "vocabulary", "registry")})
-    commit_index(index_path, index, original)
-    return {"episodes": video_ids, "words": result["words"], "anchor": result["anchor"]}
