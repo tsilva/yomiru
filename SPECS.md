@@ -92,6 +92,13 @@ The hosted Netflix tutor accepts requests from the authorized extension or local
 test origin. Keep the existing browser-local study progress readable from the
 Yomiru origin so Chrome can reuse scores saved before the transition.
 
-The Stremio add-on, published subtitle library, hosted Practice pages, subtitle
-assembly and publishing, and catalogue maintenance are retired. Legacy hosted
-entry points return HTTP 410 after deployment.
+Keep the website Practice and Review flows available with a bundled sample
+session while extension-based Practice is developed. The sample uses original
+dialogue and requires no hosted database, object store, or tutoring API.
+Keep dictionary lookups in the extension and preserve the website vocabulary
+browser for sample words and locally saved vocabulary. Keep existing mastery
+and stars in the browser, including the bridge to the extension.
+
+The Stremio add-on, published subtitle library, subtitle assembly and publishing,
+and catalogue maintenance are retired. Old catalogue and title-specific
+Practice entry points return HTTP 410 after deployment.

@@ -1,6 +1,9 @@
+import { useState } from "react";
 import { HeroSubtitles } from "./HeroSubtitles.jsx";
+import { PracticeLauncher } from "./PracticeLauncher.jsx";
 
 export function App() {
+  const [practiceOpen, setPracticeOpen] = useState(false);
   return (
     <>
       <div className="landing">
@@ -43,10 +46,11 @@ export function App() {
             <a className="install" href="https://github.com/tsilva/yomiru#try-it">
               <span className="install__face">Chrome extension setup</span>
             </a>
+            <PracticeLauncher onOpenChange={setPracticeOpen} />
           </div>
         </main>
 
-        <HeroSubtitles />
+        <HeroSubtitles suspended={practiceOpen} />
       </div>
     </>
   );

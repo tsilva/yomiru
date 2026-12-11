@@ -1,0 +1,254 @@
+body:has(.vocabulary-browser[open]) { overflow: hidden; }
+
+.vocabulary-browser {
+  width: min(1040px, calc(100% - 64px));
+  height: min(calc(100dvh - 56px), 84dvh, 850px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: transparent;
+  color: #faf9ff;
+}
+.vocabulary-browser__content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid #665976;
+  border-radius: 12px;
+  background: #17131f;
+}
+.vocabulary-browser::backdrop { background: #090710cf; }
+.vocabulary-browser__header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 16px;
+}
+.vocabulary-browser__title {
+  margin: 0;
+  padding-inline-start: 8px;
+  font-size: 1.15rem;
+}
+.vocabulary-browser__title:focus { outline: none; }
+.vocabulary-browser__controls {
+  display: flex;
+  gap: 8px;
+}
+.vocabulary-browser__controls label { position: relative; display: grid; color: #ded8eb; }
+.vocabulary-browser__search { flex: 1; min-width: 0; width: 100%; }
+.vocabulary-browser input, .vocabulary-browser select {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid #796398;
+  border-radius: 5px;
+  background: #21192e;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+}
+.vocabulary-browser select { appearance: none; width: 100%; padding-inline-end: 36px; cursor: pointer; }
+.vocabulary-browser__controls label:has(select)::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 16px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
+.vocabulary-browser input::placeholder { color: #c6c4d0; opacity: 1; }
+.vocabulary-browser__views { display: flex; grid-column: 1 / -1; gap: 4px; }
+.vocabulary-browser__header > [role="alert"] { grid-column: 1 / -1; margin: 0; }
+.vocabulary-browser__views button {
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid #665976;
+  border-radius: 5px;
+  background: #21192e;
+  color: inherit;
+  font: inherit;
+  font-size: .87rem;
+  cursor: pointer;
+}
+.vocabulary-browser__views button[aria-pressed="true"] { background: #583790; border-color: #a878f0; }
+.vocabulary-browser .vocabulary-browser__views button:focus-visible,
+.vocabulary-browser .vocabulary-browser__star:focus-visible {
+  color: var(--focus-text);
+  background: var(--focus-fill);
+}
+.vocabulary-browser__results { min-height: 0; overflow: auto; overscroll-behavior: contain; border-top: 1px solid #665976; }
+.vocabulary-browser__more { height: 1px; }
+.vocabulary-browser__results:focus-visible thead th { background: var(--focus-fill); color: var(--focus-text); }
+.vocabulary-browser__results > p { margin: 16px 20px; }
+.vocabulary-browser table { width: 100%; table-layout: fixed; border-spacing: 0; text-align: left; font-size: 15px; line-height: 1.4; }
+.vocabulary-browser th, .vocabulary-browser td {
+  padding: 8px clamp(6px, 1vw, 12px);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.vocabulary-browser thead th { position: sticky; top: 0; background: #21192e; }
+.vocabulary-browser .vocabulary-browser__star-cell {
+  width: 44px;
+  padding-inline: 0;
+  text-align: center;
+  vertical-align: middle;
+}
+.vocabulary-browser__star {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #b5a9c2;
+  cursor: pointer;
+}
+.vocabulary-browser__star svg { width: 19px; height: 19px; fill: transparent; stroke: currentColor; stroke-width: 1.7; }
+.vocabulary-browser__star[aria-pressed="true"] { color: #ffd25f; }
+.vocabulary-browser__star[aria-pressed="true"] svg { fill: currentColor; }
+.vocabulary-browser thead .vocabulary-browser__mastery { width: 8.5%; }
+.vocabulary-browser thead .vocabulary-browser__exposures { width: 10%; }
+.vocabulary-browser thead .vocabulary-browser__peeks { width: 7%; }
+.vocabulary-browser thead .vocabulary-browser__next-review { width: 8%; }
+.vocabulary-browser thead .vocabulary-browser__japanese { width: 17%; }
+.vocabulary-browser thead .vocabulary-browser__category { width: 10%; }
+.vocabulary-browser thead .vocabulary-browser__subcategory { width: 12%; }
+.vocabulary-browser tbody .vocabulary-browser__subcategory { color: #ded8eb; }
+.vocabulary-browser tbody tr + tr > * { border-top: 1px solid #393143; }
+.vocabulary-browser tbody th span { font-size: 17px; }
+.vocabulary-browser small { display: block; font-weight: 400; }
+.vocabulary-browser small, .vocabulary-browser em { color: #c6c4d0; }
+.vocabulary-browser :is(.vocabulary-browser__mastery, .vocabulary-browser__exposures, .vocabulary-browser__peeks,
+  .vocabulary-browser__next-review, .vocabulary-browser__review) {
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 641px) {
+  .vocabulary-browser :is(.vocabulary-browser__mastery, .vocabulary-browser__next-review,
+    .vocabulary-browser__review, .vocabulary-browser__category, .vocabulary-browser__subcategory) {
+    padding-inline: 8px;
+  }
+}
+.vocabulary-browser :is(.vocabulary-browser__mastery, .vocabulary-browser__exposures, .vocabulary-browser__peeks) {
+  text-align: center;
+  vertical-align: middle;
+}
+.vocabulary-browser__watching thead .vocabulary-browser__mastery { width: 12%; }
+.vocabulary-browser__watching thead .vocabulary-browser__japanese { width: 24%; }
+.vocabulary-browser td.vocabulary-browser__review { vertical-align: middle; }
+.vocabulary-browser__review { font-size: .9em; color: #ded8eb; text-wrap: balance; }
+.vocabulary-browser__review time { overflow-wrap: normal; }
+.vocabulary-browser__due { color: #dfc9ff; font-weight: 600; }
+.vocabulary-browser__mastery-ring {
+  --ring-fill: #bd91ff;
+  --ring-track: #4c3d61;
+  --ring-center: #17131f;
+  display: inline-grid;
+  place-items: center;
+  width: min(42px, 100%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  vertical-align: middle;
+  background: conic-gradient(var(--ring-fill) var(--mastery), var(--ring-track) 0);
+}
+.vocabulary-browser__mastery-ring small {
+  display: grid;
+  place-items: center;
+  width: calc(100% - 6px);
+  aspect-ratio: 1;
+  border-radius: inherit;
+  background: var(--ring-center);
+  font-size: 12px;
+  line-height: 1;
+}
+@media (forced-colors: active) {
+  .vocabulary-browser__mastery-ring { forced-color-adjust: none; }
+  .vocabulary-browser__mastery-ring { --ring-fill: Highlight; --ring-track: GrayText; --ring-center: Canvas; }
+  .vocabulary-browser__mastery-ring small { color: CanvasText; }
+}
+.vocabulary-browser__meanings { margin-top: 4px; }
+.vocabulary-browser__meanings summary { width: fit-content; color: #cbb4ff; font-size: 13px; cursor: pointer; }
+.vocabulary-browser__meanings ul { margin: 4px 0 0; padding-inline-start: 20px; list-style: disc; }
+.vocabulary-browser__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  overflow-wrap: normal;
+  text-align: inherit;
+  cursor: pointer;
+  max-width: 100%;
+}
+.vocabulary-browser__sort > :not(.vocabulary-browser__sort-icon) { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+.vocabulary-browser .vocabulary-browser__sort:hover, .vocabulary-browser [aria-sort] .vocabulary-browser__sort { color: #cbb4ff; }
+.vocabulary-browser__sort:focus-visible { text-decoration: underline; text-underline-offset: .2em; }
+.vocabulary-browser__sort-icon { display: grid; gap: 2px; flex: none; color: #a59bad; }
+.vocabulary-browser__sort-icon::before, .vocabulary-browser__sort-icon::after {
+  content: "";
+  border-inline: 4px solid transparent;
+}
+.vocabulary-browser__sort-icon::before { border-bottom: 5px solid currentColor; }
+.vocabulary-browser__sort-icon::after { border-top: 5px solid currentColor; }
+.vocabulary-browser [aria-sort] .vocabulary-browser__sort-icon { color: inherit; }
+.vocabulary-browser [aria-sort="ascending"] .vocabulary-browser__sort-icon::after,
+.vocabulary-browser [aria-sort="descending"] .vocabulary-browser__sort-icon::before { display: none; }
+@media (max-width: 640px) {
+  .vocabulary-browser { width: calc(100% - 20px); max-width: none; height: calc(100dvh - 44px); }
+  .vocabulary-browser > .dialog-close { inset-inline-start: -3px; }
+  .vocabulary-browser__header { grid-template-columns: minmax(0, 1fr); padding: 14px 10px 8px; }
+  .vocabulary-browser__title { padding-inline-start: 22px; }
+  .vocabulary-browser__views button { min-height: 44px; }
+  .vocabulary-browser :is(input, select) { min-height: 44px; font-size: 16px; }
+  .vocabulary-browser input { padding-inline: 8px; }
+  .vocabulary-browser select { padding-inline: 8px 23px; }
+  .vocabulary-browser__controls label:has(select)::after { inset-inline-end: 10px; }
+  .vocabulary-browser table { font-size: 14px; }
+  .vocabulary-browser th, .vocabulary-browser td { padding-inline: 3px; vertical-align: middle; }
+  .vocabulary-browser .vocabulary-browser__star-cell, .vocabulary-browser__star { width: 32px; }
+  .vocabulary-browser thead .vocabulary-browser__mastery { width: 44px; }
+  .vocabulary-browser thead .vocabulary-browser__exposures { width: 60px; }
+  .vocabulary-browser thead .vocabulary-browser__peeks { width: 42px; }
+  .vocabulary-browser thead .vocabulary-browser__next-review { width: 44px; }
+  .vocabulary-browser thead .vocabulary-browser__japanese { width: 19%; }
+  .vocabulary-browser__watching thead .vocabulary-browser__japanese { width: 24%; }
+  .vocabulary-browser :is(.vocabulary-browser__category, .vocabulary-browser__subcategory,
+    .vocabulary-browser__meanings) { display: none; }
+  .vocabulary-browser thead .vocabulary-browser__japanese, .vocabulary-browser tbody th { text-align: center; }
+  .vocabulary-browser tbody th small { font-size: 11px; }
+  .vocabulary-browser thead { font-size: 11px; }
+  .vocabulary-browser__sort { gap: 2px; }
+  .vocabulary-browser__sort-icon::before { border-width: 0 2.5px 3px; }
+  .vocabulary-browser__sort-icon::after { border-width: 3px 2.5px 0; }
+}
+@media (max-width: 420px) {
+  .vocabulary-browser .vocabulary-browser__star-cell, .vocabulary-browser__star { width: 28px; }
+  .vocabulary-browser thead .vocabulary-browser__mastery { width: 40px; }
+  .vocabulary-browser thead .vocabulary-browser__exposures { width: 54px; }
+  .vocabulary-browser thead .vocabulary-browser__peeks { width: 34px; }
+  .vocabulary-browser thead .vocabulary-browser__next-review { width: 38px; }
+  .vocabulary-browser thead .vocabulary-browser__japanese { width: 17%; }
+  .vocabulary-browser__watching thead .vocabulary-browser__exposures { width: 60px; }
+  .vocabulary-browser__watching thead .vocabulary-browser__japanese { width: 24%; }
+  .vocabulary-browser tbody td { font-size: 13px; }
+  .vocabulary-browser tbody .vocabulary-browser__review { font-size: 11px; }
+  .vocabulary-browser thead { font-size: 10px; }
+  .vocabulary-browser__mastery small { font-size: 11px; }
+}
+@media (max-width: 360px) {
+  .vocabulary-browser thead .vocabulary-browser__exposures { width: 51px; }
+  .vocabulary-browser__watching thead .vocabulary-browser__exposures { width: 57px; }
+  .vocabulary-browser th, .vocabulary-browser td { padding-inline: 2px; }
+  .vocabulary-browser thead { font-size: 9px; }
+  .vocabulary-browser .vocabulary-browser__sort { gap: 1px; }
+}
