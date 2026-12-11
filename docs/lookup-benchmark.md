@@ -97,6 +97,16 @@ show. Use `--require-complete` for a full rebuild. It requires two valid
 reviews for every fixed span in development and validation and permits explicit
 disagreements, unresolved meanings, and custom glosses.
 
+Carry forward adjudicated dictionary senses with
+`--sense-adjudications OPEN_DECISIONS.json`. Store the file with the private
+packets. Its version 1 document pins `spanRevision` and `dictionarySha256`. Each
+item in `decisions` gives the open `partition`, `cueId`, `start`, `end`,
+`reviewedCitations`, selected `citation`, and the evidence in `reason`.
+The builder checks that the original sense is disputed, the reviewers agree
+on one reading, and the selected citation was reviewed with that reading.
+It marks the accepted sense as adjudicated and preserves the reviewer packets.
+Keep genuinely distinct interpretations open.
+
 ## Score a frozen build
 
 ```sh
@@ -120,8 +130,8 @@ Report the following counts for each split and show.
 | Measure | Denominator | What qualifies |
 | --- | --- | --- |
 | Reading | Spans with an agreed lookup reading | An exact clickable span whose resolved reading is accepted |
-| Sense | Spans with an agreed dictionary sense | An exact clickable span with an accepted sense ID, traced or uniquely attributable from its first dictionary gloss and reading |
-| Joint | Spans with agreed reading and sense pairs | An exact clickable span with one accepted pair |
+| Sense | Spans with an agreed or adjudicated dictionary sense | An exact clickable span with an accepted sense ID, traced or uniquely attributable from its first dictionary gloss and reading |
+| Joint | Spans with accepted reading and sense pairs | An exact clickable span with one accepted pair |
 | Coverage | All frozen spans | Reviewed targets, pending spans, unsupported transfers, and unresolved or custom references |
 
 The report includes clickable totals, explicit sense traces and first-gloss

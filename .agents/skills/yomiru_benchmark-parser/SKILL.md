@@ -20,6 +20,9 @@ review. Prioritize unreviewed shows and underrepresented lookup types. Include
 short contiguous cue blocks for meaning and record the coverage of each batch.
 For a full rebuild, use `build --require-complete` to verify every frozen
 development and validation span has been reviewed independently twice.
+When rebuilding a span revision with adjudicated senses, carry forward its
+private `sense-adjudications/SPAN_REVISION.json` with `--sense-adjudications`.
+Report those decisions separately from independent reviewer agreement.
 For a rubric pilot, compare both versions on the same fresh fixed targets
 from verified Netflix captures. Check the original capture with `sourceRows`
 and record its digest before exporting cues for review. Use independent blind

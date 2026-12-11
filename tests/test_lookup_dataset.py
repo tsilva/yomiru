@@ -89,7 +89,11 @@ class LookupDatasetTest(unittest.TestCase):
             write_json(frozen / "private/inputs.json", pins)
             archive = research / "dictionary.tgz"
             entry = dataset.compact(
-                {"id": "123", "kana": [{"text": "やま"}], "sense": [{"appliesToKana": ["*"]}]}
+                {
+                    "id": "123",
+                    "kana": [{"text": "やま"}],
+                    "sense": [{"appliesToKana": ["*"]}, {"appliesToKana": ["*"]}],
+                }
             )
             with tarfile.open(archive, "w:gz") as tar:
                 member = tarfile.TarInfo("dictionary.json")
@@ -166,6 +170,43 @@ class LookupDatasetTest(unittest.TestCase):
             self.assertEqual(
                 dataset.read(research / "current-lookup-benchmark.json")["revision"], built.name
             )
+            (packets / "two.tsv").write_text("1.1\tやま\t123.2/やま\n", encoding="utf-8")
+            correction = {
+                "partition": "validation",
+                "cueId": 1,
+                "start": 0,
+                "end": 1,
+                "reviewedCitations": ["123.1/やま", "123.2/やま"],
+                "citation": "123.2/やま",
+                "reason": "The second sense fits the cue.",
+            }
+            adjudications = research / "adjudications.json"
+            document = {
+                "version": 1,
+                "spanRevision": "spans",
+                "dictionarySha256": pack["dictionarySha256"],
+                "decisions": [correction],
+            }
+            digest = write_json(adjudications, document)
+            resolved, receipt = dataset.build(
+                frozen, packets, archive, output, adjudications=adjudications
+            )
+            ref = dataset.read(resolved / "validation.json")["cases"][0]["lookups"][0]
+            self.assertEqual(ref["accepted"], [{"senseId": "123.2"}])
+            self.assertEqual(ref["senseStatus"], "adjudicated")
+            self.assertEqual(receipt["senseAdjudications"], {"sha256": digest, "count": 1})
+            self.assertNotEqual(resolved, built)
+            self.assertEqual((packets / "two.tsv").read_text(), "1.1\tやま\t123.2/やま\n")
+            write_json(
+                adjudications, document | {"decisions": [correction | {"citation": "123.3/やま"}]}
+            )
+            with self.assertRaisesRegex(ValueError, "differs from the frozen review"):
+                dataset.build(frozen, packets, archive, output, adjudications=adjudications)
+            write_json(
+                adjudications, document | {"decisions": [correction | {"partition": "test"}]}
+            )
+            with self.assertRaisesRegex(ValueError, "Invalid sense adjudication"):
+                dataset.build(frozen, packets, archive, output, adjudications=adjudications)
             write_json(path, pack | {"dictionarySha256": "wrong"})
             with self.assertRaisesRegex(ValueError, "different span revision or dictionary"):
                 dataset.build(frozen, packets, archive, output)

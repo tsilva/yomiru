@@ -369,11 +369,60 @@ def prepare(round_dir, split, show, reviews, dictionary_manifest, packet, offset
     return len(row_map), sum(len(cue["spans"]) for cue in selected)
 
 
-def build(round_dir, packets, archive, output, *, require_complete=False):
+def sense_adjudications(path, span_revision, dictionary_sha):
+    if path is None:
+        return {}, None
+    content = path.read_bytes()
+    document = json.loads(content)
+    if (
+        document["version"] != 1
+        or document["spanRevision"] != span_revision
+        or document["dictionarySha256"] != dictionary_sha
+    ):
+        raise ValueError("Sense adjudications use a different span revision or dictionary")
+    corrections = {}
+    for decision in document["decisions"]:
+        location = (decision["partition"], str(decision["cueId"]), target_key(decision))
+        if (
+            location[0] not in PARTITIONS
+            or location in corrections
+            or not decision["reason"].strip()
+        ):
+            raise ValueError(f"Invalid sense adjudication: {location}")
+        corrections[location] = decision
+    return corrections, digest(content)
+
+
+def adjudicate_sense(label, span, first, second, dictionary, decision):
+    tokens = set(first["tokens"]) | set(second["tokens"])
+    chosen = decision["citation"]
+    if (
+        label["senseStatus"] != "disputed"
+        or len(label.get("readings", [])) != 1
+        or sorted(tokens) != sorted(decision["reviewedCitations"])
+        or chosen not in tokens
+    ):
+        raise ValueError(f"Sense adjudication differs from the frozen review: {span['id']}")
+    sense = chosen.partition("/")[0]
+    reading = label["readings"][0]
+    if (sense, reading) not in paired_choices(first, span) | paired_choices(second, span):
+        raise ValueError(f"Adjudicated sense does not fit the agreed reading: {span['id']}")
+    label["senseStatus"] = "adjudicated"
+    label["accepted"] = [
+        {"senseId": sense, **({"reading": reading} if dictionary[sense] != [reading] else {})}
+    ]
+    del label["readings"]
+
+
+def build(round_dir, packets, archive, output, *, require_complete=False, adjudications=None):
     pins, report = frozen_round(round_dir)
     rubric_sha = digest(RUBRIC.read_bytes())
     with archive.open("rb") as source:
         archive_sha = hashlib.file_digest(source, "sha256").hexdigest()
+    corrections, corrections_sha = sense_adjudications(
+        adjudications, report["revision"], archive_sha
+    )
+    applied = set()
     rows, by_id, occupied = {}, {}, {name: set() for name in PARTITIONS}
     for split in PARTITIONS:
         data = frozen_partition(round_dir, split, pins, report)
@@ -423,7 +472,16 @@ def build(round_dir, packets, archive, output, *, require_complete=False):
                 occupied[split].add(location)
                 idx = span["id"]
                 label = consensus(fixed, span, first[idx], second[idx], dictionary)
+                correction_key = (split, *location)
+                decision = corrections.get(correction_key)
+                if decision is not None:
+                    adjudicate_sense(label, span, first[idx], second[idx], dictionary, decision)
+                    applied.add(correction_key)
                 row.setdefault("lookups", []).append(label)
+
+    missing = corrections.keys() - applied
+    if missing:
+        raise ValueError(f"Some sense adjudications have no matching review: {sorted(missing)}")
 
     parts = {}
     for split, data in rows.items():
@@ -468,6 +526,8 @@ def build(round_dir, packets, archive, output, *, require_complete=False):
         },
         "reviewPackets": [pin | {"partition": spec["partition"]} for spec, _, _, pin in reviews],
     }
+    if corrections_sha:
+        manifest["senseAdjudications"] = {"sha256": corrections_sha, "count": len(applied)}
     if require_complete:
         pending = {
             split: info["coverage"]["total"]["pending"]
@@ -523,6 +583,7 @@ if __name__ == "__main__":
     rebuild.add_argument("output", type=Path)
     rebuild.add_argument("--activate", type=Path, metavar="RESEARCH_DIR")
     rebuild.add_argument("--require-complete", action="store_true")
+    rebuild.add_argument("--sense-adjudications", type=Path)
     export = commands.add_parser("prepare")
     export.add_argument("round", type=Path)
     export.add_argument("partition", choices=PARTITIONS)
@@ -554,6 +615,7 @@ if __name__ == "__main__":
             args.dictionary,
             args.output,
             require_complete=args.require_complete,
+            adjudications=args.sense_adjudications,
         )
         if args.activate:
             activate(args.activate, path, summary)

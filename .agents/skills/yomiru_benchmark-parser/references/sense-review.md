@@ -116,11 +116,14 @@ lookup reading, accepted dictionary sense and any meaningful uncertainty.
   verb, the surrounding clause, and the previous or next turn as applicable.
   Use the broad matching sense when the narrower meaning has no such cue.
 - For particles and auxiliaries, identify the governing expression and
-  the role it gives the target before reading the English glosses. Check
-  whether the construction expresses a destination, endpoint, result,
-  participant, or other role. Look for an identifiable alternative when
-  judging contrast. Use the preceding verb and time cues to distinguish
-  an ongoing action from a resulting state.
+  its role before choosing a sense. Distinguish a time or duration from
+  a place, and a destination, result or participant from an instrument.
+  Look for an identifiable alternative when judging contrast. Use the
+  preceding verb and time cues to distinguish an ongoing action from a
+  resulting state. When an ending adds politeness to a predicate that
+  already stands on its own, cite a sense covering that polite function
+  or explain it briefly. Check for a separate copular role before
+  choosing a plain copula sense.
 - For dialogue markers, use the speech act supported by the surrounding turns.
   Look for an invitation to respond when judging confirmation. Prefer senses
   tied to an action, such as offering or handing something over, when the
@@ -130,13 +133,19 @@ lookup reading, accepted dictionary sense and any meaningful uncertainty.
   would change the learner's explanation, decide from the dialogue or retain
   each genuinely plausible interpretation with a reason. Use a custom gloss when
   none of the candidates expresses the function.
-- For candidates from the same entry that cover the same reading, grammatical
-  function and contextual meaning, keep one citation. Choose the most specific
-  applicable usage. When the contextual explanations are equivalent and neither
-  applies more specifically, use the lowest sense ordinal within that entry.
-  Retain distinct entries when the context cannot settle the lexical identity.
-  Keep the original dictionary IDs available for auditing. Shared English words
-  alone give no basis for merging senses.
+- Apply this tie-break only if the candidates license the same reading,
+  grammatical function and contextual explanation. First prefer a usage
+  note that explicitly describes the construction in the cue, including a
+  repeated pattern. If both fit equally, use the lowest sense ordinal within
+  the same entry. Across entries, apply a stable order only when the dictionary
+  establishes that they are variants of the same word for this use. Prefer the
+  citation under the approved lookup spelling, then the lowest numeric entry ID
+  and sense ordinal if the spelling also ties.
+- Before breaking a tie, ask whether the two choices would tell the learner
+  different things about this occurrence. Keep distinct plausible meanings,
+  discourse functions, lexical identities or pronunciations as alternatives
+  when the available evidence cannot decide. A shared English gloss is
+  insufficient evidence of equivalence.
 
 ## Compare independent reviews
 
