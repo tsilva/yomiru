@@ -67,7 +67,7 @@ globalThis.yomiruLocalTools = (session, io, isCurrent, wasInvalidated) => {
     session.abort.signal.addEventListener("abort", () => control.remove(), { once: true });
   }
 
-  io.mountComparison = globalThis.yomiruReferenceTools?.(globalThis.yomiruReferenceRows?.[session.watchId]);
+  io.mountReferenceMode = globalThis.yomiruReferenceTools?.(globalThis.yomiruReferenceRows?.[session.watchId]);
   startAutomaticCapture();
   if (new URLSearchParams(location.search).get("yomiru-span-audit") === "1") addCueExport();
 };

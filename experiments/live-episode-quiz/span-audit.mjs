@@ -50,6 +50,7 @@ export function annotationsFor(row, review) {
     if (!boundaries.has(span.start) || !boundaries.has(span.end) || span.end <= span.start
         || row.text.slice(span.start, span.end) !== span.text || !["required", "optional"].includes(span.priority)
         || typeof span.lemma !== "string" || !span.lemma || labels.has(key(span))
+        || (span.gloss !== undefined && (typeof span.gloss !== "string" || !span.gloss.trim()))
         || (span.category !== undefined && (span.category !== "particle" || span.choice !== undefined))
         || (span.aliases !== undefined && (!Array.isArray(span.aliases) || span.aliases.some(alias => typeof alias !== "string" || !alias.trim())))
         || (span.choice !== undefined && (!span.choice || typeof span.choice !== "string" || span.priority !== "required"

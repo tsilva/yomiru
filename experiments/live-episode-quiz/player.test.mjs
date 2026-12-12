@@ -170,7 +170,7 @@ test("each verb control explains its role and the combined lookup keeps the cont
   for (const [control, expected] of [
     [stem, ["Ichidan verb · Verb stem", "見る", "見 is the stem of 見る used before ないで."]],
     [ending, ["Verb ending · Negative request", "Add ないで to the stem 見 to make a negative request.", "don’t do this"]],
-    [whole, ["Ichidan verb · Negative request", "見 (stem) + ないで → 見ないで", "In this line", "don’t look"]],
+    [whole, ["Ichidan verb · Negative request", "見る", "to look", "見", "Stem", "ないで", "Ending", "don’t look"]],
   ]) {
     control.click();
     await flush();
@@ -178,7 +178,8 @@ test("each verb control explains its role and the combined lookup keeps the cont
   }
 });
 
-async function fixture(t, { native = false, getScrubber, dictionary, quizToolbar, showEnglishInWatch, mountChat, masteryScore } = {}) {
+async function fixture(t, { native = false, getScrubber, dictionary, quizToolbar, showEnglishInWatch, mountChat, masteryScore,
+  japaneseCues = japanese } = {}) {
   let resize;
   const globals = {
     document: Object.assign(new EventTarget(), {
@@ -213,7 +214,7 @@ async function fixture(t, { native = false, getScrubber, dictionary, quizToolbar
     async play() { controls.push(["play"]); await media.play(); },
   } : undefined;
   quiz = mountEpisodeQuiz({ host, media, playback, getScrubber, quizToolbar, showEnglishInWatch, mountChat, masteryScore, mode: quizToolbar ? "watch" : "quiz",
-    io: { tracks: async () => ({ japanese, english }), analyze: async () => [], ...dictionary, close() {} } });
+    io: { tracks: async () => ({ japanese: japaneseCues, english }), analyze: async () => [], ...dictionary, close() {} } });
   await flush();
   const [root] = host.children;
   const [, panel, captions, start, hint, toolbarControls] = root.children;
@@ -680,7 +681,7 @@ test("proper-name peeks show only the label even when a mastery identity is pres
   assert.equal(name.style.has("--quiz-word-mastery"), false);
 });
 
-test("verb peeks stack quiet dictionary details above the conjugated meaning and retain mastery", async t => {
+test("verb peeks group both spellings and meanings, retain ruby, and split plain kana at the ending", async t => {
   const { media, subtitle, hint, resize } = await fixture(t, { dictionary: {
     analyze: async lines => lines.map(() => ({ parts: [{
       lemma: "曇る", type: "Godan verb", form: "Plain past", glossForm: "past",
@@ -702,13 +703,17 @@ test("verb peeks stack quiet dictionary details above the conjugated meaning and
   hint.children[0].scrollHeight = 86;
   word.click();
   await flush();
-  const [header, dictionary, formation, context] = hint.children[0].children;
+  const [header, dictionary, conjugation] = hint.children[0].children;
   assert.deepEqual(texts(header), ["Godan verb · Plain past (た-form)", "64%"]);
   assert.equal(header.children[1].attributes.get("aria-label"), "Mastery 64%");
   assert.deepEqual(texts(dictionary), ["Dictionary form", "曇", "くも", "る", "to cloud over, to become overcast, to fog up"]);
   assert.equal(dictionary.children[1].lang, "ja");
-  assert.deepEqual(texts(formation), ["曇っ (stem) + た → 曇った"]);
-  assert.deepEqual(texts(context), ["In this line", "clouded over"]);
+  const [spelling, meaning] = conjugation.children;
+  assert.equal(spelling.lang, "ja");
+  assert.deepEqual(spelling.children.map(texts), [["曇", "くも", "っ", "Stem"], ["た", "Ending"]]);
+  assert.deepEqual(texts(meaning), ["clouded over"]);
+  assert.deepEqual(hint.children[0].children.map(node => node.className),
+    ["live-quiz-hint-header", "live-quiz-hint-dictionary", "live-quiz-hint-conjugation"]);
   assert.equal(hint.dataset.placement, "below");
   assert.equal(hint.style.left, "542px");
   assert.equal(hint.style.top, "62px");
@@ -717,13 +722,30 @@ test("verb peeks stack quiet dictionary details above the conjugated meaning and
   assert.equal(hint.dataset.placement, "above");
 });
 
-test("development comparison switches a paused cue instantly and labels an unmatched fallback", async t => {
+test("conjugated spelling keeps intact ruby when the reading crosses the split", async t => {
+  const { media, subtitle, hint } = await fixture(t, { dictionary: {
+    analyze: async lines => lines.map(() => ({ parts: [{
+      lemma: "運動する", type: "Suru verb",
+      formation: { role: "whole", stem: "運", ending: "動した" },
+      units: [{ parts: [{ text: "運動", reading: "うんどう" }, { text: "した" }] }],
+    }] })),
+    hint: async () => ({ glosses: ["to exercise"], formGloss: "exercised" }),
+  } });
+  media.playTo(2);
+  await flush();
+  subtitle.children[0].click();
+  await flush();
+  const [, , conjugation] = hint.children[0].children;
+  assert.deepEqual(texts(conjugation), ["運動", "うんどう", "した", "exercised"]);
+});
+
+test("Ground truth switches a paused cue instantly and falls back without playback indicators", async t => {
   const { referenceTools } = await import("./netflix-reference.mjs");
   const calls = [];
   let resolveAnalysis;
   const waiting = new Promise(resolve => { resolveAnalysis = resolve; });
   const dictionary = {
-    mountComparison: referenceTools([{ ...japanese[0], spans: [
+    mountReferenceMode: referenceTools([{ ...japanese[0], spans: [
       { start: 0, end: 1, lemma: "山" }, { start: 1, end: 2, lemma: "は", category: "particle" },
       { start: 2, end: 4, lemma: "曇り" },
     ] }]),
@@ -736,29 +758,108 @@ test("development comparison switches a paused cue instantly and labels an unmat
   const { media, subtitle, captions, toolbarControls, hint } = await fixture(t, {
     quizToolbar: { iconUrl: "fox", onToggle() {} }, dictionary,
   });
-  const toggle = toolbarControls.children[1].children.find(node => node.textContent === "Ground truth");
-  const badge = captions.children.at(-1);
+  const toolbar = toolbarControls.children[1];
+  const toggle = toolbar.children.find(node => node.textContent === "Ground truth");
+  assert.deepEqual(texts(toolbar), ["Quiz", "Ground truth"]);
+  assert.equal(toggle.attributes.get("aria-checked"), "false");
   media.currentTime = 2;
   toggle.click();
   assert.equal(toggle.attributes.get("aria-checked"), "true");
   assert.equal(subtitle.children.length, 3);
-  assert.match(badge.textContent, /^Ground truth/);
+  assert.equal(captions.children.length, 2);
   resolveAnalysis();
   await flush();
   assert.equal(subtitle.children.length, 3);
-  assert.equal(subtitle.children[1].dataset.differs, "true");
+  assert.equal(subtitle.children[1].dataset.differs, undefined);
+  assert.equal(subtitle.children[1].title, undefined);
   subtitle.children[1].click();
   await flush();
   assert.deepEqual(calls, ["は"]);
   assert.equal(hint.hidden, false);
+  assert.deepEqual(texts(hint).filter(text => text !== "0%"), ["Particle", "test"]);
   toggle.click();
   assert.equal(hint.hidden, true);
   assert.equal(subtitle.children.length, 1);
-  assert.match(badge.textContent, /^Live parser/);
+  subtitle.children[0].click();
+  await flush();
+  assert.deepEqual(calls, ["は", "雲"]);
   assert.equal(media.currentTime, 2);
   toggle.click();
   media.currentTime = 10;
   await flush();
-  assert.match(badge.textContent, /Live parser · No matching reference/);
   assert.equal(subtitle.children.length, 1);
+  assert.equal(captions.children.length, 2);
+  assert.deepEqual(texts(toolbar), ["Quiz", "Ground truth"]);
+  subtitle.children[0].click();
+  await flush();
+  assert.deepEqual(calls, ["は", "雲", "雲"]);
+});
+
+test("reviewed phrase-only text uses the word underline and opens the full phrase", async t => {
+  const { referenceTools } = await import("./netflix-reference.mjs");
+  const cue = { ...japanese[0], text: "見に行く" };
+  const calls = [];
+  const { media, subtitle, toolbarControls } = await fixture(t, {
+    japaneseCues: [cue],
+    quizToolbar: { iconUrl: "fox", onToggle() {} },
+    dictionary: {
+      mountReferenceMode: referenceTools([{ ...cue, spans: [
+        { start: 0, end: 1, lemma: "見る" }, { start: 2, end: 4, lemma: "行く" },
+        { start: 0, end: 4, lemma: "見に行く" },
+      ] }]),
+      analyze: async lines => lines.map(() => ({ parts: [
+        { units: [{ parts: [{ text: "見", reading: "み" }], romaji: "mi" }] },
+        { units: [{ parts: [{ text: "に" }], romaji: "ni" }] },
+        { units: [{ parts: [{ text: "行", reading: "い" }, { text: "く" }], romaji: "iku" }] },
+      ] })),
+      hint: async query => { calls.push(query); return { glosses: ["go to see"] }; },
+    },
+  });
+  media.currentTime = 2;
+  await flush();
+  toolbarControls.children[1].children.find(node => node.textContent === "Ground truth").click();
+  assert.equal(subtitle.children.length, 1);
+  const [whole, left, gap, right] = subtitle.children[0].children;
+  assert.equal(whole.className, "live-quiz-phrase");
+  assert.deepEqual([left, gap, right].map(control => control.className), Array(3).fill("live-quiz-word"));
+  assert.equal(subtitle.style.has("--quiz-overlap-lanes"), false);
+  assert.deepEqual(texts(gap), ["に", "ni"]);
+  assert.equal(gap.attributes.get("aria-label"), whole.attributes.get("aria-label"));
+  gap.click();
+  await flush();
+  assert.deepEqual(calls.map(call => [call.lemma, call.context.surface]), [["見に行く", "見に行く"]]);
+});
+
+test("reviewed shared connectors have separate underline and whole-phrase controls", async t => {
+  const { referenceTools } = await import("./netflix-reference.mjs");
+  const cue = { ...japanese[0], text: "庭で咲いても" };
+  const calls = [];
+  const { media, subtitle, toolbarControls, hint } = await fixture(t, {
+    japaneseCues: [cue],
+    quizToolbar: { iconUrl: "fox", onToggle() {} },
+    dictionary: {
+      mountReferenceMode: referenceTools([{ ...cue, spans: [
+        { start: 0, end: 1, lemma: "庭" }, { start: 1, end: 2, lemma: "で", category: "particle" },
+        { start: 2, end: 5, lemma: "咲く" }, { start: 4, end: 6, lemma: "ても" },
+        { start: 2, end: 6, lemma: "咲いても", gloss: "even if it blooms" },
+      ] }]),
+      hint: async query => { calls.push(query); return { glosses: ["test"] }; },
+    },
+  });
+  media.currentTime = 2;
+  const toggle = toolbarControls.children[1].children.find(node => node.textContent === "Ground truth");
+  toggle.click();
+  const [, , phrase, overlap] = subtitle.children;
+  const [whole, verb] = phrase.children;
+  assert.equal(whole.attributes.get("aria-label"), "Phrase: 咲いても");
+  assert.equal(verb.attributes.get("aria-label"), "咲いて");
+  assert.equal(overlap.attributes.get("aria-label"), "ても");
+  assert.equal(overlap.className, "live-quiz-overlap");
+  assert.deepEqual(subtitle.children.flatMap(texts), ["庭", "で", "咲いて", "も"]);
+  whole.click();
+  assert.ok(texts(hint).includes("even if it blooms"));
+  verb.click();
+  overlap.click();
+  await flush();
+  assert.deepEqual(calls.map(call => [call.lemma, call.context.surface]), [["咲く", "咲いて"], ["ても", "ても"]]);
 });

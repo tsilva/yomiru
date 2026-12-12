@@ -82,10 +82,11 @@ captions and word peeks work when the subtitle pairing produces too few
 eligible quiz lines. The open lookup outlines its full subtitle span in lavender,
 including the readings. Verb lookups show the known class and conjugation, the
 dictionary form with furigana where available, and up to three dictionary
-meanings. The whole-word popup explains how the recognized form is built.
-For example, 読みませんでした shows 読み + ませんでした and “did not read”
-under **In this line**. A form such as 読める shows the change from 読む
-and “can read.” Forms such as 食べられる explain the possible readings.
+meanings. A divider separates those details from the conjugated form and its
+contextual meaning. For example, 読みませんでした shows one word with
+color-matched underlines and labels for the stem 読み and ending ませんでした,
+followed by “did not read.” Both forms show furigana where available.
+Forms such as 食べられる explain the possible readings.
 For kana-only ichidan いる, the hint defaults to the presence sense (居る).
 For example, いない shows “isn’t here / there.” A kanji spelling such as 射る
 keeps its own dictionary meaning.
@@ -217,17 +218,20 @@ reconstructs hints from the cues available within each single-episode group.
 When episode boundaries are unavailable, including in the historical holdout,
 it disables these hints to avoid mixing characters from different episodes.
 
-### Compare reviewed lookups
+### Use reviewed lookups
 
 In the default unpacked build, open the fox menu and switch **Ground truth**
-on or off, including while paused. The label under the caption shows the
-active source. Amber marks a lookup missing from the other source or a different
-dictionary form at the same boundaries. Select it to see the comparison.
-Additional buttons show overlapping lookups that cannot fit on the upper line.
-The Japanese text and timing stay fixed. Only lookup boundaries and dictionary
-forms come from the review. Readings and definitions still use the live tools.
-A missing track disables the switch. An unmatched cue explicitly shows the
-live parser. While the switch is on, comparisons do not add vocabulary activity.
+on or off, including while paused. The switch is available for episodes with
+reviewed cues. With the switch on, a matching cue uses the reviewed lookups.
+Other cues use the live parser.
+Overlapping component lookups use separate dotted underlines beneath the same
+text. Whole phrases have a solid line above their components, with separate
+lines when phrases overlap. Where only a whole phrase covers part of the
+caption, the dotted underline there opens the phrase as well. The Japanese
+text and timing stay fixed. The review supplies lookup boundaries and
+dictionary forms and can supply a gloss for a specific construction. Other
+definitions and the caption readings use the live tools.
+Vocabulary activity is paused while the switch is on.
 
 To enable a reviewed development episode, put its complete span-audit review
 in the Git-ignored directory
@@ -235,7 +239,7 @@ in the Git-ignored directory
 and rebuild. Use the existing capture and the current frozen benchmark.
 Staging checks the development show assignment and capture digest, then takes
 only reviewed development cues. Playback matches episode ID, timing and exact
-text. Research stages and Web Store packages omit the comparison data and
+text. Research stages and Web Store packages omit the reviewed data and
 switch.
 
 ### Chrome Web Store build

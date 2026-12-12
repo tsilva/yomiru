@@ -15,11 +15,6 @@ function activityTerm(group) {
 
 function formationExplanation({ formation, lemma, glossContext }) {
   const { role, stem, ending } = formation;
-  if (role === "whole") {
-    if (!ending) return `${lemma} → ${stem}`;
-    const base = stem === lemma ? stem : `${stem} (stem)`;
-    return `${base} + ${ending} → ${stem}${ending}`;
-  }
   if (role === "stem") return `${stem} is the stem of ${lemma} used before ${ending}.`;
   const add = `Add ${ending} to the stem ${stem}`;
   if (glossContext === "negativeRequest") return `${add} to make a negative request.`;
@@ -41,13 +36,51 @@ function button(name, className, action) {
   return element;
 }
 
-function writtenWithRuby(parts) {
+function writtenWithRuby(parts, recordText) {
   const spelling = make("span", "live-quiz-written");
   for (const { text, reading } of parts) {
     const piece = make(reading ? "ruby" : "span", "live-quiz-piece");
-    piece.append(make("span", "live-quiz-base", text));
+    const base = make("span", "live-quiz-base", text);
+    recordText?.(base.firstChild, text);
+    piece.append(base);
     if (reading) piece.append(make("rt", null, reading));
     spelling.append(piece);
+  }
+  return spelling;
+}
+
+function splitConjugation(parts, { stem, ending }) {
+  if (!stem || !ending || parts.map(part => part.text).join("") !== stem + ending) return;
+  const left = [], right = [];
+  let remaining = stem.length;
+  for (const part of parts) {
+    if (remaining <= 0) right.push(part);
+    else if (remaining >= part.text.length) left.push(part);
+    else {
+      // Keep a reading that covers both sides attached to its full spelling.
+      if (part.reading) return;
+      left.push({ text: part.text.slice(0, remaining) });
+      right.push({ text: part.text.slice(remaining) });
+    }
+    remaining -= part.text.length;
+  }
+  return [left, right];
+}
+
+function conjugatedSpelling({ units, formation }) {
+  const parts = units.flatMap(unit => unit.parts);
+  const spelling = make("div", "live-quiz-hint-form live-quiz-hint-spelling");
+  spelling.lang = "ja";
+  const segments = splitConjugation(parts, formation);
+  if (!segments) spelling.append(writtenWithRuby(parts));
+  else {
+    for (const [index, label] of ["Stem", "Ending"].entries()) {
+      const segment = make("span", "live-quiz-hint-segment");
+      const caption = make("span", "live-quiz-hint-segment-label", label);
+      caption.lang = "en";
+      segment.append(writtenWithRuby(segments[index]), caption);
+      spelling.append(segment);
+    }
   }
   return spelling;
 }
@@ -68,14 +101,18 @@ function captionUnits({ lemma, units }) {
   return [{ parts: units.flatMap(unit => unit.parts), romaji }];
 }
 
-function pronunciationStack({ parts, romaji }) {
+function pronunciationStack({ parts, romaji }, recordText) {
   const written = parts.map(part => part.text).join("");
-  if (!romaji && /\s/u.test(written) && !parts.some(part => part.reading)) return document.createTextNode(written);
+  if (!romaji && /\s/u.test(written) && !parts.some(part => part.reading)) {
+    const text = document.createTextNode(written);
+    recordText?.(text, written);
+    return text;
+  }
   const stack = make("span", "live-quiz-stack");
   if (romaji) stack.classList.add("live-quiz-stack--spoken");
   const romanized = make("span", "live-quiz-romaji", romaji);
   romanized.lang = "ja-Latn";
-  stack.append(writtenWithRuby(parts), romanized);
+  stack.append(writtenWithRuby(parts, recordText), romanized);
   return stack;
 }
 
@@ -192,8 +229,9 @@ export function mountEpisodeQuiz({
   const marked = new Map(), pending = new Set();
   const pendingExposures = new Map();
   let exposedCues = [], visibleCues = [], visibleQuestion;
-  const comparison = toolbar && io.mountComparison?.({
-    toolbar, captions, make, button,
+  let writtenPieces = [], overlapControls = [];
+  const referenceMode = toolbar && io.mountReferenceMode?.({
+    toolbar, make, button,
     redraw() {
       clearHint();
       showJapanese(visibleText ?? "");
@@ -328,6 +366,7 @@ export function mountEpisodeQuiz({
         }
       }
     }
+    placeOverlapLookups();
     placePanel();
     placeHint();
   }
@@ -401,7 +440,6 @@ export function mountEpisodeQuiz({
         : verb && conjugation ? `${type} · ${conjugation}` : formation?.form ?? type;
     const grammar = make("span", null, label);
     header.append(grammar);
-    if (group.comparison) header.append(make("span", "live-quiz-origin", group.comparison));
     const mastery = properName ? null : make("span", "live-quiz-hint-mastery");
     if (mastery) {
       const score = make("span");
@@ -417,23 +455,34 @@ export function mountEpisodeQuiz({
     const dictionary = verb && make("div", "live-quiz-hint-dictionary");
     const dictionaryMeanings = verb && make("span", "live-quiz-hint-definitions");
     captionHint.classList.toggle("live-quiz-hint--verb", verb || Boolean(formation));
-    const detail = formation ? [make("span", "live-quiz-hint-formation", formationExplanation(group))] : [];
+    let details = [meaning];
+    if (formation?.role === "whole") {
+      const conjugated = make("div", "live-quiz-hint-conjugation");
+      conjugated.append(conjugatedSpelling(group), meaning);
+      details = [conjugated];
+    } else if (formation) {
+      details.unshift(make("span", "live-quiz-hint-formation", formationExplanation(group)));
+    }
     if (properName) {
       hintBody.replaceChildren(header);
     } else if (verb) {
       const spelling = writtenWithRuby(lemmaParts ?? [{ text: lemma }]);
-      spelling.classList.add("live-quiz-hint-lemma");
+      spelling.classList.add("live-quiz-hint-spelling");
       spelling.lang = "ja";
       dictionaryMeanings.lang = "en";
       dictionary.append(make("span", "live-quiz-hint-label", "Dictionary form"), spelling, dictionaryMeanings);
-      hintBody.replaceChildren(header, dictionary, ...detail, meaning);
-    } else hintBody.replaceChildren(header, ...detail, meaning);
+      hintBody.replaceChildren(header, dictionary, ...details);
+    } else hintBody.replaceChildren(header, ...details);
     captionHint.hidden = false;
     hintBody.scrollTop = 0;
-    const tracked = !comparison?.enabled && io.recordActivity && activityTerm(group);
+    const tracked = !referenceMode?.enabled && io.recordActivity && activityTerm(group);
     placeHint();
     if (properName) {
       if (tracked) io.recordActivity("peek", [tracked]);
+      return;
+    }
+    if (group.reviewedGloss) {
+      meaning.textContent = group.reviewedGloss;
       return;
     }
     const query = dictionaryHint(group, location);
@@ -466,11 +515,6 @@ export function mountEpisodeQuiz({
     if (verb && glosses?.length) {
       dictionaryMeanings.textContent = glosses.slice(0, 3).join(", ");
       meaning.hidden = !formGloss;
-    }
-    if (formGloss && (verb || formation?.role === "whole")) {
-      const context = make("div", "live-quiz-hint-context");
-      context.append(make("span", "live-quiz-hint-label", "In this line"), meaning);
-      hintBody.replaceChildren(header, ...(dictionary ? [dictionary] : []), ...detail, context);
     }
     meaning.textContent = formGloss || definitions || (componentGlosses?.length ? "" : "Meaning unavailable");
     if (componentGlosses?.length) meaning.lang = "";
@@ -513,7 +557,7 @@ export function mountEpisodeQuiz({
       }
       if (missing.includes(visibleText)) {
         if (marked.has(visibleText) && status.textContent === readingUnavailable) status.textContent = "";
-        if (comparison && hintAnchor) clearHint();
+        if (referenceMode?.enabled && hintAnchor) clearHint();
         showJapanese(visibleText);
       }
     }).catch(() => {
@@ -550,11 +594,52 @@ export function mountEpisodeQuiz({
     for (let i = 0; i < texts.length; i += batchSize) decorate(texts.slice(i, i + batchSize));
   }
 
+  function placeOverlapLookups() {
+    if (!overlapControls.length || !captionJA.offsetWidth || !captionJA.offsetHeight) return;
+    const caption = captionJA.getBoundingClientRect();
+    const scaleX = caption.width / captionJA.offsetWidth;
+    const scaleY = caption.height / captionJA.offsetHeight;
+    const range = document.createRange();
+    for (const { start, end, control, above } of overlapControls) {
+      const lines = [];
+      for (const piece of writtenPieces) {
+        if (piece.end <= start || piece.start >= end) continue;
+        range.setStart(piece.node, Math.max(0, start - piece.start));
+        range.setEnd(piece.node, Math.min(end, piece.end) - piece.start);
+        for (const rect of range.getClientRects()) {
+          if (!rect.width || !rect.height) continue;
+          const edge = above ? rect.top : rect.bottom;
+          const line = lines.find(line => Math.abs(line.edge - edge) < 3);
+          if (line) {
+            line.left = Math.min(line.left, rect.left);
+            line.right = Math.max(line.right, rect.right);
+          } else lines.push({ left: rect.left, right: rect.right, edge });
+        }
+      }
+      const first = lines[0];
+      control.style.left = first ? `${(first.left - caption.left) / scaleX}px` : "";
+      control.style.top = first ? `${(first.edge - caption.top) / scaleY}px` : "";
+      control.style.width = first ? `${(first.right - first.left) / scaleX}px` : "";
+      control.replaceChildren(...lines.slice(1).map(line => {
+        const segment = make("span", "live-quiz-overlap-segment");
+        segment.style.left = `${(line.left - first.left) / scaleX}px`;
+        segment.style.top = `${(line.edge - first.edge) / scaleY}px`;
+        segment.style.width = `${(line.right - line.left) / scaleX}px`;
+        return segment;
+      }));
+    }
+  }
+
   function showJapanese(text) {
     visibleLookups.clear();
+    writtenPieces = [];
+    overlapControls = [];
+    captionJA.style.removeProperty("--quiz-overlap-lanes");
+    captionJA.style.removeProperty("--quiz-phrase-lanes");
     const live = marked.get(text);
-    const { parts, phrases = [], other = [] } = (comparison ? comparison.display(text, live, visibleCues) : live) ?? {};
-    captionJA.classList.toggle("live-quiz-ja--layered", Boolean(phrases.length));
+    const { parts, phrases = [], overlaps = [], overlines = [] } =
+      (referenceMode?.display(text, live, visibleCues) ?? live) ?? {};
+    captionJA.classList.toggle("live-quiz-ja--layered", Boolean(phrases.length || overlines.length));
     if (!parts) { captionJA.textContent = text; return; }
     const spelling = group => group.units.flatMap(unit => unit.parts).map(part => part.text).join("");
     const lookupButton = (group, className, phrase = false, start, previousType) => {
@@ -562,8 +647,6 @@ export function mountEpisodeQuiz({
       const label = phrase ? `Phrase: ${written}` : written;
       const location = Number.isInteger(start) ? { text, start, cues: visibleCues, previousType } : undefined;
       const lookup = button("", className, () => void peekWord(lookup, group, location));
-      if (group.comparison) lookup.title = group.comparison;
-      if (group.differs) lookup.dataset.differs = "true";
       lookup.setAttribute("aria-expanded", "false");
       lookup.setAttribute("aria-controls", captionHint.id);
       lookup.setAttribute("aria-label", label);
@@ -573,6 +656,11 @@ export function mountEpisodeQuiz({
       return lookup;
     };
     const nodes = [];
+    let writtenOffset = 0;
+    const recordText = overlaps.length || overlines.length ? (node, text) => {
+      if (text.length) writtenPieces.push({ start: writtenOffset, end: writtenOffset + text.length, node });
+      writtenOffset += text.length;
+    } : undefined;
     let offset = 0, phraseIndex = 0, combo, previousType;
     for (const group of parts) {
       const phrase = phrases[phraseIndex];
@@ -581,9 +669,12 @@ export function mountEpisodeQuiz({
         combo.append(lookupButton(phrase.lookup, "live-quiz-phrase", true, offset, previousType));
         nodes.push(combo);
       }
-      const stacks = captionUnits(group).map(pronunciationStack);
-      if (group.lemma) {
-        const word = lookupButton(group, "live-quiz-word", false, offset, previousType);
+      const stacks = captionUnits(group).map(unit => pronunciationStack(unit, recordText));
+      const phraseLookup = group.phraseLookup;
+      if (group.lemma || phraseLookup) {
+        const word = phraseLookup
+          ? lookupButton(phraseLookup.lookup, "live-quiz-word", true, phraseLookup.start)
+          : lookupButton(group, "live-quiz-word", false, offset, previousType);
         word.append(...stacks);
         if (combo) combo.append(word); else nodes.push(word);
       } else if (combo) combo.append(...stacks);
@@ -596,16 +687,23 @@ export function mountEpisodeQuiz({
         phraseIndex++;
       }
     }
-    if (other.length) {
-      const row = make("span", "live-quiz-extra-lookups");
-      for (const group of other) {
-        const word = lookupButton(group, "live-quiz-extra");
-        word.textContent = spelling(group);
-        row.append(word);
+    for (const [ranges, above] of [[overlaps, false], [overlines, true]]) {
+      if (!ranges.length) continue;
+      const laneEnds = above && phrases.length ? [text.length] : [];
+      for (const { start, end, lookup, lookupStart } of ranges.toSorted((a, b) => a.start - b.start)) {
+        const available = laneEnds.findIndex(previousEnd => previousEnd <= start);
+        const lane = available === -1 ? laneEnds.length : available;
+        laneEnds[lane] = end;
+        const control = lookupButton(lookup, "live-quiz-overlap", above || lookupStart !== undefined, lookupStart ?? start);
+        if (above) control.classList.add("live-quiz-overlap--upper");
+        control.style.setProperty("--quiz-overlap-lane", lane);
+        overlapControls.push({ start, end, control, above });
+        nodes.push(control);
       }
-      nodes.push(row);
+      captionJA.style.setProperty(above ? "--quiz-phrase-lanes" : "--quiz-overlap-lanes", laneEnds.length);
     }
     captionJA.replaceChildren(...nodes);
+    placeOverlapLookups();
     refreshMastery();
   }
 
@@ -635,7 +733,7 @@ export function mountEpisodeQuiz({
     }
     if (en !== visibleEnglish) { visibleEnglish = en; captionEN.textContent = en; }
     captions.hidden = !ja && !en;
-    if (!comparison?.enabled && io.recordActivity && !media.seeking && !nativeSeek && document.visibilityState !== "hidden"
+    if (!referenceMode?.enabled && io.recordActivity && !media.seeking && !nativeSeek && document.visibilityState !== "hidden"
         && (!review || review.phase === "listening")) trackExposures(active);
   }
 

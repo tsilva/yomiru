@@ -4,24 +4,3 @@
   border: 1px solid #6c538b; border-radius: 7px; cursor: pointer;
   font: 500 15px/1.35 system-ui, sans-serif;
 }
-
-.live-quiz-reference-note {
-  padding: 0 10px 9px; color: #cebee9; font-size: 13px;
-}
-.live-quiz-reference-source {
-  width: max-content; max-width: 100%; padding: 3px 9px; margin-top: 3px;
-  background: #100d18e6; border-radius: 6px; color: #e0d5f7; font-size: 13px;
-}
-.live-quiz-origin { color: #e0d5f7; font-size: 13px; overflow-wrap: anywhere; }
-.live-quiz button[data-differs="true"] .live-quiz-base {
-  text-decoration-color: #ffba54; text-decoration-style: solid;
-}
-.live-quiz button.live-quiz-phrase[data-differs="true"],
-.live-quiz button.live-quiz-extra[data-differs="true"] { color: #ffba54; }
-.live-quiz-extra-lookups {
-  display: flex; justify-content: center; flex-wrap: wrap; gap: 5px;
-  margin-top: 4px; font-size: .66em;
-}
-.live-quiz button.live-quiz-extra {
-  border: 1px solid currentColor; border-radius: 5px; background: #211936; padding: 2px 6px;
-}

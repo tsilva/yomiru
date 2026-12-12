@@ -58,72 +58,82 @@ function readings(text, live) {
   return { slice, cutsRuby: n => ruby.some(r => r.start < n && n < r.end) };
 }
 
-export function compareLookups(text, live, spans, useReference) {
-  const actual = new Map(), expected = new Map(spans.map(s => [key(s), s]));
+export function reviewedLookups(text, live, spans) {
+  const liveLookups = new Map();
+  const liveStems = new Map();
+  const remember = (start, end, lookup) => {
+    liveLookups.set(key({ start, end }), lookup);
+    const formation = lookup.formation;
+    if (formation?.role === "whole" && formation.ending
+        && formation.stem + formation.ending === text.slice(start, end)) {
+      liveStems.set(key({ start, end: start + formation.stem.length }),
+        { ...lookup, formation: { ...formation, role: "stem" } });
+    }
+  };
   let offset = 0;
-  const parts = live?.parts.map(group => {
+  for (const group of live?.parts ?? []) {
     const start = offset;
     offset += group.units.map(spelling).join("").length;
-    if (group.lemma) actual.set(key({ start, end: offset }), group);
-    return { group, id: key({ start, end: offset }) };
-  });
-  for (const phrase of live?.phrases ?? []) actual.set(key(phrase), phrase.lookup);
-  const differences = new Set();
-  for (const id of new Set([...actual.keys(), ...expected.keys()])) {
-    const label = expected.get(id), term = actual.get(id);
-    if (!label || !term || (term.lemma !== label.lemma && !label.aliases?.includes(term.lemma))) differences.add(id);
+    if (group.lemma) remember(start, offset, group);
   }
-  const describe = (group, id) => {
-    const other = useReference ? actual.get(id) : expected.get(id);
-    const differs = Boolean(live && differences.has(id));
-    const source = useReference ? "Ground truth" : "Live parser";
-    const alternate = useReference ? "Live parser" : "Ground truth";
-    const detail = differs ? " · " + alternate + (other ? " → " + other.lemma : " has no matching span") : "";
-    const label = expected.get(id);
-    const role = label?.choice ? "alternative" : label?.priority;
-    const credit = useReference && role ? " (" + role + ")" : "";
-    return { ...group, differs, comparison: source + " → " + group.lemma + credit + detail };
-  };
-  if (!useReference) {
-    return {
-      parts: parts?.map(({ group, id }) => group.lemma ? describe(group, id) : group),
-      phrases: live?.phrases?.map(p => ({ ...p, lookup: describe(p.lookup, key(p)) })),
-      differences: differences.size,
-    };
-  }
+  for (const { start, end, lookup } of live?.phrases ?? []) remember(start, end, lookup);
 
   const { slice, cutsRuby } = readings(text, live);
-  const words = [], upper = [], other = [];
+  const words = [], upper = [], overlapsBelow = [];
   const ordered = [...spans].sort((a, b) => a.start - b.start || a.end - b.end);
   for (const span of ordered) {
-    if (cutsRuby(span.start) || cutsRuby(span.end)) other.push(span);
-    else if (ordered.some(s => s !== span && contains(span, s))) upper.push(span);
-    else if (words.some(w => overlaps(w, span))) other.push(span);
+    if (ordered.some(s => s !== span && contains(span, s))) upper.push(span);
+    else if (cutsRuby(span.start) || cutsRuby(span.end) || words.some(w => overlaps(w, span))) overlapsBelow.push(span);
     else words.push(span);
   }
   const lookup = span => {
-    const match = actual.get(key(span));
-    const fields = match?.lemma === span.lemma ? match : { type: span.category === "particle" ? "Particle" : "Lookup" };
-    return describe({ ...fields, lemma: span.lemma, units: slice(span.start, span.end) }, key(span));
+    const match = [liveLookups.get(key(span)), liveStems.get(key(span))].find(group => group?.lemma === span.lemma);
+    const fields = span.gloss ? { type: "Grammar expression", reviewedGloss: span.gloss }
+      : match ?? { type: span.category === "particle" ? "Particle" : "Lookup" };
+    return { ...fields, lemma: span.lemma, units: slice(span.start, span.end) };
   };
-  const top = [];
+  const top = [], overlines = [];
   for (const span of upper) {
-    // Shared connectors and deeper nesting cannot be represented by a
-    // single upper line. Keep each such lookup in a separate clickable row.
-    if (top.some(p => overlaps(p, span)) || words.some(w => overlaps(w, span) && !contains(span, w))) other.push(span);
-    else top.push({ start: span.start, end: span.end, lookup: lookup(span) });
+    const target = { start: span.start, end: span.end, lookup: lookup(span) };
+    const crosses = cutsRuby(span.start) || cutsRuby(span.end)
+      || top.some(p => overlaps(p, span)) || words.some(w => overlaps(w, span) && !contains(span, w));
+    (crosses ? overlines : top).push(target);
   }
   const cuts = [...new Set([0, text.length, ...[...words, ...top].flatMap(s => [s.start, s.end])])].sort((a, b) => a - b);
+  const plainGroups = new Map();
   const groups = cuts.slice(1).map((end, i) => {
     const start = cuts[i], span = words.find(s => start === s.start && end === s.end);
-    return span ? lookup(span) : { units: slice(start, end) };
+    if (span) return lookup(span);
+    const group = { units: slice(start, end) };
+    plainGroups.set(key({ start, end }), group);
+    return group;
   });
-  return { parts: groups, phrases: top, other: other.map(lookup), differences: differences.size };
+  const covered = new Uint8Array(text.length);
+  for (const { start, end } of [...words, ...overlapsBelow]) covered.fill(1, start, end);
+  const underlines = overlapsBelow.map(span => ({ start: span.start, end: span.end, lookup: lookup(span) }));
+  // Give uncovered parts of a phrase the same lookup as its solid overline.
+  const phrasesByLength = [...top, ...overlines].sort((a, b) => (a.end - a.start) - (b.end - b.start));
+  for (const phrase of phrasesByLength) {
+    let start = phrase.start;
+    while (start < phrase.end) {
+      if (covered[start]) { start++; continue; }
+      let end = start + 1;
+      while (end < phrase.end && !covered[end]) end++;
+      const group = plainGroups.get(key({ start, end }));
+      // Reuse the primary underline when the gap already has its own text run.
+      if (group) group.phraseLookup = phrase;
+      else underlines.push({ start, end, lookupStart: phrase.start, lookup: phrase.lookup });
+      covered.fill(1, start, end);
+      start = end;
+    }
+  }
+  return { parts: groups, phrases: top, overlaps: underlines, overlines };
 }
 
 export function referenceTools(rows = []) {
+  if (!rows.length) return;
   const find = referenceIndex(rows);
-  return ({ toolbar, captions, make, button, redraw }) => {
+  return ({ toolbar, make, button, redraw }) => {
     let enabled = false;
     const toggle = button("Ground truth", "live-quiz-switch", () => {
       enabled = !enabled;
@@ -136,33 +146,12 @@ export function referenceTools(rows = []) {
     track.setAttribute("aria-hidden", "true");
     toggle.append(track);
     toolbar.append(toggle);
-    const note = make("div", "live-quiz-reference-note");
-    note.textContent = rows.length ? "Live parser" : "No reviewed track";
-    toggle.disabled = !rows.length;
-    toolbar.append(note);
-    if (!rows.length) return;
-    const badge = make("div", "live-quiz-reference-source");
-    badge.hidden = true;
-    captions.append(badge);
     return {
       get enabled() { return enabled; },
       display(text, live, cues) {
+        if (!enabled) return live;
         const spans = find(text, cues);
-        badge.hidden = !text || (!enabled && !spans);
-        if (!spans) {
-          note.textContent = enabled && text ? "No matching cue" : enabled ? "Ground truth" : "Live parser";
-          badge.textContent = "Live parser · No matching reference";
-          return live;
-        }
-        const result = compareLookups(text, live, spans, enabled);
-        const source = enabled ? "Ground truth" : "Live parser";
-        note.textContent = source;
-        const highlighted = [...(result.parts ?? []), ...(result.phrases ?? []).map(p => p.lookup), ...(result.other ?? [])]
-          .some(group => group.differs);
-        const info = !live ? "Waiting for parser" : !result.differences ? "Same lookups"
-          : highlighted ? "Differences in amber" : (enabled ? "Live parser" : "Ground truth") + " has extra lookups";
-        badge.textContent = source + " · " + info;
-        return result;
+        return spans ? reviewedLookups(text, live, spans) : live;
       },
     };
   };

@@ -72,10 +72,11 @@ Capture the current episode ID, original Japanese track and timed cues with
 source furigana when available. Keep one record per Netflix episode ID for
 local retrieval. Capture works independently of English subtitles and Quiz,
 without download permissions or prompts.
-In the unpacked development build, let the viewer switch between live parser
-lookups and reviewed ground truth from the fox menu. Identify the active
-source, flag differences and disclose missing references. Keep sealed test
-labels out of the extension and all reference data out of store builds.
+In the unpacked development build, offer a Ground truth switch in the fox menu
+for episodes with reviewed cues. Default to live parser lookups and use them
+when the current cue lacks a matching review. Keep mode labels and discrepancy
+indicators out of the captions and lookup details. Keep sealed test labels out
+of the extension and all reference data out of store builds.
 The Chrome Web Store build must omit subtitle archiving and export, including
 on the local audit URL. Keep in-memory captions, lookups, Quiz, Chat, mastery
 and vocabulary activity available in both builds. Version Chrome releases in the extension manifest.
@@ -85,8 +86,13 @@ compounds and constructions together when the combined expression is the useful
 lookup, and retain separate targets for independently meaningful words. Offer
 both views for supported compounds when the components and the phrase each
 make sense in context. Underline the component lookups and place a separate
-clickable line above the whole phrase. Keep the written caption and readings
-intact. When a verb stem and ending have separate lookups, identify the stem
+solid clickable line above the whole phrase. When reviewed component lookups
+share characters, place their dotted underlines on separate rows under the
+same text. Underline every spoken character in a reviewed lookup. Where only
+a whole phrase covers a character, the underline opens that phrase. Give
+nested or crossing whole phrases separate solid overlines. Keep the written
+caption and readings intact. When a verb stem and ending have separate
+lookups, identify the stem
 and its dictionary verb, explain what the ending adds, and show how the two
 combine in the upper lookup. Name the form in context, distinguishing a
 negative request from “without doing” for ないで.
@@ -98,10 +104,14 @@ coverage and exact word and expression F1 separately alongside overall F1.
 Offer separate lookups for confidently recognized names and their attached honorifics,
 while preserving ordinary words and expressions with the same endings. In verb
 lookups, show the known class and conjugation beside the mastery ring. Show the
-dictionary form with furigana and up to three dictionary meanings. For
-recognized conjugations, explain the formation in the whole-word lookup
-and show the English meaning of that form below a divider. Show plausible
-readings when the conjugation is ambiguous. Improve
+dictionary form with furigana and up to three dictionary meanings. In a
+whole-word conjugation lookup, use one divider between the dictionary form
+and its meaning above and the conjugated spelling and its meaning below.
+Use the same Japanese type size in both sections and show furigana where
+available. Color and underline the stem and ending separately with labels
+when the split preserves the reading. Put the contextual meaning directly
+under the conjugated form. Show plausible readings when the conjugation is
+ambiguous. Improve
 the parser against cue-by-cue reviewed references kept with the private capture
 corpus. New and revised references span all spoken text. Use required labels
 for essential lookups and optional labels for additional valid lookups.

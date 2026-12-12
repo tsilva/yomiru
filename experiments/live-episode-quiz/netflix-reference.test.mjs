@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
-import { compareLookups, referenceIndex } from "./netflix-reference.mjs";
+import { referenceIndex, referenceTools, reviewedLookups } from "./netflix-reference.mjs";
 import { sourceRows, parserSpans } from "./span-audit.mjs";
 import { stageReferences } from "./stage-reference.mjs";
 
@@ -27,26 +27,52 @@ test("reviewed boundaries preserve ruby and phrase targets without modifying cac
   const text = "港町";
   const live = { parts: [{ lemma: "みなと", units: [{ parts: [{ text: "港", reading: "みなと" }], romaji: "minato" }] },
     { lemma: "街", units: [{ parts: [{ text: "町" }], romaji: "machi" }] }] };
-  const labels = [{ ...word(0, 1, "港"), aliases: ["みなと"] }, word(1, 2, "町"), word(0, 2, "港町")];
-  const result = compareLookups(text, live, labels, true);
+  const labels = [word(0, 1, "港"), word(1, 2, "町"), word(0, 2, "港町")];
+  const result = reviewedLookups(text, live, labels);
   assert.deepEqual([...parserSpans(text, result).values()].map(s => s.lemma), ["港", "町", "港町"]);
-  assert.equal(result.parts[0].differs, false);
   assert.equal(result.parts[0].units[0].parts[0].reading, "みなと");
-  assert.match(result.parts[1].comparison, /Live parser → 街/);
-  assert.equal(result.phrases[0].lookup.differs, true);
-  assert.equal(live.parts[1].comparison, undefined);
-  assert.equal(compareLookups(text, live, labels, false).parts[1].lemma, "街");
+  assert.deepEqual(live.parts.map(part => part.lemma), ["みなと", "街"]);
 });
 
 test("crossing spans and cuts inside one ruby retain every target and the original written text", () => {
   const live = { parts: [{ units: [{ parts: [{ text: "今日", reading: "きょう" }, { text: "まで" }] }] }] };
-  const result = compareLookups("今日まで", live,
-    [word(0, 2, "今日"), word(0, 1, "今"), word(2, 4, "まで")], true);
-  assert.equal(result.other[0].lemma, "今");
+  const result = reviewedLookups("今日まで", live,
+    [word(0, 2, "今日"), word(0, 1, "今"), word(2, 4, "まで")]);
+  assert.deepEqual(result.overlaps.map(({ start, end, lookup }) => [start, end, lookup.lemma]),
+    [[0, 1, "今"], [1, 2, "今日"]]);
   assert.equal(result.parts[0].units[0].parts[0].reading, "きょう");
-  const shared = compareLookups("踊ってみた", undefined, [word(0, 3, "踊る"), word(2, 5, "てみる")], true);
-  assert.equal(shared.other[0].lemma, "てみる");
+  const shared = reviewedLookups("踊ってみた", undefined, [word(0, 3, "踊る"), word(2, 5, "てみる")]);
+  assert.deepEqual(shared.overlaps.map(({ start, end, lookup }) => [start, end, lookup.lemma]), [[2, 5, "てみる"]]);
   assert.equal(parserSpans("踊ってみた", shared).get("0:3").lemma, "踊る");
+});
+
+test("phrase gaps open the whole lookup and a reviewed verb stem uses the live formation", () => {
+  const formation = { role: "whole", stem: "閉め", ending: "られる", form: "〜られる form" };
+  const live = { parts: [{ lemma: "閉める", type: "Ichidan verb", formation,
+    units: [{ parts: [{ text: "閉", reading: "し" }, { text: "められる" }] }] }] };
+  const whole = word(0, 5, "閉める"), ending = word(2, 5, "られる");
+  const gap = reviewedLookups("閉められる", live, [whole, ending]);
+  assert.deepEqual(gap.overlaps, []);
+  assert.equal(gap.parts[0].phraseLookup, gap.phrases[0]);
+  assert.deepEqual(gap.parts[0].units[0].parts, [{ text: "閉", reading: "し" }, { text: "め" }]);
+  assert.deepEqual([...parserSpans("閉められる", gap).keys()], ["2:5", "0:5"]);
+  const explicit = reviewedLookups("閉められる", live, [whole, word(0, 2, "閉める"), ending]);
+  assert.deepEqual(explicit.overlaps, []);
+  assert.deepEqual(explicit.parts[0].formation, { ...formation, role: "stem" });
+  assert.equal(explicit.phrases[0].lookup.formation.role, "whole");
+});
+
+test("nested whole phrases keep separate overlines", () => {
+  const result = reviewedLookups("赤い花束", undefined,
+    [word(0, 4, "赤い花束"), word(2, 4, "花束"), word(0, 2, "赤い"), word(2, 3, "花"), word(3, 4, "束")]);
+  assert.deepEqual(result.phrases.map(phrase => phrase.lookup.lemma), ["赤い花束"]);
+  assert.deepEqual(result.overlines.map(phrase => phrase.lookup.lemma), ["花束"]);
+  assert.deepEqual(result.overlaps, []);
+});
+
+test("the Ground truth switch is unavailable without reviewed cues", () => {
+  assert.equal(referenceTools(), undefined);
+  assert.equal(referenceTools([]), undefined);
 });
 
 test("staging reads only explicitly supplied development episodes with matching capture digests", async t => {
