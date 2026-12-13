@@ -1,5 +1,8 @@
 import { createSpanMatcher } from "../live-spans/matcher.mjs";
 import { ADJECTIVE, COMMON, EXPRESSION, godanPotentialBase, VERBAL_NOUN, WORD } from "../live-spans/lexicon.mjs";
+import { alignedRuby } from "./furigana.mjs";
+
+export { alignedRuby };
 
 const symbols = new Set(["補助記号", "記号", "空白"]);
 const predicates = new Set(["動詞", "形容詞"]);
@@ -10,7 +13,6 @@ const wordTypes = new Map([
   ["助詞", "Particle"], ["助動詞", "Auxiliary"], ["接頭詞", "Prefix"],
 ]);
 const han = /[\p{Script=Han}々〆〻]/u;
-const writtenRuns = /[\p{Script=Han}々〆〻]+|[^\p{Script=Han}々〆〻]+/gu;
 const kana = /^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u;
 const particleReadings = new Map([["は", "わ"], ["へ", "え"], ["を", "お"]]);
 const katakanaPronouns = new Map([
@@ -735,42 +737,6 @@ export async function loadAnalyzer(asset, load, module) {
   };
 }
 
-function alignedRuby(segment, reading) {
-  if (!reading || !han.test(segment)) return [{ text: segment }];
-  const runs = segment.match(writtenRuns);
-  const memo = new Map();
-  const ambiguous = Symbol("ambiguous reading");
-
-  function align(index, offset) {
-    if (index === runs.length) return offset === reading.length ? [] : null;
-    const key = `${index}:${offset}`;
-    if (memo.has(key)) return memo.get(key);
-    const text = runs[index];
-    let result = null;
-    if (han.test(text)) {
-      for (let stop = offset + 1; stop <= reading.length; stop++) {
-        const atom = reading.slice(offset, stop);
-        if (!kana.test(atom)) break;
-        const rest = align(index + 1, stop);
-        if (!rest) continue;
-        if (result || rest === ambiguous) { result = ambiguous; break; }
-        result = [{ text, reading: atom }, ...rest];
-      }
-    } else {
-      const literal = hiragana(text.normalize("NFKC"));
-      if (reading.startsWith(literal, offset)) {
-        const rest = align(index + 1, offset + literal.length);
-        result = rest === ambiguous ? ambiguous : rest && [{ text }, ...rest];
-      }
-    }
-    memo.set(key, result);
-    return result;
-  }
-
-  const result = align(0, 0);
-  return result && result !== ambiguous ? result : [{ text: segment }];
-}
-
 function pronunciationUnits(tokens, text, start, end, toRomaji) {
   const units = [];
   let cursor = start, previous, word = [];
@@ -1246,7 +1212,8 @@ function boundEnding(text, tokens, i) {
         && negative.segment === "ない" && negative.pos === "助動詞") {
       return [negative.end, "なければならない", "obligation"];
     }
-    if (contracted && (!follows || symbols.has(next.pos) || next.pos === "助詞" || next.pos === "接続詞")) {
+    // A space or line break may introduce the consequence of "if not".
+    if (contracted && /^(?:ね|よ|な)?[\s。！？!?…」』～〜ー]*$/u.test(text.slice(first.end))) {
       return [first.end, "なければならない", "obligation"];
     }
     return;
@@ -1401,6 +1368,7 @@ function linkVerbParts(whole, base, suffix, stem, ending, tail) {
   // An auxiliary can itself be inflected, as in 読んでいました.
   const auxiliary = tail.findIndex(t => t.pos === "動詞" && t.tag === "非自立");
   const grammar = auxiliary >= 0 ? wordGrammar({}, tail.slice(auxiliary), "") : {};
+  if (suffix.glossContext === "trialAction" && grammar.glossForm) suffix.glossForm = grammar.glossForm;
   if (grammar.form && /^(?:Plain|Polite) /u.test(grammar.form)) form += ` · ${grammar.form.toLowerCase()}`;
   const formation = { stem, ending, form };
   base.formation = { ...formation, role: "stem" };

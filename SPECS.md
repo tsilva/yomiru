@@ -12,9 +12,13 @@ such as だから (dakara) and preserve meaningful spaces as in てもいい (te
 Keep partial readings aligned with the text they cover.
 Keep the subtitle card compact and preserve the existing clickable lookup spans.
 Outline the selected span in lavender. Keep its readings in the subtitle and
-put the contextual meaning in prominent text at the bottom of the lookup.
-Place the quieter word type or verb class at the top beside a small mastery
-ring. Give the dictionary verb form a separate wrapping line. Show **0%**
+show one concise contextual meaning prominently in white. Use the first
+suitable dictionary meaning when the context is inconclusive. When distinct
+alternatives exist, let the viewer expand the meaning row with a chevron.
+Group alternative translations by dictionary sense where available, using
+small, slightly indented gray bullets directly beneath the main meaning.
+Start each lookup collapsed. Place the quieter word type or verb class at
+the top beside a small mastery ring. Show **0%**
 in the mastery ring when the extension has no score. For proper names, show
 only the **Proper name** label in the lookup and keep the readings in the subtitle.
 Use the cue's wording, dictionary usage restrictions, and source furigana
@@ -79,8 +83,12 @@ source furigana when available. Keep one record per Netflix episode ID for
 local retrieval. Capture works independently of English subtitles and Quiz,
 without download permissions or prompts.
 In the unpacked development build, offer a Ground truth switch in the fox menu
-for episodes with reviewed cues. Default to live parser lookups and use them
-when the current cue lacks a matching review. Keep mode labels and discrepancy
+for episodes with reviewed cues. Use compatible development references for
+boundaries, dictionary readings and contextual senses. Keep spoken readings
+and inflected meanings separate from dictionary forms. Keep local corrections
+distinct from independently reviewed labels and frozen evaluation data.
+Default to live parser lookups and use them for missing information without
+overriding reviewed values. Keep mode labels and discrepancy
 indicators out of the captions and lookup details. Keep sealed test labels out
 of the extension and all reference data out of store builds.
 The Chrome Web Store build must omit subtitle archiving and export, including
@@ -92,9 +100,11 @@ compounds and constructions together when the combined expression is the useful
 lookup, and retain separate targets for independently meaningful words. Offer
 both views for supported compounds when the components and the phrase each
 make sense in context. Underline the component lookups and place a separate
-solid clickable line above the whole phrase. When reviewed component lookups
-share characters, place their dotted underlines on separate rows under the
-same text. Underline every spoken character in a reviewed lookup. Where only
+solid clickable line above the whole phrase. Highlight the full phrase on
+hover over its line and outline it when its lookup is open.
+Align dotted underlines on one row unless the lookups
+share characters. Give those lookups separate rows under the shared text.
+Underline every spoken character in a reviewed lookup. Where only
 a whole phrase covers a character, the underline opens that phrase. Give
 nested or crossing whole phrases separate solid overlines. Keep the written
 caption and readings intact. When a verb stem and ending have separate
@@ -109,16 +119,14 @@ in context. Keep larger expressions selectable. Report standalone particle
 coverage and exact word and expression F1 separately alongside overall F1.
 Offer separate lookups for confidently recognized names and their attached honorifics,
 while preserving ordinary words and expressions with the same endings. In verb
-lookups, show the known class and conjugation beside the mastery ring. Show the
-dictionary form with furigana and up to three dictionary meanings. In a
-whole-word conjugation lookup, use one divider between the dictionary form
-and its meaning above and the conjugated spelling and its meaning below.
-Use the same Japanese type size in both sections and show furigana where
-available. Color and underline the stem and ending separately with labels
-when the split preserves the reading. Put the contextual meaning directly
-under the conjugated form. Show plausible readings when the conjugation is
-ambiguous. Improve
-the parser against cue-by-cue reviewed references kept with the private capture
+lookups, show the known class and conjugation beside the mastery ring.
+Below a divider, keep the full conjugated spelling and furigana together.
+Show a smaller, color-matched change beside the word when the spelling
+supports it, such as す → そ + う for 目指そう. Avoid a duplicate dictionary
+section. Highlight the selected part in stem and ending lookups and keep
+the dictionary verb available for stems. Use the same conjugation for
+alternative translations where supported. Preserve ambiguous readings.
+Improve the parser against cue-by-cue reviewed references kept with the private capture
 corpus. New and revised references span all spoken text. Use required labels
 for essential lookups and optional labels for additional valid lookups.
 Compare candidates on the accumulated corpus by exact span F1 using
@@ -142,6 +150,15 @@ glosses. Keep the original subtitle text and span references. Score readings,
 dictionary senses and accepted pairs separately from span F1 on the same
 references for both builds. Report eligible and unreviewed spans by show.
 
+Build training revisions separately from the active development projection.
+Verify the original cue identity, spoken coverage, dictionary release and
+reviewed labels. Reuse unchanged occurrences across episode additions. Resolve
+flagged readings and meanings in context without showing the blind reviewer
+earlier answers. Require independent adjudication for conflicting interpretations.
+Keep lexical pairs, surface pronunciation, grammatical form and contextual
+meaning separate. Exclude masked fields from supervision and keep an audit
+queue. Pending or invalid reviews must leave the active training pin unchanged.
+
 ## Hosted support
 
 The website presents Yomiru for Chrome with one primary action. Show **Setup**
@@ -162,11 +179,18 @@ the dictionary. In **All words**, browse and search the full English
 JMdict catalog. Apply category filters to both browsing and search, and
 show JMdict verb classes when available. Classify saved and starred entries
 by their dictionary identity and retain their personal activity and progress.
+Offer subtitle frequency sorting in **All words** and **Starred**. Show ranked
+words from most common first by default and keep unranked entries last in both
+directions.
 Practice works with a shared starter vocabulary before the first Netflix
 session. Distinguish JMdict entries from Yomiru's curated additions. Promote
 only standalone forms and expressions verified against development references.
 Keep private dialogue, annotations and held-out material out of the shared
 dictionary.
+Keep uncertain Netflix matches in the activity history. Automatically
+practice only standalone vocabulary with a supported reading, word type
+and meaning. Recheck existing matches without deleting activity, stars or
+progress. Keep explicit dictionary selections available.
 
 Prioritize due reviews, missed questions, starred words, lookups, challenging
 quiz material and repeated encounters. Introduce related forms together and
@@ -174,9 +198,12 @@ mix them with other items during recall. Test meanings and Japanese words in
 both directions, including understanding a conjugation and selecting a
 requested form. Use dictionary choices without generating sentences or
 requiring a tutoring service.
+Show furigana above the kanji it reads on Japanese cards. Show kana-only
+spellings on their own.
 
-Show current mastery below the choices. Let the buttons show the answer and
-animate the mastery meter up or down only when the score changes.
+Show current mastery below the choices. Highlight the correct answer only
+after the learner chooses an option. Animate the mastery meter up or down
+only when the score changes.
 
 Keep personal activity, stars and progress in the browser profile. Grade roots
 and supported variants such as conjugations independently. Group verified spellings of the

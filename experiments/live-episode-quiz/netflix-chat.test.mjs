@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createNetflixChat, createSubtitleToolHandler } from "./netflix-chat.mjs";
+import { createNetflixChat, createSubtitleToolHandler, linePrompts } from "./netflix-chat.mjs";
 import { netflixChatListener } from "./netflix-chat-worker.mjs";
 
 const extensionId = "abcdefghijklmnopabcdefghijklmnop";
@@ -43,6 +43,20 @@ test("the current-line request sends only the nearby excerpt and displays partia
   assert.equal((await chat.send(current, reply => previews.push(reply))).at(-1).reply, "Return it by tomorrow.");
   assert.equal(calls, 1);
   assert.deepEqual(previews, ["Return it", "Return it by tomorrow."]);
+});
+
+test("each chat starter uses only the submitted line and no future dialogue", async () => {
+  for (const [, question] of linePrompts) {
+    let calls = 0;
+    const chat = createNetflixChat(async value => {
+      calls++;
+      assert.deepEqual(value.currentLine.cues, [{ ...track[0], language: "ja" }]);
+      assert.deepEqual(value.lookups, []);
+      return { reply: "A test answer." };
+    }, async () => ({ japanese: track }), new AbortController().signal);
+    await chat.send({ question, at: 12 });
+    assert.equal(calls, 1);
+  }
 });
 
 test("the subtitle tool exposes active lines, explicit ranges, and unavailable tracks", async () => {

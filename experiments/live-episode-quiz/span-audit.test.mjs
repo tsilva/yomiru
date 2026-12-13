@@ -5,9 +5,31 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { annotationsFor, parserSpans, reviewCoverage, score } from "./span-audit.mjs";
+import { annotationsFor, parserSpans, reviewAgreement, reviewCoverage, score } from "./span-audit.mjs";
 
 const script = fileURLToPath(new URL("./span-audit.mjs", import.meta.url));
+
+test("blind agreement separates segmentation and lemma differences, with both review directions", () => {
+  const rows = ["ふね", "駅前", "ん"].map((text, i) => ({ id: i + 1, start: i, end: i + 1, text }));
+  const first = { cues: rows.map(row => ({ ...row, split: "development", status: "reviewed",
+    spans: [{ start: 0, end: row.text.length, text: row.text, lemma: row.text, priority: "required" }] })) };
+  const second = structuredClone(first);
+  second.cues[0].spans[0].lemma = "船";
+  second.cues[0].spans[0].priority = "optional";
+  second.cues[1].spans = Array.from("駅前", (text, i) =>
+    ({ text, lemma: text, start: i, end: i + 1, priority: "required" }));
+  Object.assign(second.cues[2], { status: "uncertain", reason: "indistinct", spans: [] });
+  const result = reviewAgreement(rows, first, second);
+  assert.equal(result.paired, 2);
+  assert.equal(result.excluded[0].cue, 3);
+  assert.deepEqual(result.disagreements[0].roles, ["0:2"]);
+  assert.equal(result.firstAgainstSecond.boundaries.counts.accepted, 1);
+  assert.equal(result.firstAgainstSecond.withLemma.counts.accepted, 0);
+  assert.equal(result.secondAgainstFirst.boundaries.counts.found, 1);
+  assert.equal(result.secondAgainstFirst.withLemma.counts.wrongLemma, 1);
+  second.cues[2].status = "pending";
+  assert.throws(() => reviewAgreement(rows, first, second), /Complete both/);
+});
 
 test("review coverage accepts optional labels and explicit nonspoken ranges", () => {
   const row = { id: 1, start: 0, end: 1, text: "（声）𠮷だね！" };

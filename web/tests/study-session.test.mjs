@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
+import { alignedRuby } from "../lib/furigana.mjs";
 import { dictionaryLoader, studyDictionary, studyEntries, studyCard, verbFamilies } from "../src/study-dictionary.mjs";
 import { planSession, studyMastery } from "../src/study-session.mjs";
 import { gradePracticeCard, masteryAt, presentPracticeCard, wasMastered } from "../src/vocabulary-practice.mjs";
@@ -11,7 +12,7 @@ const day = 86_400_000;
 const now = Date.UTC(2026, 0, 1);
 const dictionary = await studyDictionary();
 const empty = new Map();
-const entries = studyEntries(dictionary, null, empty);
+const entries = studyEntries(dictionary, null);
 const find = word => [...entries.values()].find(item => item.word === word);
 
 test("shared vocabulary has distinct identities for JMdict roots and reviewed forms", () => {
@@ -23,7 +24,8 @@ test("shared vocabulary has distinct identities for JMdict roots and reviewed fo
     } else {
       assert.equal(additions.get(word.id).word, word.word);
       if (word.form) assert.equal(entries.get(word.baseId).word, word.base);
-      const term = { units: [{ parts: [{ text: word.word }] }], lemma: word.base || word.word };
+      const term = { units: [{ parts: [{ text: word.word }] }], lemma: word.base || word.word,
+        glossContext: word.word === "なきゃ" ? "obligation" : undefined };
       assert.equal(studyAddition(term).id, word.id);
       assert.equal(studyAddition({ ...term, type: "Proper name" }), undefined);
     }
@@ -81,12 +83,29 @@ test("priorities respect due dates, stars, peeks, quiz context and frequency wit
 
 test("Netflix adds identifiable vocabulary outside the starter set, with no arbitrary fallback cards", () => {
   const id = "ja-" + "a".repeat(64);
-  const row = { id, word: "図書館", reading: "としょかん", dictionaryGloss: "library", peeks: 4, exposures: 7 };
+  const row = { id, word: "図書館", reading: "としょかん", type: "Noun", study: { pos: "名詞", meaning: "library", senseId: "123.1" }, peeks: 4, exposures: 7 };
   const activity = readActivitySnapshot([row, { ...row, id: "netflix:unresolved" }]);
-  const extended = studyEntries(dictionary, activity, empty);
+  const extended = studyEntries(dictionary, activity);
   assert.equal(extended.size, entries.size + 1);
   const { questions } = planSession(extended, empty, activity, empty, now);
   assert.equal(questions[0].card.meaning, "library");
+});
+
+test("a kana encounter keeps its review and uses the dictionary spelling with furigana", () => {
+  const id = "ja-" + createHash("sha256").update(JSON.stringify(["jmdict", 1465590, "はいる"])).digest("hex");
+  const activity = readActivitySnapshot([{ id, word: "はいる", reading: "はいる", exposures: 3, peeks: 0,
+    study: { pos: "動詞", meaning: "to enter", senseId: "1465590.1" } }]);
+  const previous = { readingKey: "はいる", dueAt: now, lastAttempt: { direction: "japanese" } };
+  const { questions: [question] } = planSession(studyEntries(dictionary, activity), new Map([[id, previous]]),
+    activity, empty, now, 1);
+  assert.equal(question.previous, previous);
+  assert.equal(question.card.id, id);
+  assert.equal(question.instruction, "Choose the meaning");
+  assert.deepEqual(alignedRuby(question.card.written, question.card.readingKey), [
+    { text: "入", reading: "はい" }, { text: "る" },
+  ]);
+  const kana = studyCard(find("ありがとう"));
+  assert.deepEqual(alignedRuby(kana.written, kana.readingKey), [{ text: "ありがとう" }]);
 });
 
 function answer(previous, at, direction, correct = true, spaced = true) {
@@ -160,4 +179,32 @@ test("older scores keep the original spelling even without a vocabulary snapshot
   const load = dictionaryLoader(new Map([[id, { readingKey: "きっぷ", meaningKey: "ticket" }]]), entries);
   const { words } = await load({ query: "切符" }, new AbortController().signal);
   assert.equal(words.find(word => word.id === id).word, "切符");
+});
+
+test("unverified exposures, old grades and stale stars cannot reintroduce a bad card", async () => {
+  const id = "ja-" + "b".repeat(64);
+  const old = { id, word: "でき", reading: "でき", source: "JMdict", meanings: ["workmanship"], pos: "動詞" };
+  const history = new Map([[id, { vocabulary: old, readingKey: old.reading, dueAt: 1 }]]);
+  const activity = readActivitySnapshot([{ ...old, type: "Ichidan verb", dictionaryGloss: old.meanings[0],
+    exposures: 9, peeks: 2 }]);
+  const clean = studyEntries(dictionary, activity);
+  assert.ok(!clean.has(id));
+  const { signal } = new AbortController();
+  const load = dictionaryLoader(history, clean, empty, activity);
+  assert.deepEqual((await load({ ids: [id] }, signal)).words, []);
+  const stars = new Map([[id, id]]);
+  const saved = studyEntries(dictionary, activity, stars, new Map([[id, old]]));
+  assert.equal(saved.get(id).word, old.word);
+  const plan = planSession(saved, history, activity, stars, now, 200);
+  assert.ok(plan.questions.every(q => q.card.id !== id && q.choices.every(c => c.id !== id)));
+  assert.equal(activity.get(id).exposures, 9);
+  assert.equal(history.get(id).dueAt, 1);
+  const chosen = studyEntries(dictionary, activity, stars, new Map([[id, { ...old, fromLookup: true }]]));
+  assert.equal(chosen.get(id).source, "JMdict");
+});
+
+test("only an obligation maps to the curated なきゃ card", () => {
+  const term = { units: [{ parts: [{ text: "なきゃ" }] }], type: "Grammar expression", lemma: "なければ" };
+  assert.equal(studyAddition(term), undefined);
+  assert.equal(studyAddition({ ...term, glossContext: "obligation" }).meaning, "have to (casual)");
 });

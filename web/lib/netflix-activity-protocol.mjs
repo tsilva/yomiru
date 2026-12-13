@@ -34,7 +34,12 @@ export function readActivitySnapshot(rows) {
     if (!Number.isSafeInteger(exposures) || exposures < 0 || !Number.isSafeInteger(peeks) || peeks < 0) continue;
     const quiz = quizCounts(row);
     if (!exposures && !peeks && !Object.values(quiz).some(Boolean)) continue;
-    activity.set(id, { id, word, exposures, peeks, ...quiz, dictionaryGloss: text(row.dictionaryGloss, 512),
+    const senseId = text(row.study?.senseId, 32);
+    const pos = text(row.study?.pos, 16);
+    const meaning = text(row.study?.meaning, 512);
+    const study = /^ja-[a-f0-9]{64}$/u.test(id) && /^\d+\.\d+$/u.test(senseId) && pos && meaning
+      ? { senseId, pos, meaning } : undefined;
+    activity.set(id, { id, word, exposures, peeks, ...quiz, study, dictionaryGloss: text(row.dictionaryGloss, 512),
       reading: text(row.reading, 512), romaji: text(row.romaji, 512),
       type: text(row.type, 96), meaning: text(row.meaning, 512) });
   }

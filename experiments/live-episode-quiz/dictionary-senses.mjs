@@ -26,6 +26,7 @@ export function createSenseLookup(load = fetch) {
 
 function matchesType(candidate, type, nounVerb) {
   const { pos } = candidate;
+  if (type === "Adverb") return pos.includes("adv") || pos.includes("adv-to");
   if (type === "Particle") return pos.includes("prt");
   if (type === "Interjection") return pos.includes("int");
   if (type === "Pronoun") return pos.includes("pn");
@@ -89,7 +90,7 @@ function equivalent(candidate, other) {
       other.glosses.every(gloss => candidate.glosses.includes(gloss)));
 }
 
-export async function resolveSense(lookup, hint) {
+export async function lookupSenses(lookup, hint) {
   const { lemma, type, glossContext, context } = hint;
   if (typeof lemma !== "string" || !context || typeof context.before !== "string" ||
       typeof context.after !== "string" || typeof context.surface !== "string" ||
@@ -133,7 +134,9 @@ export async function resolveSense(lookup, hint) {
   }
   if (!candidates.length) return;
   const first = candidates[0];
-  if (!candidates.every(candidate => equivalent(candidate, first))) return;
+  // Keep the eligible groups for display without assigning a sense ID to a guess.
+  const groups = candidates.map(candidate => candidate.glosses);
+  if (!candidates.every(candidate => equivalent(candidate, first))) return { groups };
   const found = candidates.reduce((earlier, choice) =>
     Number(choice.id.split(".")[1]) < Number(earlier.id.split(".")[1]) ? choice : earlier, first);
   const note = found.notes.join(" ").toLowerCase();
@@ -143,6 +146,11 @@ export async function resolveSense(lookup, hint) {
         : /in mid-sentence|end of a non-final clause/u.test(note) ? ["draws attention to what the speaker says next"]
           : undefined
     : undefined;
-  return { senseId: found.id, reading: found.reading + (nounVerb ? "する" : ""), glosses: found.glosses,
+  const sense = { senseId: found.id, reading: found.reading + (nounVerb ? "する" : ""), glosses: found.glosses,
     ...(contextualGloss && { contextualGloss }) };
+  return { sense, groups };
+}
+
+export async function resolveSense(lookup, hint) {
+  return (await lookupSenses(lookup, hint))?.sense;
 }

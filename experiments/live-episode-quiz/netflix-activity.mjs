@@ -1,5 +1,6 @@
 import { activityChannel, readActivityTerm, quizCounts, quizOutcomes, quizSummaryId } from "./netflix-activity-protocol.mjs";
 import { fromNetflix } from "./netflix-dictionary.mjs";
+import { createStudyReview } from "./study-review.mjs";
 
 const storeName = "terms";
 
@@ -18,6 +19,21 @@ function openActivity(storage) {
   });
 }
 
+export function mergeActivity(prior, delta) {
+  const quiz = quizCounts(prior);
+  if (delta.outcome) quiz[delta.outcome]++;
+  const senseId = delta.senseId ?? prior?.senseId;
+  return { ...delta.term, ...quiz, word: prior?.word || delta.term.word,
+    reading: prior?.reading || delta.term.reading,
+    romaji: prior?.romaji || delta.term.romaji,
+    exposures: (prior?.exposures ?? 0) + delta.exposures,
+    peeks: (prior?.peeks ?? 0) + delta.peeks,
+    senseId,
+    dictionaryGloss: delta.dictionaryGloss || prior?.dictionaryGloss,
+    meaning: delta.meaning || prior?.meaning || delta.dictionaryGloss,
+  };
+}
+
 async function transact(storage, updates) {
   const db = await openActivity(storage);
   try {
@@ -33,16 +49,7 @@ async function transact(storage, updates) {
           const request = store.get(id);
           request.onsuccess = () => {
             const prior = request.result;
-            const quiz = quizCounts(prior);
-            if (delta.outcome) quiz[delta.outcome]++;
-            store.put({ ...delta.term, ...quiz, word: prior?.word || delta.term.word,
-              reading: prior?.reading || delta.term.reading,
-              romaji: prior?.romaji || delta.term.romaji,
-              exposures: (prior?.exposures ?? 0) + delta.exposures,
-              peeks: (prior?.peeks ?? 0) + delta.peeks,
-              dictionaryGloss: delta.dictionaryGloss || prior?.dictionaryGloss,
-              meaning: delta.meaning || prior?.meaning || delta.dictionaryGloss,
-            });
+            store.put(mergeActivity(prior, delta));
           };
         }
       }
@@ -68,6 +75,7 @@ export function activityUpdates(type, values, appearances = 1, meaning = "") {
       update = { term, exposures: 0, peeks: 0, meaning: "", dictionaryGloss: "" };
       updates.set(term.id, update);
     }
+    if (type === "meaning" && /^\d+\.\d+$/u.test(value.senseId)) update.senseId = value.senseId;
     if (!update.dictionaryGloss && typeof value.meaning === "string") update.dictionaryGloss = value.meaning.trim().slice(0, 512);
     if (quiz) update.outcome = type;
     if (type === "exposure") update.exposures += appearances;
@@ -78,6 +86,7 @@ export function activityUpdates(type, values, appearances = 1, meaning = "") {
 }
 
 export function netflixActivityListener(extensionId, storage = indexedDB, lookup) {
+  const review = createStudyReview();
   return (message, sender, reply) => {
     if (message?.channel !== activityChannel) return;
     let task;
@@ -85,7 +94,7 @@ export function netflixActivityListener(extensionId, storage = indexedDB, lookup
         && typeof message.word === "string" && /^[\p{Script=Han}ぁ-ゖァ-ヺー々]{1,64}$/u.test(message.word)) {
       task = lookup(message.word);
     } else if (message.type === "read" && fromYomiru(sender, extensionId)) {
-      task = transact(storage);
+      task = transact(storage).then(review);
     } else if (fromNetflix(sender, extensionId)) {
       const updates = activityUpdates(message.type, message.terms, message.appearances, message.meaning);
       if (updates?.size) task = transact(storage, updates);

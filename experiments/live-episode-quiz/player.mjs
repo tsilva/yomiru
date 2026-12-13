@@ -6,7 +6,7 @@ const feedbackDuration = 2000;
 const readingRetryDelay = 250;
 const readingUnavailable = "Japanese readings unavailable";
 
-function activityTerm(group) {
+export function activityTerm(group) {
   if (group.studyItem) {
     const { id, word, reading, meaning } = group.studyItem;
     return { dictionaryId: id, word, reading, meaning, type: group.type };
@@ -15,15 +15,6 @@ function activityTerm(group) {
     romaji: group.units.map(unit => unit.romaji).filter(Boolean).join(" "), type: group.type,
     meaning: group.dictionaryGloss,
     sense: group.glossContext ?? (group.type === "Grammar expression" ? group.type : undefined) };
-}
-
-function formationExplanation({ formation, lemma, glossContext }) {
-  const { role, stem, ending } = formation;
-  if (role === "stem") return `${stem} is the stem of ${lemma} used before ${ending}.`;
-  const add = `Add ${ending} to the stem ${stem}`;
-  if (glossContext === "negativeRequest") return `${add} to make a negative request.`;
-  if (glossContext === "negativeConnective") return `${add} to link two actions with “without”.`;
-  return `${add} to form ${stem}${ending}.`;
 }
 
 const make = (tag, className, text) => {
@@ -42,10 +33,13 @@ function button(name, className, action) {
 
 function writtenWithRuby(parts, recordText) {
   const spelling = make("span", "live-quiz-written");
-  for (const { text, reading } of parts) {
+  for (const { text, reading, tone } of parts) {
     const piece = make(reading ? "ruby" : "span", "live-quiz-piece");
-    const base = make("span", "live-quiz-base", text);
-    recordText?.(base.firstChild, text);
+    if (tone) piece.dataset.tone = tone;
+    const base = make("span", "live-quiz-base");
+    const ink = make("span", "live-quiz-ink", text);
+    base.append(ink);
+    recordText?.(ink.firstChild, text, ink);
     piece.append(base);
     if (reading) piece.append(make("rt", null, reading));
     spelling.append(piece);
@@ -53,40 +47,147 @@ function writtenWithRuby(parts, recordText) {
   return spelling;
 }
 
-function splitConjugation(parts, { stem, ending }) {
-  if (!stem || !ending || parts.map(part => part.text).join("") !== stem + ending) return;
-  const left = [], right = [];
-  let remaining = stem.length;
+// Split only plain text. A single ruby reading must always stay on its original base.
+function colorParts(parts, segments) {
+  const result = [];
+  let i = 0, offset = 0;
   for (const part of parts) {
-    if (remaining <= 0) right.push(part);
-    else if (remaining >= part.text.length) left.push(part);
-    else {
-      // Keep a reading that covers both sides attached to its full spelling.
-      if (part.reading) return;
-      left.push({ text: part.text.slice(0, remaining) });
-      right.push({ text: part.text.slice(remaining) });
+    let text = part.text;
+    while (text) {
+      const [segment, tone] = segments[i] ?? [];
+      if (!segment) return parts;
+      const length = Math.min(segment.length - offset, text.length);
+      if (part.reading && length < text.length) return parts;
+      result.push({ ...part, text: text.slice(0, length), tone });
+      text = text.slice(length);
+      offset += length;
+      if (offset === segment.length) { i++; offset = 0; }
     }
-    remaining -= part.text.length;
   }
-  return [left, right];
+  return result;
 }
 
-function conjugatedSpelling({ units, formation }) {
+function verbChange({ lemma, type, conjugationLemma, prohibitionVerb, formation }, parts) {
+  const base = conjugationLemma ?? prohibitionVerb ?? lemma;
+  const { stem, ending } = formation;
+  const surface = parts.map(part => part.text).join("");
+  if (!base || surface !== stem + ending || surface === base) return;
+  // Keep the parser's auxiliary boundary except for ichidan endings such as よう.
+  let shared = 0;
+  while (shared < stem.length && stem[shared] === base[shared]) shared++;
+  const root = stem.slice(0, shared);
+  const removed = base.slice(shared);
+  const tail = surface.slice(shared);
+  if (!tail || !/^[ぁ-ゖー]+$/u.test(removed + tail)) return;
+  // 来 keeps its spelling while its reading changes. Use the actual ruby for
+  // the formula without substituting kana into the displayed word.
+  if (base === "来る" && root === "来") {
+    const reading = parts[0].text === "来" && parts[0].reading;
+    if (!reading) return;
+    return { root: "", removed: "くる", changed: "来", reading, added: tail };
+  }
+  const volitional = type === "Suru verb" && tail === "しよう";
+  const changed = type === "Ichidan verb" ? "" : volitional ? "し" : stem.slice(shared);
+  return { root, removed, changed, added: tail.slice(changed.length) };
+}
+
+function conjugatedSpelling(group) {
+  const { units, formation, lemma, lemmaParts } = group;
+  const { role, stem, ending } = formation;
   const parts = units.flatMap(unit => unit.parts);
   const spelling = make("div", "live-quiz-hint-form live-quiz-hint-spelling");
   spelling.lang = "ja";
-  const segments = splitConjugation(parts, formation);
-  if (!segments) spelling.append(writtenWithRuby(parts));
-  else {
-    for (const [index, label] of ["Stem", "Ending"].entries()) {
-      const segment = make("span", "live-quiz-hint-segment");
-      const caption = make("span", "live-quiz-hint-segment-label", label);
-      caption.lang = "en";
-      segment.append(writtenWithRuby(segments[index]), caption);
-      spelling.append(segment);
+  const formula = make("span", "live-quiz-hint-formula");
+  const add = (text, tone) => {
+    const piece = make("span", null, text);
+    if (tone) piece.dataset.tone = tone;
+    formula.append(piece);
+  };
+  if (role !== "whole") {
+    // A lower lookup owns the readings for only its half of the construction.
+    const isStem = role === "stem";
+    const combined = isStem ? [...parts, { text: ending }] : [{ text: stem }, ...parts];
+    spelling.append(writtenWithRuby(colorParts(combined, [
+      [stem, isStem ? "root" : "muted"], [ending, isStem ? "muted" : "ending"],
+    ])));
+    if (isStem) formula.append(writtenWithRuby(lemmaParts ?? [{ text: lemma }]));
+  } else {
+    const change = verbChange(group, parts);
+    if (change) {
+      const { root, removed, changed, added } = change;
+      const colors = [[root, "root"], [changed, "change"], [added, "ending"]];
+      spelling.append(writtenWithRuby(colorParts(parts, colors.filter(([text]) => text))));
+      if (removed) add(removed, "removed");
+      add(removed ? "→" : "+");
+      if (changed) add(change.reading ?? changed, "change");
+      if (changed && added) add("+");
+      if (added) add(added, "ending");
+    } else {
+      spelling.append(writtenWithRuby(parts));
+      if (lemma && lemma !== stem + ending) formula.append(writtenWithRuby(lemmaParts ?? [{ text: lemma }]));
     }
   }
+  if (formula.children.length) spelling.append(formula);
   return spelling;
+}
+
+function lookupHeading({ type, form, formation }) {
+  const title = formation?.role === "ending" ? "Verb ending"
+    : !type || type === "Lookup" ? "Vocabulary" : type;
+  const detail = formation?.role === "stem" ? "Verb stem"
+    : formation?.role === "ending" ? formation.form
+    : form === "Plain past" && (type === "Verb" || type?.endsWith(" verb")) ? "Plain past (た-form)"
+    : form === "Dictionary form" ? "Plain non-past" : form ?? formation?.form;
+  const heading = make("div", "live-quiz-hint-heading");
+  heading.append(make("span", "live-quiz-hint-type", title));
+  if (detail && detail !== title && type !== "Proper name") heading.append(make("span", "live-quiz-hint-detail", detail));
+  return heading;
+}
+
+function showGlosses(meaning, primary, groups, contextual, onToggle) {
+  const seen = new Set([primary]);
+  const alternatives = [];
+  for (const group of groups) {
+    const row = [];
+    for (const gloss of group) {
+      if (!gloss || seen.has(gloss)) continue;
+      seen.add(gloss);
+      row.push(gloss);
+    }
+    if (row.length) alternatives.push(row.join(" · "));
+  }
+  meaning.textContent = "";
+  // Separate usage notes only in the extension's contextual grammar glosses.
+  const note = contextual && /^(.+?) \(([^()]+)\)$/u.exec(primary);
+  const label = note ? note[1] : primary;
+  let list;
+  if (alternatives.length) {
+    list = make("ul", "live-quiz-hint-alternatives");
+    list.hidden = true;
+    list.id = "yomiru-live-alternatives";
+    for (const line of alternatives) list.append(make("li", null, line));
+    const toggle = button(label, "live-quiz-hint-toggle", () => {
+      list.hidden = !list.hidden;
+      toggle.setAttribute("aria-expanded", String(!list.hidden));
+      onToggle(!list.hidden);
+    });
+    toggle.setAttribute("aria-controls", list.id);
+    toggle.setAttribute("aria-expanded", "false");
+    meaning.append(toggle);
+  } else meaning.textContent = label;
+  if (note) meaning.append(make("span", "live-quiz-hint-note", note[2]));
+  if (list) meaning.append(list);
+}
+
+function showComponents(components) {
+  const list = make("div", "live-quiz-hint-components");
+  list.append(make("span", "live-quiz-hint-label", "Word parts"));
+  for (const { written, gloss } of components) {
+    const word = make("span", "live-quiz-hint-part", written);
+    word.lang = "ja";
+    list.append(word, make("span", null, gloss));
+  }
+  return list;
 }
 
 // Only join adjacent units inside a lookup. Keep the original readings for activity IDs.
@@ -145,6 +246,7 @@ export function mountEpisodeQuiz({
   const captionJA = make("div", "live-quiz-ja"); captionJA.lang = "ja";
   const captionEN = make("div", "live-quiz-en"); captionEN.lang = "en";
   const captionHint = make("div", "live-quiz-hint"); captionHint.role = "status";
+  captionHint.lang = "en";
   captionHint.id = "yomiru-live-word-lookup";
   const hintBody = make("div", "live-quiz-hint-body");
   captionHint.append(hintBody);
@@ -153,7 +255,7 @@ export function mountEpisodeQuiz({
   });
   const panel = make("section", "live-quiz-panel");
   panel.setAttribute("aria-label", "Subtitle question");
-  const prompt = make("p", "live-quiz-prompt", "What did they mean here?");
+  const prompt = make("p", "live-quiz-prompt");
   prompt.tabIndex = -1;
   const replay = button("", "live-quiz-replay", () => {
     if (review?.phase === "question") void seekReview(review, review.position);
@@ -243,6 +345,12 @@ export function mountEpisodeQuiz({
   }
   let exposedCues = [], visibleCues = [], visibleQuestion;
   let writtenPieces = [], overlapControls = [];
+  const groupedLookups = new Map();
+  const lookupOutline = make("span", "live-quiz-lookup-outlines");
+  lookupOutline.setAttribute("aria-hidden", "true");
+  const phrasePreview = make("span", "live-quiz-phrase-preview");
+  phrasePreview.setAttribute("aria-hidden", "true");
+  let hoveredPhrase;
   const referenceMode = toolbar && io.mountReferenceMode?.({
     toolbar, make, button,
     redraw() {
@@ -380,6 +488,8 @@ export function mountEpisodeQuiz({
       }
     }
     placeOverlapLookups();
+    placeLookupHighlight(hintAnchor, lookupOutline);
+    placeLookupHighlight(hoveredPhrase, phrasePreview);
     placePanel();
     placeHint();
   }
@@ -396,18 +506,27 @@ export function mountEpisodeQuiz({
     if (!hintAnchor) return;
     const player = root.getBoundingClientRect();
     const word = hintAnchor.getBoundingClientRect();
+    const card = captionJA.getBoundingClientRect();
     const width = captionHint.getBoundingClientRect().width;
     const center = word.left - player.left + word.width / 2;
     const left = Math.max(panelGap, Math.min(center - width / 2, player.width - width - panelGap));
-    const gap = 7;
-    const above = Math.max(0, word.top - player.top - gap - panelGap);
-    const below = Math.max(0, player.bottom - word.bottom - gap - panelGap);
-    const placeBelow = above < hintBody.scrollHeight + 2 && below > above;
-    captionHint.dataset.placement = placeBelow ? "below" : "above";
+    // Point at the word horizontally, but clear all lines and phrase controls vertically.
+    // Only overlap other lines if neither side can fit even a short lookup.
+    const gap = 10, border = 2, minBodyHeight = 80;
+    const cardRoom = Math.max(card.top - player.top, player.bottom - card.bottom);
+    const anchor = cardRoom >= gap + panelGap + border + minBodyHeight ? card : word;
+    // Keep answers stationary and readable during a peek. Don't point the arrow at an answer.
+    const panelTop = panel.hidden ? undefined : panel.getBoundingClientRect().top;
+    const abovePanel = panelTop - player.top >= gap + panelGap + border + minBodyHeight;
+    const top = abovePanel ? panelTop : anchor.top;
+    const above = Math.max(0, top - player.top - gap - panelGap);
+    const below = Math.max(0, player.bottom - anchor.bottom - gap - panelGap);
+    const placeBelow = !abovePanel && above < hintBody.scrollHeight + border && below > above;
+    captionHint.dataset.placement = placeBelow ? "below" : abovePanel ? "panel" : "above";
     captionHint.style.left = `${left}px`;
-    captionHint.style.top = placeBelow ? `${word.bottom - player.top + gap}px` : "";
-    captionHint.style.bottom = placeBelow ? "" : `${player.bottom - word.top + gap}px`;
-    captionHint.style.setProperty("--quiz-hint-room", `${placeBelow ? below : above}px`);
+    captionHint.style.top = placeBelow ? `${anchor.bottom - player.top + gap}px` : "";
+    captionHint.style.bottom = placeBelow ? "" : `${player.bottom - top + gap}px`;
+    captionHint.style.setProperty("--quiz-hint-room", `${Math.max(0, (placeBelow ? below : above) - border)}px`);
     captionHint.style.setProperty("--quiz-hint-arrow", `${Math.max(8, Math.min(center - left, width - 8))}px`);
     hintBody.tabIndex = hintBody.scrollHeight > hintBody.clientHeight ? 0 : -1;
   }
@@ -418,8 +537,8 @@ export function mountEpisodeQuiz({
     const label = `Mastery ${score}`;
     ring.children[0].textContent = score;
     ring.style.setProperty("--quiz-word-mastery", score);
-    ring.title = percent === 0 ? score : label;
-    ring.setAttribute("aria-label", label);
+    ring.title = value == null ? "Mastery · No score yet" : label;
+    ring.setAttribute("aria-label", value == null ? `${label}, no score yet` : label);
   }
 
   function refreshMastery() {
@@ -436,7 +555,7 @@ export function mountEpisodeQuiz({
   }
 
   async function peekWord(anchor, group, location) {
-    const { lemma, lemmaParts, type, form, formation, masteryIdentity, masteryReading } = group;
+    const { lemma, lemmaParts, type, formation, masteryIdentity, masteryReading } = group;
     const sameWord = hintAnchor === anchor;
     clearHint();
     if (sameWord) return;
@@ -444,16 +563,13 @@ export function mountEpisodeQuiz({
     if (!review && !media.paused) media.pause();
     hintAnchor = anchor;
     anchor.setAttribute("aria-expanded", "true");
+    placeLookupHighlight(hintAnchor, lookupOutline);
     const request = selectedHint;
     const header = make("div", "live-quiz-hint-header");
     const properName = type === "Proper name";
     const verb = type === "Verb" || type?.endsWith(" verb");
-    const conjugation = form === "Plain past" ? "Plain past (た-form)" : form === "Dictionary form" ? "Plain non-past" : form;
-    const label = formation?.role === "stem" ? `${type} · Verb stem`
-      : formation?.role === "ending" ? `Verb ending · ${formation.form}`
-        : verb && conjugation ? `${type} · ${conjugation}` : formation?.form ?? type;
-    const grammar = make("span", null, label);
-    header.append(grammar);
+    const heading = lookupHeading(group);
+    header.append(heading);
     const mastery = properName ? null : make("span", "live-quiz-hint-mastery");
     if (mastery) {
       const score = make("span");
@@ -464,29 +580,21 @@ export function mountEpisodeQuiz({
       updateRing(mastery, masteryScore?.(masteryIdentity));
       header.append(mastery);
     }
-    const meaning = make("strong", "live-quiz-hint-meaning", "…");
-    meaning.lang = "en";
-    const dictionary = verb && make("div", "live-quiz-hint-dictionary");
-    const dictionaryMeanings = verb && make("span", "live-quiz-hint-definitions");
+    const meaning = make("div", "live-quiz-hint-meaning", "Looking up…");
+    meaning.dataset.state = "loading";
     captionHint.classList.toggle("live-quiz-hint--verb", verb || Boolean(formation));
-    let details = [meaning];
-    if (formation?.role === "whole") {
-      const conjugated = make("div", "live-quiz-hint-conjugation");
-      conjugated.append(conjugatedSpelling(group), meaning);
-      details = [conjugated];
-    } else if (formation) {
-      details.unshift(make("span", "live-quiz-hint-formation", formationExplanation(group)));
-    }
-    if (properName) {
-      hintBody.replaceChildren(header);
-    } else if (verb) {
-      const spelling = writtenWithRuby(lemmaParts ?? [{ text: lemma }]);
+    captionHint.classList.toggle("live-quiz-hint--name", properName);
+    const sections = [header];
+    if (formation && !properName) sections.push(conjugatedSpelling(group));
+    else if (verb) {
+      const spelling = writtenWithRuby(group.form && group.form !== "Dictionary form"
+        ? group.units.flatMap(unit => unit.parts) : lemmaParts ?? [{ text: lemma }]);
       spelling.classList.add("live-quiz-hint-spelling");
       spelling.lang = "ja";
-      dictionaryMeanings.lang = "en";
-      dictionary.append(make("span", "live-quiz-hint-label", "Dictionary form"), spelling, dictionaryMeanings);
-      hintBody.replaceChildren(header, dictionary, ...details);
-    } else hintBody.replaceChildren(header, ...details);
+      sections.push(spelling);
+    }
+    if (!properName) sections.push(meaning);
+    hintBody.replaceChildren(...sections);
     captionHint.hidden = false;
     hintBody.scrollTop = 0;
     const tracked = !referenceMode?.enabled && io.recordActivity && activityTerm(group);
@@ -496,14 +604,17 @@ export function mountEpisodeQuiz({
       return;
     }
     if (group.reviewedGloss) {
+      meaning.dataset.state = "ready";
       meaning.textContent = group.reviewedGloss;
+      placeHint();
       return;
     }
     const query = dictionaryHint(group, location);
-    let glosses, formGloss, componentGlosses, masteryValue, selectedReading, selectedId;
-    try { ({ glosses, formGloss, componentGlosses, lookupReading: selectedReading, dictionaryId: selectedId,
-      mastery: masteryValue } = await io.hint(query)); }
-    catch { /* Leave a clear result when the dictionary is unavailable. */ }
+    let result, failed;
+    try { result = group.reviewedHint ?? await io.hint(query); }
+    catch { failed = true; }
+    const { glosses, formGloss, meaningGroups, componentGlosses, lookupReading: selectedReading,
+      dictionaryId: selectedId, senseId, mastery: masteryValue } = result ?? {};
     const definitions = glosses?.slice(0, 2).join(" · ");
     const activityMeaning = group.studyItem?.meaning || definitions || formGloss || componentGlosses?.map(item => item.gloss).join(" · ");
     if (tracked) {
@@ -511,13 +622,15 @@ export function mountEpisodeQuiz({
         ? { ...tracked, reading: selectedReading, dictionaryId: selectedId, romaji: undefined, meaning: undefined }
         : tracked;
       io.recordActivity("peek", [term]);
-      if (activityMeaning) io.recordActivity("meaning", [term], 1, activityMeaning);
+      if (activityMeaning) io.recordActivity("meaning", [senseId ? { ...term, senseId } : term], 1, activityMeaning);
     }
     if (request !== selectedHint) return;
     if (!group.studyItem && selectedReading && selectedReading !== (query.reading ?? masteryReading)) {
       const resolved = make("span", "live-quiz-hint-reading", selectedReading);
       resolved.lang = "ja";
-      header.append(resolved);
+      const reading = make("span", "live-quiz-hint-detail", "Dictionary reading ");
+      reading.append(resolved);
+      heading.append(reading);
       resolvedMastery = selectedId ? {
         id: selectedId, key: lemma.normalize("NFKC") + "\n" + selectedReading, meanings: glosses ?? [],
       } : null;
@@ -526,20 +639,24 @@ export function mountEpisodeQuiz({
     if (!masteryScore && Number.isFinite(masteryValue) && masteryValue >= 0 && masteryValue <= 100) {
       updateRing(mastery, Math.round(masteryValue));
     }
-    if (verb && glosses?.length) {
-      dictionaryMeanings.textContent = glosses.slice(0, 3).join(", ");
-      meaning.hidden = !formGloss;
-    }
-    meaning.textContent = formGloss || definitions || (componentGlosses?.length ? "" : "Meaning unavailable");
-    if (componentGlosses?.length) meaning.lang = "";
-    for (const component of componentGlosses ?? []) {
-      const row = make("span", "live-quiz-hint-component");
-      const label = make("span", null, component.written);
-      label.lang = "ja";
-      const gloss = make("span", null, ` · ${component.gloss}`);
-      gloss.lang = "en";
-      row.append(label, gloss);
-      meaning.append(row);
+    meaning.dataset.state = "ready";
+    if (componentGlosses?.length) hintBody.append(showComponents(componentGlosses));
+    const primary = formGloss || result?.primary || glosses?.[0];
+    if (primary) {
+      const groups = meaningGroups ?? (formGloss ? [] : glosses.map(gloss => [gloss]));
+      showGlosses(meaning, primary, groups, Boolean(group.glossContext), expanded => {
+        placeHint();
+        // On short players reveal the list without scrolling the Netflix page.
+        hintBody.scrollTop = expanded ? meaning.offsetTop : 0;
+      });
+    } else if (componentGlosses?.length) {
+      meaning.hidden = true;
+      meaning.textContent = "";
+    } else if (group.studyItem?.meaning || group.dictionaryGloss) {
+      meaning.textContent = group.studyItem?.meaning || group.dictionaryGloss;
+    } else {
+      meaning.dataset.state = "empty";
+      meaning.textContent = failed ? "Lookup failed. Reopen to retry." : "No dictionary entry found.";
     }
     placeHint();
   }
@@ -612,44 +729,118 @@ export function mountEpisodeQuiz({
     for (let i = 0; i < texts.length; i += batchSize) decorate(texts.slice(i, i + batchSize));
   }
 
-  function placeOverlapLookups() {
-    if (!overlapControls.length || !captionJA.offsetWidth || !captionJA.offsetHeight) return;
+  function captionGeometry() {
+    if (!captionJA.offsetWidth || !captionJA.offsetHeight) return;
     const caption = captionJA.getBoundingClientRect();
     const scaleX = caption.width / captionJA.offsetWidth;
     const scaleY = caption.height / captionJA.offsetHeight;
+    if (!scaleX || !scaleY) return;
     const range = document.createRange();
-    for (const { start, end, control, above } of overlapControls) {
-      const lines = [];
-      for (const piece of writtenPieces) {
-        if (piece.end <= start || piece.start >= end) continue;
-        range.setStart(piece.node, Math.max(0, start - piece.start));
-        range.setEnd(piece.node, Math.min(end, piece.end) - piece.start);
-        for (const rect of range.getClientRects()) {
-          if (!rect.width || !rect.height) continue;
-          const edge = above ? rect.top : rect.bottom;
-          const line = lines.find(line => Math.abs(line.edge - edge) < 3);
-          if (line) {
-            line.left = Math.min(line.left, rect.left);
-            line.right = Math.max(line.right, rect.right);
-          } else lines.push({ left: rect.left, right: rect.right, edge });
+    return {
+      x: value => (value - caption.left) / scaleX,
+      y: value => (value - caption.top) / scaleY,
+      range, scaleY,
+    };
+  }
+
+  function captionRows({ start, end }, { range, scaleY }, includeReadings = false) {
+    const lines = [];
+    for (const piece of writtenPieces) {
+      if (piece.end <= start || piece.start >= end) continue;
+      range.setStart(piece.node, Math.max(0, start - piece.start));
+      range.setEnd(piece.node, Math.min(end, piece.end) - piece.start);
+      const inkBoxes = piece.ink && Array.from(piece.ink.getClientRects());
+      const stroke = piece.ink ? parseFloat(getComputedStyle(piece.ink).borderBottomWidth) * scaleY : 0;
+      for (const rect of range.getClientRects()) {
+        if (!rect.width || !rect.height) continue;
+        const center = (rect.top + rect.bottom) / 2;
+        const ink = inkBoxes?.find(box => box.top <= center && center <= box.bottom);
+        const rail = ink ? ink.bottom - stroke : rect.bottom;
+        let { left, right } = rect;
+        let top = ink?.top ?? rect.top;
+        let bottom = ink?.bottom ?? rect.bottom;
+        if (includeReadings && ink) {
+          // Match the word's full row, including empty furigana and romaji space.
+          const part = piece.ink.closest(".live-quiz-piece");
+          const stack = part.closest(".live-quiz-stack");
+          if (ink === inkBoxes[0]) top = part.getBoundingClientRect().top;
+          if (bottom >= stack.firstElementChild.getBoundingClientRect().bottom - 3 * scaleY) {
+            const bounds = stack.getBoundingClientRect();
+            bottom = bounds.bottom + parseFloat(getComputedStyle(stack).marginBottom) * scaleY;
+            // Include the stack padding only at complete edges of the lookup.
+            if (!part.previousElementSibling && start <= piece.start) left = Math.min(left, bounds.left);
+            if (!part.nextElementSibling && end >= piece.end) right = Math.max(right, bounds.right);
+          }
         }
+        const line = lines.find(line => Math.abs(line.rail - rail) < 3 * scaleY);
+        if (line) {
+          line.left = Math.min(line.left, left);
+          line.right = Math.max(line.right, right);
+          line.top = Math.min(line.top, top);
+          line.bottom = Math.max(line.bottom, bottom);
+          line.textTop = Math.min(line.textTop, rect.top);
+        } else lines.push({ left, right, top, bottom, rail, textTop: rect.top });
       }
+    }
+    return lines;
+  }
+
+  function placeOverlapLookups() {
+    if (!overlapControls.length) return;
+    const geometry = captionGeometry();
+    if (!geometry) return;
+    const { x, y } = geometry;
+    for (const lookup of overlapControls) {
+      const { control, above } = lookup;
+      const lines = captionRows(lookup, geometry);
+      const edge = line => above ? line.textTop : line.rail;
       const first = lines[0];
-      control.style.left = first ? `${(first.left - caption.left) / scaleX}px` : "";
-      control.style.top = first ? `${(first.edge - caption.top) / scaleY}px` : "";
-      control.style.width = first ? `${(first.right - first.left) / scaleX}px` : "";
+      control.style.left = first ? `${x(first.left)}px` : "";
+      control.style.top = first ? `${y(edge(first))}px` : "";
+      control.style.width = first ? `${x(first.right) - x(first.left)}px` : "";
       control.replaceChildren(...lines.slice(1).map(line => {
         const segment = make("span", "live-quiz-overlap-segment");
-        segment.style.left = `${(line.left - first.left) / scaleX}px`;
-        segment.style.top = `${(line.edge - first.edge) / scaleY}px`;
-        segment.style.width = `${(line.right - line.left) / scaleX}px`;
+        segment.style.left = `${x(line.left) - x(first.left)}px`;
+        segment.style.top = `${y(edge(line)) - y(edge(first))}px`;
+        segment.style.width = `${x(line.right) - x(line.left)}px`;
         return segment;
       }));
     }
   }
 
+  function placeLookupHighlight(control, layer) {
+    const lookup = groupedLookups.get(control);
+    if (!lookup) return;
+    const geometry = captionGeometry();
+    if (!geometry) return;
+    const { x, y } = geometry;
+    const border = layer === lookupOutline ? 2 : 0;
+    layer.replaceChildren(...captionRows(lookup, geometry, true).map(line => {
+      const outline = make("span");
+      outline.style.left = `${x(line.left) - border}px`;
+      outline.style.top = `${y(line.top) - border}px`;
+      outline.style.width = `${x(line.right) - x(line.left) + border * 2}px`;
+      outline.style.height = `${y(line.bottom) - y(line.top) + border * 2}px`;
+      return outline;
+    }));
+    if (layer.parentElement !== captionJA) captionJA.append(layer);
+  }
+
+  function previewPhrase(control) {
+    control.addEventListener("pointerenter", () => {
+      hoveredPhrase = control;
+      placeLookupHighlight(control, phrasePreview);
+    });
+    control.addEventListener("pointerleave", () => {
+      hoveredPhrase = undefined;
+      phrasePreview.remove();
+    });
+  }
+
   function showJapanese(text) {
     visibleLookups.clear();
+    groupedLookups.clear();
+    hoveredPhrase = undefined;
     writtenPieces = [];
     overlapControls = [];
     captionJA.style.removeProperty("--quiz-overlap-lanes");
@@ -673,10 +864,16 @@ export function mountEpisodeQuiz({
       }
       return lookup;
     };
+    const groupButton = (control, start, end) => {
+      groupedLookups.set(control, { start, end });
+      control.classList.add("live-quiz-grouped-lookup");
+      return control;
+    };
     const nodes = [];
+    const primaryUnderlines = [];
     let writtenOffset = 0;
-    const recordText = overlaps.length || overlines.length ? (node, text) => {
-      if (text.length) writtenPieces.push({ start: writtenOffset, end: writtenOffset + text.length, node });
+    const recordText = phrases.length || overlaps.length || overlines.length ? (node, text, ink) => {
+      if (text.length) writtenPieces.push({ start: writtenOffset, end: writtenOffset + text.length, node, ink });
       writtenOffset += text.length;
     } : undefined;
     let offset = 0, phraseIndex = 0, combo, previousType;
@@ -684,20 +881,24 @@ export function mountEpisodeQuiz({
       const phrase = phrases[phraseIndex];
       if (phrase?.start === offset) {
         combo = make("span", "live-quiz-combo");
-        combo.append(lookupButton(phrase.lookup, "live-quiz-phrase", true, offset, previousType));
+        const control = lookupButton(phrase.lookup, "live-quiz-phrase", true, offset, previousType);
+        previewPhrase(control);
+        combo.append(groupButton(control, phrase.start, phrase.end));
         nodes.push(combo);
       }
       const stacks = captionUnits(group).map(unit => pronunciationStack(unit, recordText));
       const phraseLookup = group.phraseLookup;
+      const written = spelling(group);
       if (group.lemma || phraseLookup) {
         const word = phraseLookup
-          ? lookupButton(phraseLookup.lookup, "live-quiz-word", true, phraseLookup.start)
+          ? groupButton(lookupButton(phraseLookup.lookup, "live-quiz-word", true, phraseLookup.start),
+            phraseLookup.start, phraseLookup.end)
           : lookupButton(group, "live-quiz-word", false, offset, previousType);
         word.append(...stacks);
         if (combo) combo.append(word); else nodes.push(word);
+        if (overlaps.length) primaryUnderlines.push({ start: offset, end: offset + written.length });
       } else if (combo) combo.append(...stacks);
       else nodes.push(...stacks);
-      const written = spelling(group);
       if (group.lemma || /\S/u.test(written)) previousType = group.type;
       offset += written.length;
       if (combo && phrase.end === offset) {
@@ -709,16 +910,25 @@ export function mountEpisodeQuiz({
       if (!ranges.length) continue;
       const laneEnds = above && phrases.length ? [text.length] : [];
       for (const { start, end, lookup, lookupStart } of ranges.toSorted((a, b) => a.start - b.start)) {
-        const available = laneEnds.findIndex(previousEnd => previousEnd <= start);
-        const lane = available === -1 ? laneEnds.length : available;
+        const conflicts = !above && primaryUnderlines.some(word => word.start < end && start < word.end);
+        let lane = conflicts ? 1 : 0;
+        while (laneEnds[lane] > start) lane++;
         laneEnds[lane] = end;
         const control = lookupButton(lookup, "live-quiz-overlap", above || lookupStart !== undefined, lookupStart ?? start);
-        if (above) control.classList.add("live-quiz-overlap--upper");
+        if (above) {
+          control.classList.add("live-quiz-overlap--upper");
+          previewPhrase(control);
+        }
+        if (above || lookupStart !== undefined) {
+          const groupStart = lookupStart ?? start;
+          groupButton(control, groupStart, groupStart + spelling(lookup).length);
+        }
         control.style.setProperty("--quiz-overlap-lane", lane);
         overlapControls.push({ start, end, control, above });
         nodes.push(control);
       }
-      captionJA.style.setProperty(above ? "--quiz-phrase-lanes" : "--quiz-overlap-lanes", laneEnds.length);
+      captionJA.style.setProperty(above ? "--quiz-phrase-lanes" : "--quiz-overlap-lanes",
+        above ? laneEnds.length : laneEnds.length - 1);
     }
     captionJA.replaceChildren(...nodes);
     placeOverlapLookups();
@@ -763,10 +973,13 @@ export function mountEpisodeQuiz({
     clearHint();
     renderCaptions();
     if (!replayed) {
+      prompt.textContent = "What does this line mean?";
+      prompt.dataset.outcome = "";
       decorate(session.rows.slice(session.position, session.position + batchSize).map(candidate => candidate.japanese));
       result.textContent = "";
       choices.replaceChildren(...row.choices.map((choice, i) => {
         const control = button("", "live-quiz-choice", () => grade(i));
+        control.setAttribute("aria-keyshortcuts", String(i + 1));
         const number = make("span", "live-quiz-number", String(i + 1)); number.setAttribute("aria-hidden", "true");
         control.append(number, make("span", null, choice));
         return control;
@@ -795,6 +1008,8 @@ export function mountEpisodeQuiz({
     clearHint();
     session.phase = "feedback";
     replay.disabled = true;
+    prompt.dataset.outcome = selected === question.correct ? "correct" : "wrong";
+    prompt.textContent = selected === question.correct ? "Correct" : `You chose ${selected + 1}. The answer is ${question.correct + 1}.`;
     for (const [i, control] of [...choices.children].entries()) {
       control.setAttribute("aria-disabled", "true");
       if (i === question.correct) control.dataset.result = "correct";
@@ -839,6 +1054,7 @@ export function mountEpisodeQuiz({
     resolvedMastery = undefined;
     hintAnchor?.setAttribute("aria-expanded", "false");
     hintAnchor = undefined;
+    lookupOutline.remove();
     captionHint.hidden = true;
   }
 
@@ -1038,7 +1254,8 @@ export function mountEpisodeQuiz({
       event.stopPropagation();
       return;
     }
-    if (review?.phase !== "question" || !/^[1-4]$/u.test(event.key) || event.altKey || event.metaKey || event.ctrlKey) return;
+    if (review?.phase !== "question" || !/^[1-4]$/u.test(event.key) || event.altKey || event.metaKey || event.ctrlKey ||
+        event.repeat || event.isComposing || event.target?.isContentEditable || event.target?.matches?.("input, textarea, select")) return;
     event.preventDefault();
     event.stopPropagation();
     grade(Number(event.key) - 1);

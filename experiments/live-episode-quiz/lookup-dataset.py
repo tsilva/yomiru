@@ -6,6 +6,8 @@ import hashlib
 import json
 import os
 import re
+import subprocess
+import sys
 import tarfile
 import tempfile
 import unicodedata
@@ -255,6 +257,11 @@ def load_packet(packet, span_revision, dictionary_sha, current_rubric):
     )
 
 
+def review_fingerprint(receipt):
+    """Identify unchanged review material even if a new round renumbers its cues."""
+    return digest(compact([receipt[k] for k in ("cuesSha256", "rubricSha256", "reviewsSha256")]))
+
+
 def coverage(rows):
     results = {}
     for row in rows:
@@ -444,7 +451,8 @@ def build(round_dir, packets, archive, output, *, require_complete=False, adjudi
     }
     dictionary = pinned_senses(archive, wanted)
     skipped = Counter()
-    for spec, cues, (first, second), _ in reviews:
+    training_evidence = {}
+    for spec, cues, (first, second), receipt in reviews:
         split = spec["partition"]
         for cue in cues:
             key = spec["rowMap"].get(str(cue["id"]))
@@ -477,6 +485,25 @@ def build(round_dir, packets, archive, output, *, require_complete=False, adjudi
                 if decision is not None:
                     adjudicate_sense(label, span, first[idx], second[idx], dictionary, decision)
                     applied.add(correction_key)
+                # The scorer only needs the consensus. Keep disputed alternatives
+                # out of its input, but available to the development adjudicator.
+                if split == "development" and (
+                    label["readingStatus"] != "agreed"
+                    or label["senseStatus"] in {"disputed", "unresolved"}
+                    or "senses" in label
+                ):
+                    training_evidence[f"{key}:{target_key(span)}"] = {
+                        "packet": review_fingerprint(receipt),
+                        "votes": [
+                            {
+                                "readings": review["readings"],
+                                "pairs": sorted(paired_choices(review, span)),
+                                "choice": review["choice"],
+                                "note": review["note"],
+                            }
+                            for review in (first[idx], second[idx])
+                        ],
+                    }
                 row.setdefault("lookups", []).append(label)
 
     missing = corrections.keys() - applied
@@ -528,6 +555,9 @@ def build(round_dir, packets, archive, output, *, require_complete=False, adjudi
     }
     if corrections_sha:
         manifest["senseAdjudications"] = {"sha256": corrections_sha, "count": len(applied)}
+    if training_evidence:
+        parts["development-evidence"] = compact(training_evidence)
+        manifest["developmentEvidenceSha256"] = digest(parts["development-evidence"])
     if require_complete:
         pending = {
             split: info["coverage"]["total"]["pending"]
@@ -583,6 +613,12 @@ if __name__ == "__main__":
     rebuild.add_argument("output", type=Path)
     rebuild.add_argument("--activate", type=Path, metavar="RESEARCH_DIR")
     rebuild.add_argument("--require-complete", action="store_true")
+    rebuild.add_argument(
+        "--training",
+        type=Path,
+        metavar="SENSE_INDEX",
+        help="Prepare development training and stage outstanding review packets",
+    )
     rebuild.add_argument("--sense-adjudications", type=Path)
     export = commands.add_parser("prepare")
     export.add_argument("round", type=Path)
@@ -609,6 +645,8 @@ if __name__ == "__main__":
         )
         print(f"Prepared {cues} cues and {spans} fixed spans in {args.packet}")
     else:
+        if args.training and not (args.activate and args.require_complete):
+            parser.error("--training requires --activate and --require-complete")
         path, summary = build(
             args.round,
             args.packets,
@@ -621,3 +659,14 @@ if __name__ == "__main__":
             activate(args.activate, path, summary)
         brief = {"directory": str(path), "partitions": summary["partitions"]}
         print(json.dumps(brief, ensure_ascii=False, indent=2))
+        if args.training:
+            raise SystemExit(
+                subprocess.call(
+                    [
+                        sys.executable,
+                        Path(__file__).with_name("training-dataset.py"),
+                        args.activate,
+                        args.training,
+                    ]
+                )
+            )

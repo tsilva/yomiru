@@ -1,4 +1,8 @@
 // Only the unpacked development build loads this isolated-world script.
+import wanakana from "./assets/vendor/wanakana.min.js";
+import { shortGloss, tooltipMeanings } from "./tooltip-meanings.mjs";
+import { conjugationMeaning } from "../../web/src/conjugation-english.mjs";
+
 const key = ({ start, end }) => start + ":" + end;
 const spelling = unit => unit.parts.map(piece => piece.text).join("");
 const overlaps = (a, b) => a.start < b.end && b.start < a.end;
@@ -42,20 +46,54 @@ function readings(text, live) {
     if (!units.length) return [{ parts: [{ text: text.slice(start, end) }] }];
     return units.filter(row => overlaps(row, { start, end })).map(row => {
       if (start <= row.start && row.end <= end) return row.unit;
-      // Do not guess the pronunciation of part of a reading unit.
+      // Reuse a slice only when the aligned readings reproduce the live romaji.
+      // A boundary inside a ruby or a sound shared across the cut is ambiguous.
       let pos = row.start;
       const parts = [];
+      let before = "", after = "";
       for (const piece of row.unit.parts) {
         const stop = pos + piece.text.length;
+        if (stop <= start) before += piece.reading ?? piece.text;
+        else if (pos >= end) after += piece.reading ?? piece.text;
         if (pos < end && stop > start) {
           parts.push(start <= pos && stop <= end ? piece : { text: text.slice(Math.max(start, pos), Math.min(end, stop)) });
+          if (start > pos) before += text.slice(pos, start);
+          if (end < stop) after += text.slice(end, stop);
         }
         pos = stop;
+      }
+      if (row.unit.romaji) {
+        const romanize = value => wanakana.toRomaji(value.normalize("NFKC"));
+        const romaji = romanize(parts.map(piece => piece.reading ?? piece.text).join(""));
+        if (romanize(before) + romaji + romanize(after) === row.unit.romaji) return { parts, romaji };
       }
       return { parts };
     });
   };
   return { slice, cutsRuby: n => ruby.some(r => r.start < n && n < r.end) };
+}
+
+function applyReference(group, reference) {
+  if (!reference) return group;
+  const { dictionaryReading, parts, surfaceReading, type, form, meaning, glosses } = reference;
+  if (dictionaryReading) group.lookupReading = dictionaryReading;
+  if (parts) {
+    const romaji = wanakana.toRomaji(surfaceReading ?? dictionaryReading);
+    // Keep an already correct pronunciation's finer ruby alignment and spacing.
+    if (surfaceReading || group.units.map(unit => unit.romaji).join("") !== romaji) group.units = [{ parts, romaji }];
+  }
+  if (type) group.type = type;
+  if (form) group.form = form;
+  if (meaning || glosses?.length) {
+    const inflect = gloss => conjugationMeaning(shortGloss(gloss), group.glossForm, group.glossConstructions);
+    const formGloss = meaning ?? (group.glossForm && group.formation?.role !== "stem"
+      ? glosses.map(inflect).find(Boolean) : undefined);
+    group.reviewedHint = { glosses, formGloss };
+    if (!meaning && glosses?.length) {
+      Object.assign(group.reviewedHint, tooltipMeanings(glosses, [glosses], formGloss, inflect));
+    }
+  }
+  return group;
 }
 
 export function reviewedLookups(text, live, spans) {
@@ -90,7 +128,8 @@ export function reviewedLookups(text, live, spans) {
     const match = [liveLookups.get(key(span)), liveStems.get(key(span))].find(group => group?.lemma === span.lemma);
     const fields = span.gloss ? { type: "Grammar expression", reviewedGloss: span.gloss }
       : match ?? { type: span.category === "particle" ? "Particle" : "Lookup" };
-    return { ...fields, lemma: span.lemma, units: slice(span.start, span.end) };
+    const group = { ...fields, lemma: span.lemma, units: slice(span.start, span.end) };
+    return applyReference(group, span.reference);
   };
   const top = [], overlines = [];
   for (const span of upper) {

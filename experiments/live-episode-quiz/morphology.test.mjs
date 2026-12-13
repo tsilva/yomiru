@@ -729,6 +729,10 @@ test("only layers obligation when a contracted conditional stands alone or has i
     { tokens: [verb, conditional, ...tail], flags: () => 0 }, [whole, ...extra], wanakana.toRomaji);
   assert.deepEqual(parse([]).parts.map(p => p.lemma), ["急ぐ", "なければならない"]);
   assert.equal(parse([{ index: 5, end: 8, segment: "無理だ", pos: "名詞", isWordLike: true }]).phrases, undefined);
+  for (const gap of [" ", "\n"]) {
+    assert.equal(parse([{ index: 5, end: 6, segment: gap, pos: "空白" },
+      { index: 6, end: 9, segment: "無理だ", pos: "名詞", isWordLike: true }]).phrases, undefined);
+  }
   const completed = parse([{ index: 5, end: 7, segment: "いけ", pos: "動詞", lemma: "いける", isWordLike: true },
     { index: 7, end: 9, segment: "ない", pos: "助動詞", lemma: "ない", isWordLike: true }],
   [{ start: 5, end: 9, kind: "word", lemma: "いける", verb: true }]);

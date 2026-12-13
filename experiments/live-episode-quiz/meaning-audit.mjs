@@ -28,7 +28,7 @@ async function evaluate(item, hint, type, expect, query) {
   if (item.type === "Proper name") return { ...actual, pass: type === item.type, reason: "name" };
   const verb = item.type === "Verb" || item.type?.endsWith(" verb");
   const result = await hint(query ?? { ...item, reading: verb ? item.masteryReading : item.lookupReading });
-  const first = result.formGloss || result.glosses?.[0] || result.componentGlosses?.[0]?.gloss || "";
+  const first = result.primary || result.formGloss || result.glosses?.[0] || result.componentGlosses?.[0]?.gloss || "";
   const pass = Boolean(first) && new RegExp(expect, "iu").test(first);
   return { ...actual, first, pass, reason: pass ? "match" : "meaning" };
 }

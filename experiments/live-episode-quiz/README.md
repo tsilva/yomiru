@@ -38,7 +38,12 @@ Yomiru automatically selects Japanese audio and Japanese subtitles as Netflix
 makes them available for each title. The Yomiru overlay starts when both text tracks are
 available and follows the current title when you move to the next episode.
 The Japanese subtitle card sits close above Netflix's scrubber, with quiz
-answers above the card. Hovering over or dragging the timeline temporarily hides
+answers above the card. The text scales with the player width. Captions without
+furigana skip the empty reading row. Click a word or a solid phrase line to
+pause and see its meaning. The lookup stays clear of the whole caption when
+space permits. Scroll inside a long lookup for more details. Press Escape to
+close it and return focus to the selected word or phrase.
+Hovering over or dragging the timeline temporarily hides
 the caption, word lookup and quiz answers so you can see the preview thumbnails.
 Clicking the caption card's background or padding leaves
 playback alone. Click the white fox beside **Audio & Subtitles** in Netflix's bottom playback controls
@@ -46,12 +51,18 @@ to open the **Quiz** switch above it. The fox appears and fades with the
 playback controls. **Quiz** starts off, and the episode plays with Japanese subtitles
 and word lookups. English translations are used for quiz answers. Turn **Quiz**
 on to answer a question as each eligible phrase ends. Playback resumes after answer
-feedback. Use **Replay phrase** beside the Japanese subtitle to hear the current
+feedback. Choose an answer with the mouse or keys **1** through **4**. Feedback
+identifies the correct choice in text and color. Opening a lookup keeps the
+answers in place and shows the lookup above them when there is room.
+Use **Replay phrase** beside the Japanese subtitle to hear the current
 phrase again, or turn **Quiz** off to dismiss the question and continue
 watching. The switch setting carries over as you move between episodes in the
 same tab.
 
 Choose **Chat** in the fox menu while watching or taking a quiz.
+Start a conversation with a question about the current line, its grammar or
+its vocabulary. Each suggestion fills the message field for you to edit.
+Nothing is sent until you submit the message.
 Chat fills a column beside the player on wide windows and sits below the player
 on narrow windows. The whole picture fits in the remaining space. Send with the
 paper-plane button in the message field or press Enter. Use Shift+Enter for a
@@ -80,16 +91,30 @@ Yomiru pairs and quizzes on the captions in memory. The Chrome extension service
 worker uses Lindera/IPADIC for furigana and JMdict for word hints. Japanese
 captions and word peeks work when the subtitle pairing produces too few
 eligible quiz lines. The open lookup outlines its full subtitle span in lavender,
-including the readings. Verb lookups show the known class and conjugation, the
-dictionary form with furigana where available, and up to three dictionary
-meanings. A divider separates those details from the conjugated form and its
-contextual meaning. For example, 読みませんでした shows one word with
-color-matched underlines and labels for the stem 読み and ending ませんでした,
-followed by “did not read.” Both forms show furigana where available.
+including the readings. Verb lookups show the known class and conjugation,
+then the word with furigana and a smaller color-matched change. For example,
+目指そう shows す → そ + う and “let’s aim for.” A long change can wrap below
+the word. Selecting just the stem or ending highlights that part in the
+combined form. The stem lookup also shows the dictionary verb.
+For some する verbs the dictionary lists only noun meanings. Yomiru uses a
+small set of matching English verbs to explain the conjugation. For example,
+運動した can show “exercised.”
+The ending てみた shows “tried doing this” and てみよう shows “let’s try doing this.”
 Forms such as 食べられる explain the possible readings.
 For kana-only ichidan いる, the hint defaults to the presence sense (居る).
 For example, いない shows “isn’t here / there.” A kanji spelling such as 射る
 keeps its own dictionary meaning.
+
+Lookups open with one meaning. When the local rules cannot resolve a sense,
+the first suitable dictionary translation is the default. Click the translation
+row with a chevron to show or hide more meanings. Each gray bullet groups
+translations of one sense when available. Alternatives follow the conjugation
+where supported. Opening another lookup collapses the list.
+Particle and grammar notes explain how the expression is used. **Word parts**
+lists individual meanings when the whole compound has no definition. **Dictionary
+reading** identifies a reading that differs from the original analysis.
+Hover over the mastery ring to distinguish an unscored item from a recorded 0%.
+If the dictionary request fails, close and reopen the lookup to retry.
 
 Open `https://yomiru.tsilva.eu` in the same browser profile to load previously
 saved mastery. The extension reads the website's progress in one local batch
@@ -117,6 +142,11 @@ have their own mastery. Other identified verb forms use the root score.
 After staging, a checkout with the private development lookup revision can
 run `node experiments/live-episode-quiz/check-study-dictionary.mjs` to check
 the headword IDs, reviewed forms and live parser mappings offline.
+The check also replays development exposures through the activity store's
+merge logic and the personal dictionary filter. Compare admitted cards and
+reading and sense agreement on the same frozen revision. The denominator
+counts admitted occurrences with a reviewed pair at matching boundaries.
+It excludes unreviewed and unmatched spans. No browser data is changed.
 
 With a version 2 ranker, peeks can also cover compounds, names, quantities,
 and contractions that span multiple tokenizer units. For a compound without a
@@ -134,7 +164,7 @@ for the entire phrase.
 
 When a verb ending has its own underline, click the stem to see its dictionary
 verb, the ending to learn what it adds, or the line above both to see how they
-combine. In 食べないで！ the upper lookup shows 食べ + ないで → 食べないで,
+combine. In 食べないで！ the upper lookup shows 食べないで with る → ないで,
 a negative request (“don’t eat”). In 食べないで出かけた, the same ending
 links the actions (“went out without eating”). The parser uses the local cue
 to infer the meaning, so a sentence split across cues can be ambiguous.
@@ -242,13 +272,19 @@ In the default unpacked build, open the fox menu and switch **Ground truth**
 on or off, including while paused. The switch is available for episodes with
 reviewed cues. With the switch on, a matching cue uses the reviewed lookups.
 Other cues use the live parser.
-Overlapping component lookups use separate dotted underlines beneath the same
-text. Whole phrases have a solid line above their components, with separate
-lines when phrases overlap. Where only a whole phrase covers part of the
-caption, the dotted underline there opens the phrase as well. The Japanese
+Component lookups share a dotted underline row where they cover different
+characters. Lookups that share characters use separate rows. Whole phrases
+have a solid line above their components, with separate lines when phrases
+overlap. Hover over a solid line to highlight the whole phrase before opening
+it. Selecting a phrase outlines its full span, including when a dotted
+underline opens the phrase. The Japanese
 text and timing stay fixed. The review supplies lookup boundaries and
-dictionary forms and can supply a gloss for a specific construction. Other
-definitions and the caption readings use the live tools.
+dictionary forms and can supply a gloss for a specific construction. With an
+active [lookup benchmark](../../docs/lookup-benchmark.md), the local build
+also uses compatible development readings and senses. Live analysis fills
+gaps. When a review splits
+one pronunciation unit, each part keeps its romaji if the separate readings
+combine to match the live pronunciation.
 Vocabulary activity is paused while the switch is on.
 
 To enable a reviewed development episode, put its complete span-audit review
@@ -259,6 +295,31 @@ Staging checks the development show assignment and capture digest, then takes
 only reviewed development cues. Playback matches episode ID, timing and exact
 text. Research stages and Web Store packages omit the reviewed data and
 switch.
+
+Run `node experiments/live-episode-quiz/stage-reference.mjs --audit` from the
+repository root to inspect development coverage and missing matches by cue ID
+and character offsets. Counts are coverage, not accuracy. The report retains
+gaps in the frozen references even after a local correction. Staging rejects
+a mismatched lookup revision, development checksum or dictionary release.
+Without a lookup pin, span reviews and local corrections still work.
+
+For a cue-specific correction, put a sibling `netflix-WATCHID-context.json`
+beside the private review. Use its `sourceDigest` and a `targets` array.
+Each target identifies a reviewed development span by one-based `cue`,
+zero-based UTF-16 `start` and exclusive `end`, exact `text` and `lemma`.
+For example, a single synthetic target could be
+
+```json
+{
+  "cue": 1, "start": 0, "end": 4, "text": "届かない", "lemma": "届く",
+  "dictionaryReading": "とどく", "surfaceReading": "とどかない",
+  "type": "Godan verb", "form": "Plain negative", "meaning": "will not arrive"
+}
+```
+
+Provide only the fields being corrected. Readings use kana. Include a
+contextual meaning when specifying the type or form. Stale, duplicate and
+unmatched targets fail staging. Never edit a frozen partition to fix a card.
 
 ### Chrome Web Store build
 

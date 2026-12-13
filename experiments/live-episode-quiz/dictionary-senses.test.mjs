@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { dictionaryHint } from "./cues.mjs";
-import { resolveSense } from "./dictionary-senses.mjs";
+import { lookupSenses, resolveSense } from "./dictionary-senses.mjs";
+import { shortGloss, tooltipMeanings } from "./tooltip-meanings.mjs";
+import { conjugationMeaning } from "../../web/src/conjugation-english.mjs";
 
 const sense = (id, reading, pos, gloss, notes = []) =>
   ({ id, reading, pos: [pos], glosses: [gloss], notes, fields: [], tags: [], dialects: [] });
@@ -62,4 +64,22 @@ test("distinct equally plausible senses stay unresolved while equivalent uses ar
   const query = { lemma: "縁", type: "Noun", reading: "えん", context: context("机の", "縁", "を直した。") };
   assert.equal((await resolveSense(look(...interchangeable), query)).senseId, "1.1");
   assert.equal(await resolveSense(look(interchangeable[0], sense("1.2", "えん", "n", "fate")), query), undefined);
+});
+
+test("an ambiguous dictionary lookup keeps matching sense groups without claiming a winner", async () => {
+  const hint = { lemma: "目指す", type: "Godan verb", reading: "めざす", context: context("記録を", "目指そう", "！") };
+  const glosses = ["to aim at (for, to do, to become)", "to try for"];
+  const lookup = look({ ...sense("1.1", "めざす", "v5s"), glosses },
+    sense("1.2", "めざす", "v5s", "to head for"),
+    sense("2.1", "めさす", "v5s", "wrong reading"), sense("3.1", "めざす", "n", "wrong type"));
+  const { groups, sense: selected } = await lookupSenses(lookup, hint);
+  assert.equal(selected, undefined);
+  const inflect = gloss => conjugationMeaning(shortGloss(gloss), "volitional");
+  assert.deepEqual(tooltipMeanings(glosses, groups, "let’s aim for", inflect), {
+    primary: "let’s aim for", meaningGroups: [["let’s aim for", "let’s try for"], ["let’s head for"]],
+  });
+  assert.equal(glosses[0], "to aim at (for, to do, to become)");
+  assert.deepEqual(tooltipMeanings(["other"], groups).meaningGroups, [["other"]]);
+  assert.equal(shortGloss("to open (e.g. a window)"), "to open");
+  assert.equal(shortGloss("to open (a meeting)"), "to open (a meeting)");
 });

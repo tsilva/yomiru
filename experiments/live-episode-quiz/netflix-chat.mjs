@@ -51,6 +51,12 @@ export function createSubtitleToolHandler(loadTracks) {
 
 const currentLineQuestion = /^(?:what did (?:they|he|she|the character) just say|what was just said|what does (?:this|the current) (?:line|subtitle|caption) mean|(?:please |(?:can|could) you )?(?:translate|explain) (?:this|the current) (?:line|subtitle|caption))(?: please)?[?.!]*$/iu;
 
+export const linePrompts = [
+  ["Explain this line", "What does this line mean?"],
+  ["Break down the grammar", "Break down the grammar in this line."],
+  ["Key vocabulary", "Which words in this line are worth learning, and why?"],
+];
+
 async function currentLineExcerpt(loadTracks, at) {
   const tracks = await loadTracks().catch(() => null);
   const excerpt = subtitleExcerpt(tracks, { mode: "near", atSeconds: at, includeFollowing: false });
@@ -81,7 +87,7 @@ export function createNetflixChat(request, loadTracks, signal, history = []) {
     async send(current, onReply = () => {}) {
       const full = "This chat is full. Reload Netflix to start a new one.";
       if (history.length >= maxHistory) throw new Error(full);
-      const currentLine = currentLineQuestion.test(current.question)
+      const currentLine = currentLineQuestion.test(current.question) || linePrompts.some(([, question]) => question === current.question)
         ? await currentLineExcerpt(loadTracks, current.at) : undefined;
       const lookups = [];
       const encoder = new TextEncoder();

@@ -34,6 +34,23 @@ test("reviewed boundaries preserve ruby and phrase targets without modifying cac
   assert.deepEqual(live.parts.map(part => part.lemma), ["みなと", "街"]);
 });
 
+test("reviewed components recover separate romaji from one aligned pronunciation unit", () => {
+  const unit = { parts: [{ text: "新", reading: "しん" }, { text: "生活", reading: "せいかつ" }], romaji: "shinseikatsu" };
+  const result = reviewedLookups("新生活", { parts: [{ units: [unit] }] },
+    [word(0, 3, "新生活"), word(0, 1, "新"), word(1, 3, "生活")]);
+  assert.deepEqual(result.parts.map(part => part.units[0].romaji), ["shin", "seikatsu"]);
+  assert.equal(result.phrases[0].lookup.units[0], unit);
+  assert.deepEqual(result.parts.flatMap(part => part.units[0].parts), unit.parts);
+});
+
+test("reviewed cuts keep aligned kana but never divide the reading of a single ruby", () => {
+  const unit = { parts: [{ text: "今日", reading: "きょう" }, { text: "までに" }], romaji: "kyoumadeni" };
+  const result = reviewedLookups("今日までに", { parts: [{ units: [unit] }] },
+    [word(0, 2, "今日"), word(0, 1, "今"), word(2, 4, "まで"), word(4, 5, "に")]);
+  assert.deepEqual(result.parts.map(part => part.units[0].romaji), ["kyou", "made", "ni"]);
+  assert.equal(result.overlaps[0].lookup.units[0].romaji, undefined);
+});
+
 test("crossing spans and cuts inside one ruby retain every target and the original written text", () => {
   const live = { parts: [{ units: [{ parts: [{ text: "今日", reading: "きょう" }, { text: "まで" }] }] }] };
   const result = reviewedLookups("今日まで", live,

@@ -1,4 +1,5 @@
 import { isTime, maxQuestionLength } from "./netflix-chat-protocol.mjs";
+import { linePrompts } from "./netflix-chat.mjs";
 import { formatNetflixChatMarkdown } from "../../web/src/netflix-chat-markdown.mjs";
 
 function make(tag, className, text) {
@@ -32,6 +33,9 @@ export function netflixChatDrawer({ chat, avatarUrl, learnerAvatarUrl, sendIconU
   const closeButton = make("button", "live-chat-close", "×");
   closeButton.type = "button";
   closeButton.setAttribute("aria-label", "Close chat");
+  closeButton.title = "Close chat (Esc)";
+  const header = make("div", "live-chat-header");
+  header.append(make("strong", "live-chat-title", "Ask Yomiru"), closeButton);
   const transcript = make("div", "live-chat-transcript");
   transcript.tabIndex = 0;
   transcript.setAttribute("role", "log");
@@ -56,7 +60,7 @@ export function netflixChatDrawer({ chat, avatarUrl, learnerAvatarUrl, sendIconU
   sendIcon.alt = "";
   send.append(sendIcon);
   form.append(input, send);
-  element.append(closeButton, transcript, status, form);
+  element.append(header, transcript, status, form);
 
   let history = chat.load(), pending;
   let keepComposerFocus = false;
@@ -69,7 +73,19 @@ export function netflixChatDrawer({ chat, avatarUrl, learnerAvatarUrl, sendIconU
     return bubble;
   }
 
-  greeting.append(replyBubble("Hey! Ask me about a line, a word, or anything on your mind."));
+  const suggestions = make("div", "live-chat-suggestions");
+  for (const [label, question] of linePrompts) {
+    const option = make("button", "live-chat-suggestion", label);
+    option.type = "button";
+    option.title = question;
+    option.addEventListener("click", () => {
+      input.value = question;
+      updateSend();
+      input.focus({ preventScroll: true });
+    }, { signal });
+    suggestions.append(option);
+  }
+  greeting.append(replyBubble("What would you like to know about this line?"), suggestions);
   const thinking = make("div", "live-chat-reply-content live-chat-thinking");
   thinking.setAttribute("aria-hidden", "true");
   const dots = make("span", "live-chat-dots");
@@ -81,7 +97,8 @@ export function netflixChatDrawer({ chat, avatarUrl, learnerAvatarUrl, sendIconU
 
   function render() {
     status.toggleAttribute("data-thinking", Boolean(pending));
-    rows.replaceChildren(greeting);
+    rows.replaceChildren();
+    if (!history.length && !pending) rows.append(greeting);
     for (const turn of [...history, ...(pending ? [pending] : [])]) {
       const row = make("li", "live-chat-turn");
       const question = make("div", "live-chat-question");
@@ -100,7 +117,12 @@ export function netflixChatDrawer({ chat, avatarUrl, learnerAvatarUrl, sendIconU
     transcript.scrollTop = transcript.scrollHeight;
   }
 
-  function updateSend() { send.disabled = Boolean(pending) || !input.value.trim(); }
+  function updateSend() {
+    send.disabled = Boolean(pending) || !input.value.trim();
+    // Let viewers compare presets without replacing anything they have typed.
+    const customDraft = input.value.length > 0 && !linePrompts.some(([, question]) => input.value === question);
+    for (const option of suggestions.children) option.disabled = customDraft;
+  }
 
   function showPartial(reply) {
     if (signal.aborted) return;

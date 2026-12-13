@@ -7,7 +7,7 @@ import { isolatedLookupProjections } from "./parser-research.mjs";
 const readJson = async path => JSON.parse(await readFile(path));
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
-async function activeRevision(research) {
+export async function activeRevision(research) {
   const [lookup, spans] = await Promise.all([
     readJson(resolve(research, "current-lookup-benchmark.json")),
     readJson(resolve(research, "current-benchmark.json")),
@@ -102,7 +102,7 @@ function scoreCue(cue, options, dictionary, totals) {
   }
 }
 
-export async function auditLookups(revisionDir, stageDir, partition) {
+export async function readLookupPartition(revisionDir, sensesDir, partition) {
   if (!["development", "validation"].includes(partition)) {
     throw new Error("Lookup scoring accepts development and validation only");
   }
@@ -110,9 +110,14 @@ export async function auditLookups(revisionDir, stageDir, partition) {
   const frozen = manifest.partitions[partition];
   const bytes = await readFile(resolve(revisionDir, partition + ".json"));
   if (manifest.version !== 1 || sha(bytes) !== frozen.bytesSha256) throw new Error("Lookup partition changed");
-  const source = await readJson(resolve(stageDir, "assets/gloss/senses/manifest.json"));
+  const source = await readJson(resolve(sensesDir, "manifest.json"));
   if (source.archiveSha256 !== manifest.dictionarySha256) throw new Error("Stage uses a different dictionary release");
-  const { cases, referenceReadings } = JSON.parse(bytes);
+  return { manifest, ...JSON.parse(bytes) };
+}
+
+export async function auditLookups(revisionDir, stageDir, partition) {
+  const { manifest, cases, referenceReadings } = await readLookupPartition(revisionDir,
+    resolve(stageDir, "assets/gloss/senses"), partition);
   const shows = new Map();
   for (const cue of cases) {
     if (!shows.has(cue.show)) shows.set(cue.show, []);

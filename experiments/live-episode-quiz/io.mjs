@@ -1,5 +1,6 @@
 import { conjugationMeaning } from "../assets/conjugation-english.mjs";
-import { createSenseLookup, resolveSense } from "./dictionary-senses.mjs";
+import { createSenseLookup, lookupSenses } from "./dictionary-senses.mjs";
+import { shortGloss, tooltipMeanings } from "./tooltip-meanings.mjs";
 
 const assets = new URL("../assets/", import.meta.url);
 const contextualGlosses = {
@@ -105,6 +106,16 @@ const honorificGlosses = new Map([
 ]);
 const personGloss = /^(?:fellow|guy|person|chap|somebody|someone)$/iu;
 const thingGloss = /^(?:thing|object|item|something)$/iu;
+// Some する entries have only noun glosses. Inflect a known equivalent of
+// the leading sense without replacing the dictionary's own definitions.
+const suruActions = new Map([
+  ["study", "study"], ["exercise", "exercise"], ["practice", "practice"],
+  ["walk", "take a walk"], ["telephone call", "call"], ["phone call", "call"],
+  ["reservation", "make a reservation"], ["observation", "observe"],
+  ["imagination", "imagine"], ["preparation", "prepare"], ["departure", "leave"],
+  ["explanation", "explain"], ["confirmation", "confirm"], ["invitation", "invite"],
+  ["participation", "participate"], ["discussion", "discuss"], ["translation", "translate"],
+]);
 const presenceForms = new Map([
   ["negative", "isn’t here / there"],
   ["past", "was here / there"],
@@ -146,10 +157,14 @@ export function createGlossLookup(identify) {
       const glosses = contextualGlosses[glossContext] ?? [];
       return { glosses, formGloss: conjugationMeaning(base ?? (noun ? `to do this (${noun})` : undefined), glossForm) ?? glosses[0] };
     }
-    const sense = await resolveSense(sensesFor, {
+    const { sense, groups } = await lookupSenses(sensesFor, {
       lemma, reading, type, glossContext, context, prohibitionVerb, conjugationLemma,
-    });
+    }) ?? {};
     const trace = sense && { senseId: sense.senseId, lookupReading: sense.reading };
+    if (glossContext === "trialAction" && glossForm) {
+      const formGloss = conjugationMeaning("to try doing this", glossForm);
+      return { glosses: contextualGlosses.trialAction, formGloss, ...trace };
+    }
     if (typeof glossContext === "string" && Object.hasOwn(contextualGlosses, glossContext)) {
       return { glosses: sense?.contextualGloss ?? contextualGlosses[glossContext], ...trace };
     }
@@ -180,17 +195,25 @@ export function createGlossLookup(identify) {
     }
     const constructions = Array.isArray(glossConstructions) ? glossConstructions : [];
     const presenceGloss = dictionaryLemma === "居る" && !constructions.length ? presenceForms.get(glossForm) : undefined;
+    const inflect = gloss => conjugationMeaning(shortGloss(gloss), glossForm, constructions);
     let formGloss = presenceGloss;
     if (!formGloss && typeof glossForm === "string") {
       for (const gloss of glosses) {
-        formGloss = conjugationMeaning(gloss, glossForm, constructions);
+        formGloss = inflect(gloss);
         if (formGloss) break;
       }
-      formGloss ??= conjugationMeaning("to do this", glossForm, constructions);
-      if (formGloss && actionNoun) formGloss += ` (${actionNoun})`;
+      if (!formGloss && type === "Suru verb" && dictionaryLemma?.endsWith("する")) {
+        const action = suruActions.get(glosses[0]);
+        if (action) formGloss = conjugationMeaning(`to ${action}`, glossForm, constructions);
+      }
+      if (!formGloss) {
+        formGloss = conjugationMeaning("to do this", glossForm, constructions);
+        if (formGloss && actionNoun) formGloss += ` (${actionNoun})`;
+      }
     }
     if (glosses.length || !Array.isArray(components)) {
-      return { glosses, ...trace, ...(sense && identity && { dictionaryId: identity.id }),
+      return { glosses, ...tooltipMeanings(glosses, groups, formGloss, inflect), ...trace,
+        ...(sense && identity && { dictionaryId: identity.id }),
         ...(formGloss && { formGloss }) };
     }
     const componentGlosses = await Promise.all(components.slice(0, 4).map(async written => ({

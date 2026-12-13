@@ -378,8 +378,61 @@ async function compare(baselinePath, candidatePath) {
   }, null, 2));
 }
 
+// A label can be optional or one of several acceptable segmentations.
+// Show both directions so neither review silently becomes the answer key.
+export function reviewAgreement(rows, first, second) {
+  const coverage = [first, second].map(review => reviewCoverage(rows, review));
+  if (coverage.some(report => report.pending || report.issues.length)) {
+    throw new Error("Complete both independent reviews and resolve coverage issues first");
+  }
+  const [a, b] = [first, second].map(review => reviewedCases(rows, review));
+  const paired = [], excluded = [], disagreements = [];
+  function boundaries(spans) {
+    return new Map([...spans].map(([range, span]) => [range, { ...span, lemma: "*" }]));
+  }
+  function nonSpoken(cue) {
+    return (cue.nonSpoken ?? []).map(range => key(range) + ":" + range.kind).sort().join("|");
+  }
+  for (const [i, row] of rows.entries()) {
+    const left = a[i].labels, right = b[i].labels;
+    if (!left || !right) {
+      excluded.push({ cue: row.id, first: a[i].status, second: b[i].status });
+      continue;
+    }
+    paired.push({ row, left, right });
+    const roles = [...left].flatMap(([range, span]) => {
+      const peer = right.get(range);
+      return peer && (span.priority !== peer.priority || span.category !== peer.category)
+        ? [range] : [];
+    });
+    const differentNonSpoken = nonSpoken(first.cues[i]) !== nonSpoken(second.cues[i]);
+    if (roles.length || differentNonSpoken) disagreements.push({ cue: row.id, roles, differentNonSpoken });
+  }
+  function compare(actual, reference, transform = spans => spans) {
+    return score(paired.map(pair => ({
+      row: pair.row, status: "reviewed", labels: transform(pair[reference]), actual: transform(pair[actual]),
+    })));
+  }
+  const against = (actual, reference) => ({
+    boundaries: compare(actual, reference, boundaries),
+    withLemma: compare(actual, reference),
+  });
+  return { coverage, paired: paired.length, excluded, disagreements,
+    firstAgainstSecond: against("left", "right"), secondAgainstFirst: against("right", "left") };
+}
+
 async function main() {
   const [command, capturePath, reviewPath, stage, output, split = "development"] = process.argv.slice(2);
+  if (command === "agreement") {
+    if (!capturePath || !reviewPath || !stage || !output || resolve(reviewPath) === resolve(stage)) {
+      throw new Error("Usage: node span-audit.mjs agreement CAPTURE FIRST_REVIEW SECOND_REVIEW REPORT");
+    }
+    const { rows, digest } = sourceRows(await readJson(capturePath));
+    const [first, second] = await Promise.all([reviewPath, stage].map(path => loadReview(path, rows, digest)));
+    await writeJson(output, { sourceDigest: digest, firstDigest: first.reviewDigest,
+      secondDigest: second.reviewDigest, ...reviewAgreement(rows, first.review, second.review) });
+    return;
+  }
   if (!capturePath || !reviewPath || !["prepare", "check-coverage", "score", "tune", "prepare-corpus", "corpus", "compare"].includes(command)
       || (["score", "tune", "corpus"].includes(command) && (!stage || !output))
       || (command === "score" && !splits.includes(split))

@@ -27,10 +27,9 @@ body:has(.study[open], .practice-picker[open]) { overflow: hidden; }
 .study__summary p { color: #c4bccc; }
 .study__origin { color: #bca4e5; font-size: 14px; }
 .study__target strong { font-size: clamp(20px, 4vw, 30px); overflow-wrap: anywhere; }
-.study__japanese { font-size: 1.15em; display: grid; line-height: 1.4; font-weight: 650; }
-.study__japanese small, .study__introductions small { display: block; font-size: 13px; font-weight: 450; color: #c4b4d7; }
+.study__japanese { font-size: 1.15em; line-height: 1.4; font-weight: 650; }
+.study__japanese rt { font-size: 0.5em; font-weight: 450; color: #c4b4d7; }
 .study__target .study__japanese { font-size: clamp(27px, 5vw, 40px); color: #ffeab5; }
-.study__target .study__japanese small { font-size: 16px; }
 .study .study__star { position: absolute; right: 0; top: 0; background: none; border: 0; font-size: 26px; padding: 6px; color: #ffda84; }
 .study__choices { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 20px; }
 .study__choices button {
@@ -47,13 +46,14 @@ body:has(.study[open], .practice-picker[open]) { overflow: hidden; }
 .study__track { width: min(160px, 40%); height: 7px; border-radius: 20px; background: #393144; }
 .study__track span { display: block; height: 100%; border-radius: inherit; background: #bc9aff; }
 .study__mastery strong { min-width: 4.5ch; font-variant-numeric: tabular-nums; }
-.study__next, .study__reveal { display: block; margin: auto; width: 100%; min-height: 50px; border-radius: 12px; border: 0; }
+.study__actions { min-height: 50px; }
+.study__next { display: block; margin: auto; width: 100%; min-height: 50px; border-radius: 12px; border: 0; }
 .study .study__next { background: var(--accent); color: white; text-align: center; font-weight: 700; }
 .study__next:hover { filter: brightness(1.15); }
-.study .study__reveal { background: transparent; color: #d2b9ff; text-decoration: underline; text-underline-offset: 4px; }
 .study__introductions { display: grid; margin-bottom: 20px; }
 .study__introductions > div { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 16px; padding: 10px 0; border-top: 1px solid #40364e; overflow-wrap: anywhere; }
 .study__introductions .study__japanese { color: #ffeab5; }
+.study__introductions small { display: block; font-size: 13px; font-weight: 450; color: #c4b4d7; }
 @media (max-width: 520px) {
   .study { width: calc(100% - 24px); max-width: none; max-height: calc(100dvh - 28px); }
   .study__choices { gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -11,8 +11,8 @@ import { verbFamilies } from "./study-dictionary.mjs";
 import { loadDictionaryEntries } from "./dictionary-stars.mjs";
 import { formLabels } from "../lib/study-forms.mjs";
 import { openDictionary } from "./dictionary-client.mjs";
-import { dictionaryVerbType, verbTypeColumn } from "./dictionary-catalog.mjs";
-import { jmdictLicense } from "../lib/jmdict-catalog.mjs";
+import { dictionaryFrequencyColumns, dictionaryVerbType, verbTypeColumn } from "./dictionary-catalog.mjs";
+import { dictionaryFrequencySource, jmdictLicense } from "../lib/jmdict-catalog.mjs";
 import { withSpellings } from "./practice-identities.mjs";
 import "./vocabulary-browser.css";
 
@@ -25,12 +25,14 @@ const activityColumns = new Map([
 ]);
 const browserColumns = new Map([
   ...[...vocabularyColumns].filter(([column]) => column !== "frequency"),
+  ...dictionaryFrequencyColumns,
   ["subcategory", verbTypeColumn],
   ["mastery", { label: "Mastery" }],
   ["next-review", { label: "Next review" }],
 ]);
 const watchingColumns = new Map([
-  ...[...browserColumns].filter(([column]) => !["next-review", "category", "subcategory"].includes(column)),
+  ...[...browserColumns].filter(([column]) =>
+    !["next-review", "category", "subcategory"].includes(column) && !dictionaryFrequencyColumns.has(column)),
   ...activityColumns,
 ]);
 const practiceOrder = new Map([
@@ -76,7 +78,8 @@ function Readings({ word }) {
   </span>;
 }
 
-function EntryDetails({ word, meanings, family, mastery, dueAt, watching }) {
+function EntryDetails({ word, meanings, family, mastery, dueAt, watching, frequencyColumn }) {
+  const rank = frequencyColumn?.value(word);
   return <div className="dictionary-details">
     {meanings.length > 0 && <>
       <strong>Other meanings</strong>
@@ -95,16 +98,19 @@ function EntryDetails({ word, meanings, family, mastery, dueAt, watching }) {
     <div className="dictionary-facts">
       {word.source === "JMdict" ? <a href={jmdictLicense} target="_blank" rel="noreferrer">JMdict / EDRDG</a>
         : <span>{word.source || (watching ? "Netflix subtitles" : "Practice history")}</span>}
+      {rank != null && <a href={dictionaryFrequencySource} target="_blank" rel="noreferrer">
+        {frequencyColumn.label} #{rank.toLocaleString()} · Jiten
+      </a>}
       {mastery === null && (!watching || word.source) && <span>Not practiced</span>}
       {dueAt === null && mastery !== null && <span>No review scheduled</span>}
       {dueAt > 0 && <span>Review · {reviewDateTime.format(dueAt)}</span>}
-      {watching && !word.source && <span>No matching dictionary entry</span>}
+      {watching && !word.source && <span>Excluded from automatic practice</span>}
     </div>
   </div>;
 }
 
 const VocabularyRow = memo(function VocabularyRow({ word, starred, onToggleStar,
-  mastery, dueAt, now, activity, watching, family }) {
+  mastery, dueAt, now, activity, watching, family, frequencyColumn }) {
   const [shortMeaning, ...otherMeanings] = vocabularyMeanings(word);
   const category = watching ? word.type : vocabularyCategory(word.pos);
   const subtype = !watching && dictionaryVerbType(word);
@@ -140,7 +146,7 @@ const VocabularyRow = memo(function VocabularyRow({ word, starred, onToggleStar,
         </span>
       </summary>
       <EntryDetails word={word} meanings={otherMeanings} family={family}
-        mastery={mastery} dueAt={dueAt} watching={watching} />
+        mastery={mastery} dueAt={dueAt} watching={watching} frequencyColumn={frequencyColumn} />
     </details>
   </li>;
 });
@@ -169,6 +175,11 @@ export function VocabularyBrowser({
   const [asOf] = useState(Date.now);
   const [now, setNow] = useState(asOf);
   const activeSort = watching ? watchingSort : columnSort ?? defaultSort;
+  const frequencyColumn = dictionaryFrequencyColumns.get(activeSort.column);
+  const ascending = activeSort.direction === "ascending";
+  const sortStatus = frequencyColumn ? (ascending ? "Most common first" : "Rarest first") : `Sorted ${activeSort.direction}`;
+  const reverseLabel = frequencyColumn ? (ascending ? "Sort rarest first" : "Sort most common first")
+    : `Sort ${ascending ? "descending" : "ascending"}`;
   const pageKey = JSON.stringify([settledQuery, category, activeSort, view, retry]);
   const offset = page?.key === pageKey ? page.offset : 0;
   const { scores, dates } = useMemo(() => {
@@ -183,7 +194,7 @@ export function VocabularyBrowser({
   }, [history, asOf]);
   const watchingRows = useMemo(() => activity ? [...activity.values()].map(term => {
     const entry = study?.get(term.id);
-    const meaning = term.meaning || entry?.meanings[0];
+    const meaning = term.id.startsWith("ja-") ? entry?.meanings[0] : term.meaning;
     return withSpellings({ ...term, root: term.id, forms: [], meanings: meaning ? [meaning] : [], source: entry?.source,
       romaji: term.reading ? toRomaji(term.reading) : term.romaji },
       entry?.word, ...(entry?.aliases ?? []));
@@ -337,8 +348,8 @@ export function VocabularyBrowser({
                   <option value={key} key={key}>{label}</option>)}
               </select>
             </label>
-            <button type="button" aria-label={`Sort ${activeSort.direction === "ascending" ? "descending" : "ascending"}`}
-              title={`Sorted ${activeSort.direction}. Reverse order`} onClick={() => sortBy(activeSort.column)}>
+            <button type="button" aria-label={reverseLabel}
+              title={`${sortStatus}. Reverse order`} onClick={() => sortBy(activeSort.column)}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d={activeSort.direction === "ascending" ? "M6 20V4m-4 4 4-4 4 4M13 6h3m-3 6h6m-6 6h9"
                   : "M6 4v16m-4-4 4 4 4-4M13 6h9m-9 6h6m-6 6h3"} />
@@ -359,7 +370,7 @@ export function VocabularyBrowser({
             const starred = stars.has(word.root);
             return <VocabularyRow key={word.root} word={word} starred={starred} onToggleStar={onToggleStar}
               mastery={scores.get(word.id) ?? null} dueAt={dueAt} now={dueAt ? now : undefined}
-              activity={activity?.get(word.id)} watching={watching}
+              activity={activity?.get(word.id)} watching={watching} frequencyColumn={frequencyColumn}
               family={families.get(study?.get(word.id)?.baseId ?? word.id)} />;
           })}
         </ul>

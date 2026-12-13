@@ -45,10 +45,12 @@ const jobs = [[resolve(root, "fox-outline.svg"), "assets/fox-outline.svg"],
   [resolve(root, "../../web/node_modules/marked/LICENSE"), "assets/marked.LICENSE"],
   [resolve(root, "../../web/lib/netflix-activity-protocol.mjs"), "quiz/netflix-activity-protocol.mjs"],
   [resolve(root, "../../web/lib/study-forms.mjs"), "quiz/study-forms.mjs"],
+  [resolve(root, "../../web/lib/furigana.mjs"), "quiz/furigana.mjs"],
   [resolve(root, "../../web/lib/netflix-chat-protocol.mjs"), "quiz/netflix-chat-protocol.mjs"]];
 for (const name of ["quiz.css", "netflix.css", "netflix-source.js", "netflix.js", "netflix-worker.mjs", "netflix-dictionary.mjs",
-  "netflix-adapter.mjs", "netflix-captions.mjs", "cues.mjs", "player.mjs", "io.mjs", "dictionary-senses.mjs", "morphology.mjs", "reader.mjs",
-  "peek-recovery.mjs", "netflix-chat.mjs", "netflix-chat-worker.mjs", "netflix-activity.mjs"]) {
+  "netflix-adapter.mjs", "netflix-captions.mjs", "cues.mjs", "player.mjs", "io.mjs", "dictionary-senses.mjs", "tooltip-meanings.mjs",
+  "morphology.mjs", "reader.mjs",
+  "peek-recovery.mjs", "netflix-chat.mjs", "netflix-chat-worker.mjs", "netflix-activity.mjs", "study-review.mjs"]) {
   jobs.push([resolve(root, name), `quiz/${name}`]);
 }
 if (!store) {

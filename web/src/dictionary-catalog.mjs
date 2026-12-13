@@ -1,5 +1,5 @@
 import { toRomaji } from "wanakana";
-import { filterVocabulary, sortVocabularyByColumn, vocabularyCategory, vocabularyPageSize } from "./vocabulary-study.mjs";
+import { filterVocabulary, sortVocabularyByColumn, vocabularyCategory, vocabularyColumns, vocabularyPageSize } from "./vocabulary-study.mjs";
 import { englishKey, hiraganaKey } from "./vocabulary-practice.mjs";
 import { withSpellings } from "./practice-identities.mjs";
 import { formLabels } from "../lib/study-forms.mjs";
@@ -12,6 +12,14 @@ const compareVerbType = (a, b) => {
   return rank(a) - rank(b) || a.localeCompare(b);
 };
 export const verbTypeColumn = { label: "Verb type", value: dictionaryVerbType, compare: compareVerbType };
+
+const japanese = vocabularyColumns.get("japanese");
+const compareByJapanese = (a, b) => japanese.compare(japanese.value(a), japanese.value(b))
+  || japanese.compare(a.word, b.word);
+export const dictionaryFrequencyColumns = new Map([
+  ["anime-frequency", { label: "Anime frequency", value: word => word.animeRank }],
+  ["drama-frequency", { label: "Drama frequency", value: word => word.dramaRank }],
+].map(([key, definition]) => [key, { ...definition, compare: (a, b) => a - b, compareTies: compareByJapanese }]));
 
 function putExactMatchesFirst(words, query) {
   const exact = [], partial = [];
@@ -37,10 +45,10 @@ export function readCatalog(packed) {
   const entries = [];
   const byReading = new Map();
   const ids = new WeakMap();
-  for (const [entry, word, reading, romaji, meanings, parts, verbGroup, aliases, searchMeanings] of packed) {
+  for (const [entry, word, reading, romaji, meanings, parts, verbGroup, aliases, searchMeanings, animeRank, dramaRank] of packed) {
     const pos = parts.includes("動詞") ? "動詞" : parts[0];
     const row = { entry, word, reading, romaji, meanings, pos, parts, verbGroup, aliases: aliases.filter(alias => alias !== reading), searchMeanings,
-      forms: [], source: "JMdict", fromLookup: true };
+      animeRank, dramaRank, forms: [], source: "JMdict", fromLookup: true };
     entries.push(row);
     if (!byReading.has(reading)) byReading.set(reading, []);
     byReading.get(reading).push(row);
@@ -90,9 +98,10 @@ export function readCatalog(packed) {
       }
       const key = JSON.stringify([query, category, sort, direction]);
       if (key !== lastKey) {
+        const frequency = dictionaryFrequencyColumns.get(sort);
         results = sortVocabularyByColumn(filterVocabulary(browsable, query, category),
-          { column: sort, direction }, sort === "subcategory" ? verbTypeColumn : undefined);
-        if (query) results = putExactMatchesFirst(results, query);
+          { column: sort, direction }, sort === "subcategory" ? verbTypeColumn : frequency);
+        if (query && !frequency) results = putExactMatchesFirst(results, query);
         lastKey = key;
       }
       const end = offset + vocabularyPageSize;

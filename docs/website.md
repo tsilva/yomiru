@@ -10,10 +10,11 @@ scores at the Yomiru origin can still be read by the extension's study-progress 
 
 Choose **Practice** and then **Start practice** for up to ten questions.
 Review the introduction cards, then choose answers by clicking or pressing
-the corresponding number. The buttons highlight the correct answer. The
-meter below them shows current mastery and moves up or down when the score
-changes. Use **Show answer** to see a solution without earning credit.
-Misses and reveals return for an unscored retry.
+the corresponding number. After each choice, Practice highlights the correct
+answer. The meter below the choices shows current mastery and moves when the
+score changes. Missed questions return for an unscored retry.
+Japanese cards show furigana above the kanji, such as はい above 入 in 入る.
+Words written entirely in kana appear on their own.
 
 The starter set works without Netflix. With the extension installed in the
 same profile, the site also uses local exposures, peeks and phrase quiz
@@ -34,8 +35,20 @@ Open a word to see its source, additional meanings and related verb forms
 where available. For example, open 会う to compare 会った, 会いたい and 会える.
 Use **Sort by** to order words by mastery or next review. In **Seen on
 Netflix**, you can also sort by exposures or lookups.
-Star a dictionary entry to include it in Practice. Ambiguous or unresolved
-Netflix lookups can appear in **Seen on Netflix** without becoming graded cards.
+In **All words** and **Starred**, choose **Anime frequency** or **Drama frequency**
+to see which words are most common in that kind of Japanese subtitle. Use the
+arrow to show the rarest ranked words first. Unranked entries always appear
+last. Open a ranked word to see its rank and source.
+Star a dictionary entry to include it in Practice.
+When Practice opens, the extension checks saved Netflix matches against
+the local dictionary. Automatic cards need a matching entry, reading,
+word type and a single supported meaning. A resolved lookup can identify
+that meaning. Short kana-only nouns, fragments and uncertain matches stay
+in **Seen on Netflix**. A legitimate word may therefore need an exact search.
+Existing stars, scores and activity stay saved. An old score or saved
+definition alone cannot put an unverified card back into Practice.
+Older extensions without these checks can still report activity. Update
+the extension to enable automatic cards from that activity.
 The extension bridge is restricted to the Yomiru site. A loopback development
 server normally shows **Setup**. The bridge tests cover the extension's ready
 message and a matching activity response when the initial message was missed.
@@ -65,6 +78,16 @@ The website build downloads the pinned English JMdict release from
 and verifies its SHA-256. For offline builds, point `YOMIRU_JMDICT_ARCHIVE`
 at a local copy of that exact archive. The generated catalog uses
 [JMdict / EDRDG data under CC BY-SA 4.0](https://www.edrdg.org/edrdg/licence.html).
+
+The catalog also includes ranks from [Jiten's anime and live-action drama
+subtitle lists](https://jiten.moe/frequency-dictionaries), used under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Yomiru
+matches those ranks to JMdict spellings and readings, keeping the best rank
+across matched spellings. The combined data is shared under CC BY-SA 4.0.
+The build requires `unzip` and verifies both archives from
+[JitenKitsumi v2026.10.09](https://github.com/Olexify/JitenKitsumi/releases/tag/v2026.10.09).
+For offline builds, set `YOMIRU_JITEN_FREQUENCY_DIR` to a directory containing
+`jiten_freq_anime.zip` and `jiten_freq_drama.zip` from that release.
 
 Use the [extension setup guide](../experiments/live-episode-quiz/README.md) to
 point a local extension build at the development server.

@@ -23,6 +23,7 @@ const verbs = [
   [1606560, "分かる", "わかる", "to understand"],
   [1198180, "会う", "あう", "to meet"],
   [1338240, "出る", "でる", "to leave", "ichidan"],
+  [1465590, "入る", "はいる", "to enter"],
   [1473740, "買う", "かう", "to buy"],
   [1360010, "寝る", "ねる", "to sleep", "ichidan"],
   [1519210, "忘れる", "わすれる", "to forget", "ichidan"],
@@ -82,9 +83,6 @@ export function studyDictionary() {
   return shared;
 }
 
-const parts = new Map([["Noun", "名詞"], ["Pronoun", "代名詞"], ["Adverb", "副詞"],
-  ["I-adjective", "形容詞"], ["Na-adjective", "形状詞"], ["Grammar expression", "表現"]]);
-
 export function studyEntries(dictionary, activity, stars = new Map(), definitions = new Map(),
   history = new Map(), links = new Map()) {
   const entries = new Map();
@@ -95,19 +93,17 @@ export function studyEntries(dictionary, activity, stars = new Map(), definition
   }
   for (const item of dictionary) add(item);
   for (const term of activity?.values() ?? []) {
-    if (!term.id.startsWith("ja-") || term.type === "Proper name") continue;
-    const pos = /verb$/iu.test(term.type) ? "動詞" : parts.get(term.type);
-    add({ id: term.id, word: term.word, reading: term.reading, meaning: term.dictionaryGloss || term.meaning.split(" · ")[0],
-      source: "JMdict", pos });
+    if (!term.study || term.type === "Proper name") continue;
+    add({ id: term.id, word: term.word, reading: term.reading, ...term.study, source: "JMdict" });
   }
-  for (const [id, record] of history) {
-    if (!id.startsWith("ja-") || (record.legacyIds?.length && activity?.has(id))) continue;
-    add({ ...rememberedVocabulary(id, record), source: "JMdict" });
-  }
+  // Old activity, progress snapshots and saved stars may all contain the same
+  // rejected gloss. Keep the records accessible without scheduling it again.
   for (const [key, word] of definitions) {
     const id = links.get(key) ?? key;
     if (!stars.has(id)) continue;
-    if (!entries.has(id)) entries.set(id, { ...word, id, root: id });
+    if (!entries.has(id) || (word.fromLookup && !entries.get(id).source)) {
+      entries.set(id, word.fromLookup ? word : { ...word, id, root: id, source: undefined });
+    }
     entries.set(id, withSpellings(entries.get(id), word.word));
   }
   // A verified spelling link does not establish a contextual meaning.
@@ -145,7 +141,7 @@ export function studyCard(entry, previous) {
     acceptable, partOfSpeech: pos, form, baseId };
 }
 
-export function dictionaryLoader(history, study = new Map(), stars = new Map()) {
+export function dictionaryLoader(history, study = new Map(), stars = new Map(), activity) {
   const entries = new Map(study);
   // Older stars and scores may only identify a starter noun by its spelling.
   for (const [, word, reading, meaning] of nouns) {
@@ -155,7 +151,7 @@ export function dictionaryLoader(history, study = new Map(), stars = new Map()) 
       meanings: [history.get(id)?.meaningKey || meaning], forms: [] });
   }
   for (const [id, record] of history) {
-    if (entries.has(id)) continue;
+    if (entries.has(id) || (activity?.has(id) && !stars.has(id))) continue;
     const word = rememberedVocabulary(id, record);
     if (word.word) entries.set(id, { ...word, root: word.root ?? id });
   }

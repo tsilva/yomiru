@@ -49,7 +49,7 @@ export function PracticeLauncher({ onOpenChange }) {
     if (!saved) return null;
     return studyEntries(saved.dictionary, activity, stars, readStarredDefinitions(), saved.history, saved.links);
   }, [saved, activity, stars]);
-  const loadDictionary = useMemo(() => study && dictionaryLoader(history, study, stars), [history, study, stars]);
+  const loadDictionary = useMemo(() => study && dictionaryLoader(history, study, stars, activity), [history, study, stars, activity]);
   const plan = useMemo(() => study && screen === "picker" && planSession(study, history, activity, stars, Date.now()),
     [study, history, activity, stars, screen]);
 

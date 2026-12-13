@@ -102,6 +102,7 @@ export function studyAddition(term) {
   const written = term.units.flatMap(unit => unit.parts).map(piece => piece.text).join("");
   const item = bySurface.get(written);
   if (!item || term.type === "Proper name") return;
+  if (written === "なきゃ" && term.glossContext !== "obligation") return;
   if (item.base) {
     if (item.base !== term.lemma || term.formation?.role === "stem") return;
     if (item.base === "行く" && term.masteryReading && term.masteryReading !== "いく") return;

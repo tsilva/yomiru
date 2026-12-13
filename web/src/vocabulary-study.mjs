@@ -51,12 +51,12 @@ export const vocabularySortColumns = new Map([
 
 // Start from selection frequency order to keep ties stable across column sorts.
 export function sortVocabularyByColumn(words, { column, direction }, definition = vocabularySortColumns.get(column)) {
-  const { value, compare = english.compare } = definition;
+  const { value, compare = english.compare, compareTies = () => 0 } = definition;
   const multiplier = direction === "descending" ? -1 : 1;
   return words.map(word => ({ word, key: value(word) })).sort((a, b) => {
-    if (a.key == null) return b.key == null ? 0 : 1;
+    if (a.key == null) return b.key == null ? compareTies(a.word, b.word) : 1;
     if (b.key == null) return -1;
-    return multiplier * compare(a.key, b.key);
+    return multiplier * compare(a.key, b.key) || compareTies(a.word, b.word);
   }).map(({ word }) => word);
 }
 

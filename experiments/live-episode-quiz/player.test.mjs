@@ -167,14 +167,16 @@ test("each verb control explains its role and the combined lookup keeps the cont
   media.playTo(2);
   await flush();
   const [whole, stem, ending] = subtitle.children[0].children;
-  for (const [control, expected] of [
-    [stem, ["Ichidan verb · Verb stem", "見る", "見 is the stem of 見る used before ないで."]],
-    [ending, ["Verb ending · Negative request", "Add ないで to the stem 見 to make a negative request.", "don’t do this"]],
-    [whole, ["Ichidan verb · Negative request", "見る", "to look", "見", "Stem", "ないで", "Ending", "don’t look"]],
+  for (const [control, expected, tones] of [
+    [stem, ["Ichidan verb", "Verb stem", "0%", "見", "ないで", "見る", "to look"], ["root", "muted"]],
+    [ending, ["Verb ending", "Negative request", "0%", "見", "ないで", "don’t do this"], ["muted", "ending"]],
+    [whole, ["Ichidan verb", "Negative request", "0%", "見", "ないで", "る", "→", "ないで", "don’t look"], ["root", "ending"]],
   ]) {
     control.click();
     await flush();
-    for (const line of expected) assert.ok(texts(hint).includes(line), line);
+    assert.deepEqual(texts(hint), expected);
+    const word = hint.children[0].children[1].children[0];
+    assert.deepEqual(word.children.map(node => node.dataset.tone), tones);
   }
 });
 
@@ -402,8 +404,15 @@ test("the Quiz switch asks immediately after a phrase and turning it off resumes
   assert.equal(replay.hidden, false);
   assert.equal(start.hidden, true);
   assert.equal(subtitle.textContent, japanese[1].text);
+  assert.equal(panel.children[0].textContent, "What does this line mean?");
+  assert.deepEqual(choices.children.map(choice => choice.attributes.get("aria-keyshortcuts")), ["1", "2", "3", "4"]);
+  for (const guard of [{ repeat: true }, { isComposing: true }, { metaKey: true }]) {
+    document.dispatchEvent(Object.assign(new Event("keydown"), { key: "1", ...guard }));
+    assert.equal(replay.disabled, false);
+  }
   assert.deepEqual(controls, []);
   choices.children.find(choice => texts(choice).includes(translations[1])).click();
+  assert.equal(panel.children[0].textContent, "Correct");
   t.mock.timers.tick(2000);
   await flush();
   assert.equal(media.currentTime, 11.2);
@@ -509,6 +518,8 @@ test("replays the current phrase and advances after showing each answer for two 
     if (i === 1) {
       assert.equal(selected.dataset.result, "wrong");
       assert.match(result.textContent, /^Incorrect/u);
+      assert.equal(panel.children[0].textContent,
+        `You chose ${choices.children.indexOf(selected) + 1}. The answer is ${choices.children.indexOf(answer) + 1}.`);
     }
     assert.equal(replay.disabled, true);
     t.mock.timers.tick(1999);
@@ -598,6 +609,7 @@ test("peeking during a question leaves subtitle and scrubber geometry and the an
   assert.deepEqual(texts(topic), ["は", "wa"]);
   assert.deepEqual(texts(cloudy), ["曇", "くも", "り", "kumori"]);
   captions.bounds = { top: 365, bottom: 406, height: 41 };
+  subtitle.bounds = captions.bounds;
   subtitle.children[0].bounds = { top: 373, left: 200, width: 40 };
   hint.bounds = { width: 100 };
   resize();
@@ -607,11 +619,23 @@ test("peeking during a question leaves subtitle and scrubber geometry and the an
   assert.equal(hint.hidden, false);
   assert.deepEqual(texts(hint), ["Noun", "0%", "mountain"]);
   const ring = hint.children[0].children[0].children[1];
-  assert.equal(ring.title, "0%");
-  assert.equal(ring.attributes.get("aria-label"), "Mastery 0%");
+  assert.equal(ring.title, "Mastery · No score yet");
+  assert.equal(ring.attributes.get("aria-label"), "Mastery 0%, no score yet");
   assert.equal(ring.style.get("--quiz-word-mastery"), "0%");
   assert.equal(hint.style.left, "170px");
-  assert.equal(hint.style.bottom, "134px");
+  assert.equal(hint.style.bottom, "145px");
+  panel.bounds = { top: 210, bottom: 357, height: 147 };
+  resize();
+  assert.equal(hint.dataset.placement, "panel");
+  assert.equal(hint.style.bottom, "300px");
+  assert.equal(panel.style.get("--quiz-panel-offset"), offset);
+  panel.bounds = { top: 38, bottom: 357, height: 319 };
+  // The selected word wraps onto a second line. Keep the whole first line visible.
+  subtitle.bounds = { top: 280, bottom: 406, height: 126 };
+  resize();
+  assert.equal(hint.style.bottom, "230px");
+  assert.equal(hint.style.get("--quiz-hint-room"), "260px");
+  assert.equal(hint.style.left, "170px");
   assert.ok(!captions.children.includes(hint));
   assert.equal(root.style.get("--quiz-caption-floor"), "82px");
   assert.equal(panel.style.get("--quiz-panel-offset"), offset);
@@ -709,7 +733,85 @@ test("proper-name peeks show only the label even when a mastery identity is pres
   assert.equal(name.style.has("--quiz-word-mastery"), false);
 });
 
-test("verb peeks group both spellings and meanings, retain ruby, and split plain kana at the ending", async t => {
+test("the translation expands unique sense groups locally and resets on each peek", async t => {
+  const events = [];
+  const { media, subtitle, hint } = await fixture(t, { dictionary: {
+    analyze: async lines => lines.map(() => ({ parts: [
+      { lemma: "目指す", type: "Godan verb", form: "Plain volitional", glossForm: "volitional",
+        formation: { role: "whole", stem: "目指そ", ending: "う" },
+        units: [{ parts: [{ text: "目指", reading: "めざ" }, { text: "そう" }] }] },
+      { lemma: "か", type: "Particle", glossContext: "question", units: [{ parts: [{ text: "か" }] }] },
+    ] })),
+    hint: async ({ lemma }) => lemma === "か" ? { glosses: ["question", "question"] } : {
+      glosses: ["to aim at", "to try for"], formGloss: "let’s aim for",
+      meaningGroups: [["let’s aim for", "let’s try for"], ["let’s head for", "let’s go toward"], ["let’s try for"]],
+    },
+    recordActivity: type => events.push(type),
+  } });
+  await media.play();
+  media.playTo(2);
+  await flush();
+  const [word, particle] = subtitle.children;
+  word.click();
+  await flush();
+  const [body] = hint.children;
+  const [, spelling, meaning] = body.children;
+  assert.deepEqual(texts(spelling), ["目指", "めざ", "そ", "う", "す", "→", "そ", "+", "う"]);
+  const [toggle, list] = meaning.children;
+  assert.equal(toggle.textContent, "let’s aim for");
+  assert.equal(toggle.type, "button");
+  assert.equal(toggle.attributes.get("aria-controls"), list.id);
+  assert.equal(toggle.attributes.get("aria-expanded"), "false");
+  assert.equal(list.hidden, true);
+  meaning.offsetTop = 90;
+  body.scrollHeight = 450;
+  body.clientHeight = 100;
+  toggle.click();
+  assert.equal(body.tabIndex, 0);
+  assert.equal(body.scrollTop, 90);
+  assert.equal(toggle.attributes.get("aria-expanded"), "true");
+  assert.equal(list.hidden, false);
+  assert.deepEqual(texts(list), ["let’s try for", "let’s head for · let’s go toward"]);
+  toggle.click();
+  assert.equal(body.scrollTop, 0);
+  assert.equal(list.hidden, true);
+  toggle.click();
+  assert.equal(events.filter(type => type === "peek").length, 1);
+  assert.ok(media.paused);
+  particle.click();
+  await flush();
+  assert.equal(body.children.at(-1).children.length, 0);
+  word.click();
+  await flush();
+  assert.equal(body.children.at(-1).children[1].hidden, true);
+});
+
+test("formulas preserve ichidan endings and account for irregular readings", async t => {
+  const cases = [
+    ["Ichidan verb", "見る", "見よ", "う", "見", "み", ["る", "→", "よう"]],
+    ["Irregular verb", "来る", "来", "た", "来", "き", ["くる", "→", "き", "+", "た"]],
+    ["Suru verb", "勉強する", "勉強しよ", "う", "勉強", "べんきょう", ["する", "→", "し", "+", "よう"]],
+    ["Godan verb", "書く", "書け", "", "書", "か", ["く", "→", "け"]],
+  ];
+  const parts = cases.map(([type, lemma, stem, ending, text, reading]) => ({
+    type, lemma, formation: { role: "whole", stem, ending },
+    units: [{ parts: [{ text, reading }, { text: stem.slice(text.length) + ending }] }],
+  }));
+  const { media, subtitle, hint } = await fixture(t, { dictionary: {
+    analyze: async lines => lines.map(() => ({ parts })), hint: async () => ({ glosses: ["test"] }),
+  } });
+  media.playTo(2);
+  await flush();
+  for (const [i, row] of cases.entries()) {
+    subtitle.children[i].click();
+    await flush();
+    const [surface, formula] = hint.children[0].children[1].children;
+    assert.equal(texts(surface)[1], row[5]);
+    assert.deepEqual(texts(formula), row[6]);
+  }
+});
+
+test("verb peeks retain ruby and match the changed kana and ending to the formula", async t => {
   const { media, subtitle, hint, resize } = await fixture(t, { dictionary: {
     analyze: async lines => lines.map(() => ({ parts: [{
       lemma: "曇る", type: "Godan verb", form: "Plain past", glossForm: "past",
@@ -727,27 +829,34 @@ test("verb peeks group both spellings and meanings, retain ruby, and split plain
   await flush();
   const [word] = subtitle.children;
   word.bounds = { left: 620, top: 23, bottom: 55, width: 65 };
+  subtitle.bounds = { top: 15, bottom: 119, height: 104 };
   hint.bounds = { width: 150 };
   hint.children[0].scrollHeight = 86;
   word.click();
   await flush();
-  const [header, dictionary, conjugation] = hint.children[0].children;
-  assert.deepEqual(texts(header), ["Godan verb · Plain past (た-form)", "64%"]);
+  const [header, spelling, meaning] = hint.children[0].children;
+  assert.deepEqual(texts(header), ["Godan verb", "Plain past (た-form)", "64%"]);
   assert.equal(header.children[1].attributes.get("aria-label"), "Mastery 64%");
-  assert.deepEqual(texts(dictionary), ["Dictionary form", "曇", "くも", "る", "to cloud over, to become overcast, to fog up"]);
-  assert.equal(dictionary.children[1].lang, "ja");
-  const [spelling, meaning] = conjugation.children;
   assert.equal(spelling.lang, "ja");
-  assert.deepEqual(spelling.children.map(texts), [["曇", "くも", "っ", "Stem"], ["た", "Ending"]]);
+  const [surface, formula] = spelling.children;
+  assert.deepEqual(texts(surface), ["曇", "くも", "っ", "た"]);
+  assert.deepEqual(texts(formula), ["る", "→", "っ", "+", "た"]);
+  assert.deepEqual(surface.children.map(piece => piece.dataset.tone), ["root", "change", "ending"]);
+  assert.deepEqual(formula.children.map(piece => piece.dataset.tone), ["removed", undefined, "change", undefined, "ending"]);
   assert.deepEqual(texts(meaning), ["clouded over"]);
-  assert.deepEqual(hint.children[0].children.map(node => node.className),
-    ["live-quiz-hint-header", "live-quiz-hint-dictionary", "live-quiz-hint-conjugation"]);
+  assert.equal(meaning.children.length, 0);
   assert.equal(hint.dataset.placement, "below");
   assert.equal(hint.style.left, "542px");
-  assert.equal(hint.style.top, "62px");
+  assert.equal(hint.style.top, "129px");
   word.bounds = { ...word.bounds, top: 230, bottom: 262 };
+  subtitle.bounds = { top: 205, bottom: 269, height: 64 };
   resize();
   assert.equal(hint.dataset.placement, "above");
+  assert.equal(hint.style.bottom, "305px");
+  // In a very short window, favor keeping the selected word visible.
+  subtitle.bounds = { top: 12, bottom: 485, height: 473 };
+  resize();
+  assert.equal(hint.style.bottom, "280px");
 });
 
 test("conjugated spelling keeps intact ruby when the reading crosses the split", async t => {
@@ -763,8 +872,9 @@ test("conjugated spelling keeps intact ruby when the reading crosses the split",
   await flush();
   subtitle.children[0].click();
   await flush();
-  const [, , conjugation] = hint.children[0].children;
-  assert.deepEqual(texts(conjugation), ["運動", "うんどう", "した", "exercised"]);
+  const [, spelling, meaning] = hint.children[0].children;
+  assert.deepEqual(texts(spelling.children[0]), ["運動", "うんどう", "した"]);
+  assert.deepEqual(texts(meaning), ["exercised"]);
 });
 
 test("Ground truth switches a paused cue instantly and falls back without playback indicators", async t => {
@@ -883,6 +993,8 @@ test("reviewed shared connectors have separate underline and whole-phrase contro
   assert.equal(verb.attributes.get("aria-label"), "咲いて");
   assert.equal(overlap.attributes.get("aria-label"), "ても");
   assert.equal(overlap.className, "live-quiz-overlap");
+  assert.equal(overlap.style.get("--quiz-overlap-lane"), 1);
+  assert.equal(subtitle.style.get("--quiz-overlap-lanes"), 1);
   assert.deepEqual(subtitle.children.flatMap(texts), ["庭", "で", "咲いて", "も"]);
   whole.click();
   assert.ok(texts(hint).includes("even if it blooms"));
@@ -890,6 +1002,34 @@ test("reviewed shared connectors have separate underline and whole-phrase contro
   overlap.click();
   await flush();
   assert.deepEqual(calls.map(call => [call.lemma, call.context.surface]), [["咲く", "咲いて"], ["ても", "ても"]]);
+});
+
+test("reviewed ranges without a competing underline use the primary row", async t => {
+  const { referenceTools } = await import("./netflix-reference.mjs");
+  const cue = { ...japanese[0], text: "庭に落葉がある" };
+  const { media, subtitle, toolbarControls } = await fixture(t, {
+    japaneseCues: [cue],
+    quizToolbar: { iconUrl: "fox", onToggle() {} },
+    dictionary: {
+      mountReferenceMode: referenceTools([{ ...cue, spans: [
+        { start: 0, end: 1, lemma: "庭" }, { start: 2, end: 3, lemma: "落" },
+        { start: 5, end: 7, lemma: "ある" },
+      ] }]),
+      analyze: async lines => lines.map(() => ({ parts: [
+        { units: [{ parts: [{ text: "庭に" }] }] },
+        { units: [{ parts: [{ text: "落葉", reading: "らくよう" }], romaji: "rakuyou" }] },
+        { units: [{ parts: [{ text: "がある" }] }] },
+      ] })),
+    },
+  });
+  media.currentTime = 2;
+  await flush();
+  toolbarControls.children[1].children.find(node => node.textContent === "Ground truth").click();
+  const overlap = subtitle.children.at(-1);
+  assert.equal(overlap.attributes.get("aria-label"), "落");
+  assert.equal(overlap.style.get("--quiz-overlap-lane"), 0);
+  assert.equal(subtitle.style.get("--quiz-overlap-lanes"), 0);
+  assert.ok(texts(subtitle).includes("らくよう"));
 });
 
 test("peeking during a Netflix question records an assisted outcome once without dialogue", async t => {
@@ -920,4 +1060,95 @@ test("peeking during a Netflix question records an assisted outcome once without
   assert.equal(outcomes[0][0], "assistedCorrect");
   assert.deepEqual(outcomes[0][1].map(term => term.word), ["山"]);
   assert.ok(!JSON.stringify(outcomes).includes(translations[0]));
+});
+
+test("lookup separates usage, readings and word parts and preserves a recorded zero", async t => {
+  const part = (lemma, type, extra) => ({ lemma, type, units: [{ parts: [{ text: lemma }] }], ...extra });
+  const { media, subtitle, hint } = await fixture(t, { dictionary: {
+    analyze: async lines => lines.map(() => ({ parts: [
+      part("山", "Noun", { masteryReading: "さん" }),
+      part("は", "Particle", { glossContext: "topic" }),
+      part("曇り", "Compound"),
+    ] })),
+    hint: async ({ lemma }) => lemma === "山" ? { glosses: ["mountain", "mountain", "peak"], lookupReading: "やま", mastery: 0 }
+      : lemma === "は" ? { glosses: ["as for… (marks the topic or a contrast)"] }
+      : { componentGlosses: [{ written: "曇", gloss: "cloud" }] },
+  } });
+  media.playTo(2);
+  await flush();
+  const [noun, particle, compound] = subtitle.children;
+  noun.click();
+  await flush();
+  assert.deepEqual(texts(hint), ["Noun", "Dictionary reading ", "やま", "0%", "mountain", "peak"]);
+  assert.equal(hint.children[0].children[0].children[1].title, "Mastery 0%");
+  const [toggle, alternatives] = hint.children[0].children.at(-1).children;
+  assert.equal(alternatives.hidden, true);
+  toggle.click();
+  assert.equal(alternatives.hidden, false);
+  assert.deepEqual(texts(alternatives), ["peak"]);
+  particle.click();
+  await flush();
+  assert.deepEqual(texts(hint), ["Particle", "0%", "as for…", "marks the topic or a contrast"]);
+  compound.click();
+  await flush();
+  assert.deepEqual(texts(hint), ["Compound", "0%", "Word parts", "曇", "cloud"]);
+});
+
+test("lookup distinguishes loading, a missing entry and a failed request, ignoring stale replies", async t => {
+  let finish;
+  const { media, subtitle, hint } = await fixture(t, { dictionary: {
+    analyze: async lines => lines.map(() => ({ parts: ["山", "は", "曇り"].map(lemma =>
+      ({ lemma, units: [{ parts: [{ text: lemma }] }] })) })),
+    hint: async ({ lemma }) => {
+      if (lemma === "山") return new Promise(resolve => { finish = resolve; });
+      if (lemma === "は") return { glosses: [] };
+      throw new Error("offline");
+    },
+  } });
+  media.playTo(2);
+  await flush();
+  const [pending, missing, failed] = subtitle.children;
+  pending.click();
+  assert.equal(texts(hint).at(-1), "Looking up…");
+  missing.click();
+  await flush();
+  assert.equal(texts(hint).at(-1), "No dictionary entry found.");
+  failed.click();
+  await flush();
+  finish({ glosses: ["mountain"] });
+  await flush();
+  assert.equal(texts(hint).at(-1), "Lookup failed. Reopen to retry.");
+});
+
+test("Ground truth presents the selected negative form without rerunning the live hint", async t => {
+  const { referenceTools } = await import("./netflix-reference.mjs");
+  const cue = { ...japanese[0], text: "届かない" };
+  const lookup = { start: 0, end: 4, lemma: "届く", reference: {
+    dictionaryReading: "とどく", surfaceReading: "とどかない", parts: [{ text: "届", reading: "とど" }, { text: "かない" }],
+    glosses: ["to arrive"], type: "Godan verb", form: "Plain negative", meaning: "will not arrive",
+  } };
+  let queries = 0;
+  const { media, subtitle, toolbarControls, hint } = await fixture(t, {
+    japaneseCues: [cue], quizToolbar: { iconUrl: "fox", onToggle() {} },
+    dictionary: {
+      mountReferenceMode: referenceTools([{ ...cue, spans: [lookup] }]),
+      analyze: async () => [{ parts: [{ lemma: "届く", units: [{ parts: [{ text: cue.text }] }] }] }],
+      hint: async () => { queries++; return { glosses: ["live"] }; },
+    },
+  });
+  media.currentTime = 2;
+  await flush();
+  const toggle = toolbarControls.children[1].children.find(node => node.textContent === "Ground truth");
+  toggle.click();
+  assert.ok(texts(subtitle).includes("todokanai"));
+  subtitle.children[0].click();
+  await flush();
+  assert.equal(queries, 0);
+  for (const text of ["Plain negative", "will not arrive"]) assert.ok(texts(hint).includes(text));
+  assert.ok(!texts(hint).includes("to arrive"));
+  toggle.click();
+  subtitle.children[0].click();
+  await flush();
+  assert.equal(queries, 1);
+  assert.ok(texts(hint).includes("live"));
 });

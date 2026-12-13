@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { DialogClose } from "./DialogClose.jsx";
+import { alignedRuby } from "../lib/furigana.mjs";
 import { formLabels } from "../lib/study-forms.mjs";
 import { studyMastery } from "./study-session.mjs";
 import { shufflePracticeItems } from "./vocabulary-practice.mjs";
@@ -9,9 +10,8 @@ import "./study-session.css";
 
 function Japanese({ card }) {
   return <span className="study__japanese" lang="ja">
-    {card.kana !== card.written && <small>{card.kana}</small>}
-    {card.written}
-    <small lang="ja-Latn">{card.romaji}</small>
+    {alignedRuby(card.written, card.readingKey).map(({ text, reading }, index) =>
+      reading ? <ruby key={index}>{text}<rt>{reading}</rt></ruby> : text)}
   </span>;
 }
 
@@ -80,14 +80,14 @@ export function StudySession({ plan, onClose, stars, onToggleStar, starError }) 
   async function answer(choice) {
     if (locked.current || !card || feedback) return;
     locked.current = true;
-    const right = choice?.id === card.id;
+    const right = choice.id === card.id;
     const at = Date.now();
     setSaving(true);
     setError("");
     try {
       const result = !retry && await saveDictionaryAnswer(card, {
         shownAt: shown.current, at, direction: item.direction,
-        correct: right, choices: item.choices.length, assisted: !choice,
+        correct: right, choices: item.choices.length,
       });
       if (!retry && !result) setError("Progress changed in another tab. This answer was not saved.");
       if (!retry && right) setCorrect(value => value + 1);
@@ -157,7 +157,7 @@ export function StudySession({ plan, onClose, stars, onToggleStar, starError }) 
           <Mastery {...mastery} />
           <div className="sr-only" role="status">
             {feedback && <>
-              {feedback.right ? "Correct" : feedback.choice ? "Incorrect" : "Answer revealed"}.{" "}
+              {feedback.right ? "Correct" : "Incorrect"}.{" "}
               <span lang="ja">{card.written}</span> · {card.meaning}{root && ` · ${root.written} (${formLabels[card.form]})`}.{" "}
             </>}
             Mastery {mastery.score}%
@@ -165,9 +165,10 @@ export function StudySession({ plan, onClose, stars, onToggleStar, starError }) 
         </>}
         {(error || starError) && <p role="alert">{error || "Couldn’t save stars in this browser."}</p>}
       </section>
-      {card && !feedback ? <button className="study__reveal" disabled={saving} onClick={() => void answer(null)}>Show answer</button>
-        : <button className="study__next" onClick={advance} autoFocus={Boolean(feedback)}>
+      <div className="study__actions">
+        {(!card || feedback) && <button className="study__next" onClick={advance} autoFocus={Boolean(feedback)}>
           {!item ? "Done" : introduce ? "Start questions" : "Continue"}</button>}
+      </div>
     </div>
   </dialog>;
 }

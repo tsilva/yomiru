@@ -307,6 +307,8 @@ body:has(.vocabulary-browser[open]) { overflow: hidden; }
 }
 @media (max-width: 480px) {
   .vocabulary-browser { --gutter: 12px; }
+  .dictionary-tools > .dictionary-select { flex-basis: 120px; }
+  .dictionary-order { flex-basis: 182px; }
   .dictionary-entry { --indent: 48px; }
   .dictionary-entry summary { grid-template-columns: 1fr 12px; gap: 4px; }
   .dictionary-word, .dictionary-meaning, .dictionary-type, .dictionary-progress { grid-row: auto; grid-column: 1; }

@@ -136,6 +136,20 @@ class LookupDatasetTest(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, "Unreviewed lookup spans"):
                 dataset.build(frozen, packets, archive, output, require_complete=True)
+            # Only the development adjudicator gets the original disputed pairs.
+            self.assertFalse((built / "development-evidence.json").exists())
+            write_json(path, pack | {"partition": "development"})
+            (packets / "two.tsv").write_text("1.1\tやま\t123.2/やま\n", encoding="utf-8")
+            dev_path, meta = dataset.build(frozen, packets, archive, output)
+            evidence = dataset.checked(
+                dev_path / "development-evidence.json", meta["developmentEvidenceSha256"]
+            )
+            votes = evidence["1:0:1"]["votes"]
+            self.assertEqual(
+                [v["pairs"] for v in votes], [[["123.1", "やま"]], [["123.2", "やま"]]]
+            )
+            write_json(path, pack)
+            (packets / "two.tsv").write_text("1.1\tやま\t123.1/やま\n", encoding="utf-8")
             # A cue can be reviewed in parts when each packet owns different lookup boundaries.
             second = {"lemma": "道", "text": "道", "start": 1, "end": 2}
             pair = [

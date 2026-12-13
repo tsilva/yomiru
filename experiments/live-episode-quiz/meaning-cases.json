@@ -1,4 +1,9 @@
 [
+  {"group":"verb-formation","text":"次の大会で優勝を目指そう","target":"目指そう","expect":"^let’s aim for$"},
+  {"group":"verb-formation","text":"少し勉強してみよう","target":"勉強してみよう","expect":"^let’s try studying"},
+  {"group":"verb-endings","text":"食べてみよう","target":"てみよう","expect":"^let’s try"},
+  {"group":"verb-formation","text":"昨日は運動した","target":"運動した","expect":"^exercised"},
+  {"group":"verb-formation","text":"花を観察した","target":"観察した","expect":"^observed"},
   {"group":"verb-endings","text":"走らないでー！","target":"走らないで","expect":"^don’t run"},
   {"group":"verb-endings","text":"走らないでー！","target":"ないで","expect":"^don’t"},
   {"group":"verb-endings","text":"食べないで出かけた","target":"食べないで","expect":"^without eating"},
@@ -57,7 +62,7 @@
   {"group":"controls","text":"新しい靴も欲しい","target":"も","expect":"also|too"},
   {"group":"controls","text":"明日は休日だよね","target":"だよね","expect":"right"},
   {"group":"controls","text":"明日は休日だよね","target":"ね","expect":"right|agreement"},
-  {"group":"controls","text":"赤い糸を買ってみた","target":"てみた","expect":"try"},
+  {"group":"controls","text":"赤い糸を買ってみた","target":"てみた","expect":"^tried doing this$"},
   {"group":"controls","text":"港まで歩く","target":"歩く","expect":"walk"},
   {"group":"controls","text":"戸棚に猫がいる","target":"いる","expect":"to be"},
   {"group":"controls","text":"机を運んだよね","target":"運んだ","expect":"carri|carry|transport"},

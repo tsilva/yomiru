@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { gzip } from "node:zlib";
 import { toRomaji } from "wanakana";
 import { dictionaryAsset } from "../lib/jmdict-catalog.mjs";
+import { addDictionaryFrequencies } from "./dictionary-frequency.mjs";
 
 const version = "3.6.2%2B20261208010459";
 const archiveUrl = `https://github.com/scriptin/jmdict-simplified/releases/download/${version}/jmdict-eng-${version}.json.tgz`;
@@ -102,17 +103,24 @@ async function buildCatalog() {
     tar.on("close", code => code === 0 ? resolve() : reject(new Error("Could not unpack the pinned JMdict archive.")));
   });
   const rows = [];
+  const commonKanaRows = [];
   const parse = async () => {
     const lines = createInterface({ input: tar.stdout, crlfDelay: Infinity });
     for await (const line of lines) {
       if (!line.startsWith('{"id":')) continue;
-      for (const row of dictionaryRows(JSON.parse(line.replace(/[,\]]$/u, "")))) rows.push(row);
+      const entry = JSON.parse(line.replace(/[,\]]$/u, ""));
+      const commonKana = entry.kanji.length ? [] : entry.kana.filter(kana => kana.common).map(kana => kana.text);
+      for (const row of dictionaryRows(entry)) {
+        rows.push(row);
+        if (commonKana.includes(row[1])) commonKanaRows.push(row);
+      }
     }
   };
   const finished = Promise.all([complete, parse()]);
   tar.stdin.end(data);
   await finished;
   if (rows.length < 200_000) throw new Error("JMdict catalog is incomplete.");
+  await addDictionaryFrequencies(rows, commonKanaRows);
   return compress(JSON.stringify(rows));
 }
 
