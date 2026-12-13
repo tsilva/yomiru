@@ -150,7 +150,7 @@ export function PracticeLauncher({ onOpenChange }) {
       {screen === "study" && <StudySession plan={session} stars={stars} onToggleStar={toggleStar}
         starError={starError} onClose={closeScreen} />}
       {screen === "dictionary" && <VocabularyBrowser loadDictionary={loadDictionary}
-        history={history} historyError={historyError} stars={stars} study={study} activity={activity} lookup={lookup}
+        history={history} historyError={historyError} stars={stars} study={study} activity={activity}
         onToggleStar={toggleStar} starError={starError} columnSort={columnSort} onColumnSort={setColumnSort}
         onClose={closeScreen} />}
     </Suspense>

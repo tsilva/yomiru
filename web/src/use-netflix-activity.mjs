@@ -71,16 +71,3 @@ export function lookupDictionaryWord(browser, query, signal) {
     browser.postMessage({ channel: activityChannel, type: "lookup", id, word: query }, location.origin);
   });
 }
-
-export function useDictionaryLookup(query, enabled) {
-  const [results, setResults] = useState(null);
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    void lookupDictionaryWord(window, query, controller.signal).then(entries => {
-      if (!controller.signal.aborted) setResults({ query, entries });
-    });
-    return () => controller.abort();
-  }, [query, enabled]);
-  return enabled && results?.query === query ? results.entries : null;
-}

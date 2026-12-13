@@ -160,7 +160,7 @@ export function dictionaryLoader(history, study = new Map(), stars = new Map()) 
     if (word.word) entries.set(id, { ...word, root: word.root ?? id });
   }
   const dictionary = [...entries.values()];
-  return async ({ ids, query = "", category, offset = 0, sort = "japanese", direction = "ascending" }, signal) => {
+  const load = async ({ ids, query = "", category, offset = 0, sort = "japanese", direction = "ascending" }, signal) => {
     signal.throwIfAborted();
     if (ids) return { words: ids.flatMap(id => entries.has(id) ? [entries.get(id)] : []), nextOffset: null };
     const definition = sort === "subcategory" ? { value: word => formLabels[word.form] ?? verbGroupLabels[word.verbGroup] } : undefined;
@@ -168,4 +168,6 @@ export function dictionaryLoader(history, study = new Map(), stars = new Map()) 
     const end = offset + vocabularyPageSize;
     return { words: result.slice(offset, end), nextOffset: end < result.length ? end : null };
   };
+  load.entries = dictionary;
+  return load;
 }

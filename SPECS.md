@@ -158,12 +158,15 @@ Yomiru origin so Chrome can reuse scores saved before the transition.
 
 Offer a personalized Practice session and searchable vocabulary browser on
 the site. Keep scores and stars from retired sample sessions accessible in
-the dictionary.
+the dictionary. In **All words**, browse and search the full English
+JMdict catalog. Apply category filters to both browsing and search, and
+show JMdict verb classes when available. Classify saved and starred entries
+by their dictionary identity and retain their personal activity and progress.
 Practice works with a shared starter vocabulary before the first Netflix
-session. Use the extension's local JMdict entries and distinguish them from
-Yomiru's curated additions. Promote only standalone forms and expressions
-verified against development references. Keep private dialogue, annotations
-and held-out material out of the shared dictionary.
+session. Distinguish JMdict entries from Yomiru's curated additions. Promote
+only standalone forms and expressions verified against development references.
+Keep private dialogue, annotations and held-out material out of the shared
+dictionary.
 
 Prioritize due reviews, missed questions, starred words, lookups, challenging
 quiz material and repeated encounters. Introduce related forms together and

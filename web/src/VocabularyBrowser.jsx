@@ -1,7 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toRomaji } from "wanakana";
 import { DialogClose } from "./DialogClose.jsx";
-import { verbGroupLabels } from "./conjugation-guides.mjs";
 import { masteryAt, nextPracticeReviewAt } from "./vocabulary-practice.mjs";
 import { orderVocabularyByMastery, orderVocabularyByNextReview } from "./vocabulary-mastery.mjs";
 import {
@@ -11,20 +10,22 @@ import {
 import { verbFamilies } from "./study-dictionary.mjs";
 import { loadDictionaryEntries } from "./dictionary-stars.mjs";
 import { formLabels } from "../lib/study-forms.mjs";
-import { useDictionaryLookup } from "./use-netflix-activity.mjs";
+import { openDictionary } from "./dictionary-client.mjs";
+import { dictionaryVerbType, verbTypeColumn } from "./dictionary-catalog.mjs";
+import { jmdictLicense } from "../lib/jmdict-catalog.mjs";
 import { withSpellings } from "./practice-identities.mjs";
 import "./vocabulary-browser.css";
 
 const empty = [];
 const defaultSort = { column: "japanese", direction: "ascending" };
-const verbType = word => formLabels[word.form] ?? verbGroupLabels[word.verbGroup];
+
 const activityColumns = new Map([
   ["exposures", { label: "Exposures", value: word => word.exposures, compare: (a, b) => a - b }],
   ["peeks", { label: "Lookups", value: word => word.peeks, compare: (a, b) => a - b }],
 ]);
 const browserColumns = new Map([
   ...[...vocabularyColumns].filter(([column]) => column !== "frequency"),
-  ["subcategory", { label: "Verb type", value: verbType }],
+  ["subcategory", verbTypeColumn],
   ["mastery", { label: "Mastery" }],
   ["next-review", { label: "Next review" }],
 ]);
@@ -92,7 +93,8 @@ function EntryDetails({ word, meanings, family, mastery, dueAt, watching }) {
       </ul>
     </>}
     <div className="dictionary-facts">
-      <span>{word.source || (watching ? "Netflix subtitles" : "Practice history")}</span>
+      {word.source === "JMdict" ? <a href={jmdictLicense} target="_blank" rel="noreferrer">JMdict / EDRDG</a>
+        : <span>{word.source || (watching ? "Netflix subtitles" : "Practice history")}</span>}
       {mastery === null && (!watching || word.source) && <span>Not practiced</span>}
       {dueAt === null && mastery !== null && <span>No review scheduled</span>}
       {dueAt > 0 && <span>Review · {reviewDateTime.format(dueAt)}</span>}
@@ -105,7 +107,7 @@ const VocabularyRow = memo(function VocabularyRow({ word, starred, onToggleStar,
   mastery, dueAt, now, activity, watching, family }) {
   const [shortMeaning, ...otherMeanings] = vocabularyMeanings(word);
   const category = watching ? word.type : vocabularyCategory(word.pos);
-  const subtype = !watching && verbType(word);
+  const subtype = !watching && dictionaryVerbType(word);
   return <li className="dictionary-entry">
     {(!watching || word.source) &&
       <button type="button" className="dictionary-star" aria-label={`Star ${word.word}`}
@@ -145,7 +147,7 @@ const VocabularyRow = memo(function VocabularyRow({ word, starred, onToggleStar,
 
 export function VocabularyBrowser({
   loadDictionary, history, historyError, stars, onToggleStar, starError, columnSort, onColumnSort, onClose,
-  activity, study, lookup,
+  activity, study,
 }) {
   const dialogRef = useRef(null);
   const searchRef = useRef(null);
@@ -159,7 +161,8 @@ export function VocabularyBrowser({
   const starredOnly = view === "starred";
   const watching = view === "netflix";
   const [settledQuery, setSettledQuery] = useState("");
-  const matches = useDictionaryLookup(settledQuery, lookup && view === "all" && !category);
+  const [catalog] = useState(openDictionary);
+  useEffect(() => catalog.close, [catalog]);
   const [result, setResult] = useState(null);
   const [page, setPage] = useState(null);
   const [retry, setRetry] = useState(0);
@@ -193,23 +196,10 @@ export function VocabularyBrowser({
     return sortVocabularyByColumn(filterVocabulary(watchingRows, settledQuery), activeSort, definition);
   }, [watching, watchingRows, settledQuery, activeSort, scores]);
   const current = useMemo(() => {
-    if (!watching) {
-      if (result?.key !== pageKey) return null;
-      if (!matches?.length) return result;
-      const byId = new Map(result.words.map(word => [word.id, word]));
-      const exact = [];
-      for (const entry of matches) {
-        const existing = byId.get(entry.id);
-        if (existing?.source) continue;
-        exact.push(withSpellings({ ...entry, root: entry.id, fromLookup: true, source: "JMdict",
-          forms: [], romaji: toRomaji(entry.reading) }, existing?.word, ...(existing?.aliases ?? [])));
-        byId.delete(entry.id);
-      }
-      return { ...result, words: [...exact, ...byId.values()] };
-    }
+    if (!watching) return result?.key === pageKey ? result : null;
     const end = offset + vocabularyPageSize;
     return { offset, words: watchingWords.slice(0, end), nextOffset: end < watchingWords.length ? end : null };
-  }, [watching, watchingWords, result, pageKey, offset, matches]);
+  }, [watching, watchingWords, result, pageKey, offset]);
   const error = current?.error;
   const loading = current?.offset !== offset;
   const emptyView = (starredOnly && !stars.size) || (watching && !activity?.size);
@@ -249,11 +239,12 @@ export function VocabularyBrowser({
     if (watching) return;
     const controller = new AbortController();
     const { signal } = controller;
+    const search = (request, signal) => catalog.load(request, signal, loadDictionary.entries);
     async function load() {
       const personalSort = practiceOrder.has(activeSort.column);
       if (requestedStars || (personalSort && !offset)) {
         const preferredIds = requestedStars ? requestedStars.values() : priority;
-        const entries = await loadDictionaryEntries(preferredIds, loadDictionary, signal);
+        const entries = await loadDictionaryEntries(preferredIds, (request, signal) => search({ ...request, category }, signal), signal);
         const words = filterVocabulary(sortVocabularyByColumn(entries, defaultSort), settledQuery, category);
         if (!personalSort) return {
           words: sortVocabularyByColumn(words, activeSort, browserColumns.get(activeSort.column)), nextOffset: null,
@@ -264,12 +255,12 @@ export function VocabularyBrowser({
           const seen = new Set(first.map(word => word.id));
           return { words: [...first, ...words.filter(word => !seen.has(word.id))], nextOffset: null };
         }
-        const rest = await loadDictionary({ query: settledQuery, category,
+        const rest = await search({ query: settledQuery, category,
           sort: defaultSort.column, direction: defaultSort.direction }, signal);
         return { words: [...first, ...rest.words], nextOffset: rest.nextOffset };
       }
       const { column, direction } = personalSort ? defaultSort : activeSort;
-      return loadDictionary({ query: settledQuery, category, offset, sort: column, direction }, signal);
+      return search({ query: settledQuery, category, offset, sort: column, direction }, signal);
     }
     void load().then(({ words, nextOffset }) => {
       if (!signal.aborted) setResult(previous => {
@@ -286,7 +277,7 @@ export function VocabularyBrowser({
         words: previous?.key === pageKey ? previous.words : empty }));
     });
     return () => controller.abort();
-  }, [loadDictionary, pageKey, settledQuery, category, offset, activeSort, priority, requestedStars, watching]);
+  }, [catalog, loadDictionary, pageKey, settledQuery, category, offset, activeSort, priority, requestedStars, watching]);
   useEffect(() => {
     if (!dates.size) return;
     const timer = setInterval(() => setNow(Date.now()), 15_000);

@@ -2,6 +2,7 @@ export const verbGroupLabels = {
   godan: "Godan",
   ichidan: "Ichidan",
   irregular: "Irregular",
+  classical: "Classical",
 };
 
 function rules(use, godan, ichidan, irregular) {

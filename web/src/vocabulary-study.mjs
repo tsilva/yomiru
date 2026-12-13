@@ -83,10 +83,10 @@ function glossPrefix(term) {
 function searchableWord(word) {
   let text = searchableWords.get(word);
   if (!text) {
-    const forms = [...word.forms, ...(word.formReadings ?? [])];
+    const forms = [...(word.forms ?? []), ...(word.formReadings ?? [])];
     text = {
       japanese: searchText([word.word, word.reading, word.romaji, ...(word.aliases || []), ...forms].join(" ")),
-      glosses: searchText([...word.meanings].join(" ")),
+      glosses: searchText([...(word.searchMeanings?.length ? word.searchMeanings : word.meanings)].join(" ")),
     };
     searchableWords.set(word, text);
   }
@@ -96,7 +96,7 @@ function searchableWord(word) {
 function searchableFormRomaji(word) {
   let text = romanizedForms.get(word);
   if (text === undefined) {
-    const forms = [...word.forms, ...(word.formReadings ?? [])];
+    const forms = [word.romaji ? "" : word.reading, ...(word.forms ?? []), ...(word.formReadings ?? [])].filter(Boolean);
     const kana = forms.map(form => form.normalize("NFKC"))
       .filter(form => /^[ぁ-ゖァ-ヺー]+$/u.test(form));
     text = searchText(toRomaji(kana.join(" ")));
@@ -111,7 +111,8 @@ export function filterVocabulary(words, query, category = "") {
   }));
   if (!terms.length && !category) return words;
   return words.filter(word => {
-    if (category && vocabularyCategory(word.pos) !== category) return false;
+    if (category && vocabularyCategory(word.pos) !== category
+      && !word.parts?.some(pos => vocabularyCategory(pos) === category)) return false;
     if (!terms.length) return true;
     const { japanese, glosses } = searchableWord(word);
     return terms.every(({ text, gloss, canMatchRomaji }) => {

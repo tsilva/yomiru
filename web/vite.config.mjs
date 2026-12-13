@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { jmdictCatalog } from "./scripts/jmdict-catalog.mjs";
 import { createNetflixChatHandler } from "./api/netflix-chat.mjs";
 
 const netflixTutor = {
@@ -32,5 +33,5 @@ export default defineConfig({
       clientFiles: ["./src/main.jsx"],
     },
   },
-  plugins: [netflixTutor, react()],
+  plugins: [netflixTutor, jmdictCatalog(), react()],
 });
