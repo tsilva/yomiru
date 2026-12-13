@@ -65,8 +65,10 @@ export function practiceCards(words) {
 
 export function masteryAt(word, now) {
   if (!word?.halfLife) return 0;
-  const lag = Math.max(0, now - word.updatedAt) + retentionHorizon;
-  return 100 * 2 ** (-lag / (day * word.halfLife));
+  const age = Math.max(0, now - word.updatedAt);
+  // Only a proven long-term recall can fill the ring. It still fades between reviews.
+  const lag = age + (word.verified ? 0 : retentionHorizon);
+  return Math.min(word.verified ? 100 : 99, 100 * 2 ** (-lag / (day * word.halfLife)));
 }
 
 export function selectionPracticeStats(cards, progress, now, byId, selection) {
@@ -135,7 +137,7 @@ export function recallReviewDue(card, word, now) {
 
 export const wasIntroduced = word => Boolean(word && (word.lastAppearanceId || word.lastSeenAt != null
   || word.reviewContext || word.halfLife));
-export const wasMastered = word => word?.stage === masteryStage;
+export const wasMastered = word => word?.verified === true;
 
 export function wasTaughtOrRecalled(card, word) {
   return Boolean(word && !definitionChanged(card, word)
@@ -177,7 +179,7 @@ export function presentPracticeCard(card, word, appearanceId, shownAt) {
   };
 }
 
-export function gradePracticeCard(word, event, { correct, choices, spaced, review, at }) {
+export function gradePracticeCard(word, event, { correct, choices, spaced, review, at, direction }) {
   if (word.lastAppearanceId !== event.id || !spaced || !(choices >= 2)) return word;
   const updatedAt = Math.max(at, word.updatedAt);
   if (!review || (event.previouslyPresented && !word.halfLife && !word.reviewContext)) {
@@ -190,18 +192,20 @@ export function gradePracticeCard(word, event, { correct, choices, spaced, revie
   }
   if (!event.due) return word;
   const qualifies = event.elapsed >= qualifyingGap(word.stage);
-  const checks = qualifies ? [...word.checks, { correct, elapsed: event.elapsed }].slice(-5) : word.checks;
+  const checks = qualifies ? [...word.checks, { correct, elapsed: event.elapsed, direction }].slice(-5) : word.checks;
   if (!correct) {
     // Apply the lapse to the existing curve without refreshing it as a success.
     const reviewGap = Math.max(qualifyingGap(0), qualifyingGap(word.stage) / 2);
-    return { ...word, checks, halfLife: Math.max(.25, word.halfLife * .65),
+    return { ...word, verified: false, checks, halfLife: Math.max(.25, word.halfLife * .65),
       reviewGap, dueAt: updatedAt + reviewGap };
   }
   const proven = qualifies && checks.length === 5 && checks.filter(check => check.correct).length >= 4
     && checks.some(check => check.correct && check.elapsed >= 30 * day);
   const stage = proven ? masteryStage : qualifies && word.stage < 4 ? word.stage + 1 : word.stage;
   const reviewGap = qualifyingGap(stage);
-  const scheduled = { ...word, stage, checks, reviewGap, dueAt: updatedAt + reviewGap };
+  const verified = proven && event.elapsed >= qualifyingGap(masteryStage)
+    && ["english", "japanese"].every(side => checks.some(check => check.correct && check.direction === side));
+  const scheduled = { ...word, stage, checks, verified, reviewGap, dueAt: updatedAt + reviewGap };
   if (event.elapsed < qualifyingGap(0)) return scheduled;
   // A longer successful gap is more evidence, but one result can only move the estimate so far.
   const gain = event.elapsed >= word.reviewGap ? Math.min(event.elapsed / day, word.halfLife * 1.5) : 0;

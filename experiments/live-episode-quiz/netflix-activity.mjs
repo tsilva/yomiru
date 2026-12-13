@@ -1,4 +1,4 @@
-import { activityChannel, readActivityTerm } from "./netflix-activity-protocol.mjs";
+import { activityChannel, readActivityTerm, quizCounts, quizOutcomes, quizSummaryId } from "./netflix-activity-protocol.mjs";
 import { fromNetflix } from "./netflix-dictionary.mjs";
 
 const storeName = "terms";
@@ -33,11 +33,14 @@ async function transact(storage, updates) {
           const request = store.get(id);
           request.onsuccess = () => {
             const prior = request.result;
-            store.put({ ...delta.term, word: prior?.word || delta.term.word,
+            const quiz = quizCounts(prior);
+            if (delta.outcome) quiz[delta.outcome]++;
+            store.put({ ...delta.term, ...quiz, word: prior?.word || delta.term.word,
               reading: prior?.reading || delta.term.reading,
               romaji: prior?.romaji || delta.term.romaji,
               exposures: (prior?.exposures ?? 0) + delta.exposures,
               peeks: (prior?.peeks ?? 0) + delta.peeks,
+              dictionaryGloss: delta.dictionaryGloss || prior?.dictionaryGloss,
               meaning: delta.meaning || prior?.meaning || delta.dictionaryGloss,
             });
           };
@@ -50,9 +53,13 @@ async function transact(storage, updates) {
 }
 
 export function activityUpdates(type, values, appearances = 1, meaning = "") {
-  if (!["exposure", "peek", "meaning"].includes(type) || !Array.isArray(values) || !values.length || values.length > 512
+  const quiz = quizOutcomes.includes(type);
+  if ((!quiz && !["exposure", "peek", "meaning"].includes(type)) || !Array.isArray(values)
+      || (!quiz && !values.length) || values.length > 512
       || !Number.isSafeInteger(appearances) || appearances < 1 || appearances > 4096) return null;
   const updates = new Map();
+  // Count each phrase once even if parsing is pending or a word repeats in the question.
+  if (quiz) updates.set(quizSummaryId, { term: { id: quizSummaryId }, exposures: 0, peeks: 0, outcome: type });
   for (const value of values) {
     const term = readActivityTerm(value);
     if (!term) continue;
@@ -62,6 +69,7 @@ export function activityUpdates(type, values, appearances = 1, meaning = "") {
       updates.set(term.id, update);
     }
     if (!update.dictionaryGloss && typeof value.meaning === "string") update.dictionaryGloss = value.meaning.trim().slice(0, 512);
+    if (quiz) update.outcome = type;
     if (type === "exposure") update.exposures += appearances;
     if (type === "peek") update.peeks++;
     if (type === "meaning" && typeof meaning === "string") update.meaning = meaning.trim().slice(0, 512);
@@ -69,11 +77,14 @@ export function activityUpdates(type, values, appearances = 1, meaning = "") {
   return updates;
 }
 
-export function netflixActivityListener(extensionId, storage = indexedDB) {
+export function netflixActivityListener(extensionId, storage = indexedDB, lookup) {
   return (message, sender, reply) => {
     if (message?.channel !== activityChannel) return;
     let task;
-    if (message.type === "read" && fromYomiru(sender, extensionId)) {
+    if (message.type === "lookup" && lookup && fromYomiru(sender, extensionId)
+        && typeof message.word === "string" && /^[\p{Script=Han}ぁ-ゖァ-ヺー々]{1,64}$/u.test(message.word)) {
+      task = lookup(message.word);
+    } else if (message.type === "read" && fromYomiru(sender, extensionId)) {
       task = transact(storage);
     } else if (fromNetflix(sender, extensionId)) {
       const updates = activityUpdates(message.type, message.terms, message.appearances, message.meaning);

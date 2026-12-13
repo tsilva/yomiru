@@ -1,0 +1,61 @@
+body:has(.study[open], .practice-picker[open]) { overflow: hidden; }
+.study {
+  width: min(660px, calc(100% - 48px));
+  border: 0;
+  border-radius: 20px;
+  padding: 0;
+  color: #faf9ff;
+  background: #17141f;
+  box-shadow: 0 0 0 1px #53445f, 0 22px 65px #0008;
+}
+.study::backdrop { background: #080611de; backdrop-filter: blur(7px); }
+.study .dialog-close { inset: 12px 12px auto auto; }
+.study .dialog-close button { width: 36px; height: 36px; }
+.study__body { padding: 20px clamp(16px, 4vw, 36px) 28px; }
+.study header { display: flex; align-items: center; gap: 16px; height: 22px; padding-right: 44px; font-size: 14px; color: #d3bfdc; }
+.study progress { flex: 1; width: 0; height: 7px; border: 0; appearance: none; }
+.study progress::-webkit-progress-bar { border-radius: 20px; background: #393144; }
+.study progress::-webkit-progress-value { border-radius: 20px; background: #bc9aff; }
+.study h2 { margin: 28px 0 18px; text-align: center; font-size: clamp(20px, 4vw, 25px); }
+.study button { font: inherit; color: inherit; cursor: pointer; }
+.study button:focus-visible {
+  outline: 3px solid #e3cbff; outline-offset: 3px;
+}
+.study__target, .study__summary { text-align: center; display: grid; place-items: center; min-height: 166px; padding: 8px 36px; position: relative; }
+.study__summary { padding: 12px; }
+.study__summary strong { font-size: 21px; margin-top: 20px; }
+.study__summary p { color: #c4bccc; }
+.study__origin { color: #bca4e5; font-size: 14px; }
+.study__target strong { font-size: clamp(20px, 4vw, 30px); overflow-wrap: anywhere; }
+.study__japanese { font-size: 1.15em; display: grid; line-height: 1.4; font-weight: 650; }
+.study__japanese small, .study__introductions small { display: block; font-size: 13px; font-weight: 450; color: #c4b4d7; }
+.study__target .study__japanese { font-size: clamp(27px, 5vw, 40px); color: #ffeab5; }
+.study__target .study__japanese small { font-size: 16px; }
+.study .study__star { position: absolute; right: 0; top: 0; background: none; border: 0; font-size: 26px; padding: 6px; color: #ffda84; }
+.study__choices { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 20px; }
+.study__choices button {
+  position: relative; min-height: 98px; background: #251e34; border: 1px solid #5b4975;
+  border-radius: 14px; padding: 12px 25px; overflow-wrap: anywhere; font-weight: 600;
+}
+.study__choices kbd { position: absolute; left: 10px; top: 10px; font: 13px system-ui; color: #bdaacf; }
+.study__choices button:enabled:hover { background: #392953; border-color: #b689ff; }
+.study__choices button:disabled { opacity: .55; cursor: default; }
+.study__choices button[data-result] { opacity: 1; }
+.study__choices button[data-result=right] { background: #14392f; border-color: #56d3a8; }
+.study__choices button[data-result=wrong] { background: #491e32; border-color: #f784a0; }
+.study__feedback { min-height: 72px; display: flex; flex-wrap: wrap; align-content: center; gap: 6px 12px; justify-content: center; color: #dbcaf7; font-size: 15px; }
+.study__next, .study__reveal { display: block; margin: auto; width: 100%; min-height: 50px; border-radius: 12px; border: 0; }
+.study .study__next { background: var(--accent); color: white; text-align: center; font-weight: 700; }
+.study__next:hover { filter: brightness(1.15); }
+.study .study__reveal { background: transparent; color: #d2b9ff; text-decoration: underline; text-underline-offset: 4px; }
+.study__introductions { display: grid; margin-bottom: 20px; }
+.study__introductions > div { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 16px; padding: 10px 0; border-top: 1px solid #40364e; overflow-wrap: anywhere; }
+.study__introductions .study__japanese { color: #ffeab5; }
+@media (max-width: 520px) {
+  .study { width: calc(100% - 24px); max-width: none; max-height: calc(100dvh - 28px); }
+  .study__choices { gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .study__choices button { min-height: 86px; padding: 9px; font-size: 15px; }
+  .study__choices kbd { display: none; }
+  .study__target { padding-inline: 8px; min-height: 136px; }
+  .study__origin { padding-inline: 28px; }
+}

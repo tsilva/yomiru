@@ -85,7 +85,7 @@ export function savePracticeTeaching(card) {
   });
 }
 
-export function saveDictionaryAnswer(card, { shownAt, correct, choices, direction, at }) {
+export function saveDictionaryAnswer(card, { shownAt, correct, choices, direction, at, assisted = false }) {
   return transaction(["words", "appearances"], "readwrite", (tx, setResult) => {
     const words = tx.objectStore("words");
     const request = words.get(card.id);
@@ -95,9 +95,15 @@ export function saveDictionaryAnswer(card, { shownAt, correct, choices, directio
         || !card.acceptable.has(previous.meaningKey))) return;
       const current = previous ? { ...card, meaningKey: previous.meaningKey } : card;
       const { word, event } = presentPracticeCard(current, previous, crypto.randomUUID(), shownAt);
-      const rating = { correct, choices, spaced: true, review: event.due, at };
+      const rating = { correct, choices, spaced: !assisted && !(previous?.dueAt > shownAt),
+        review: event.due, at, direction, assisted };
       const graded = { ...gradePracticeCard(word, event, rating),
+        lastAttempt: { at, direction, correct, assisted },
         vocabulary: previous?.vocabulary ?? vocabularyFromPractice(current) };
+      if (assisted || (!graded.halfLife && !correct)) {
+        if (!graded.halfLife) graded.reviewContext = { correct: false, meaning: card.meaning };
+        graded.dueAt = at + 86_400_000;
+      }
       words.put(graded);
       tx.objectStore("appearances").add({ ...event, mode: "dictionary", direction, outcome: rating });
       setResult({ id: event.id, previous, word: graded });

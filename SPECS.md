@@ -59,13 +59,19 @@ When the timestamp falls in a gap, prefer the most recent prior subtitle
 and report its actual timing. Let the tutor request another time range when
 needed. Avoid showing later dialogue unless the viewer asks about it.
 Read personal mastery from Yomiru's website in the same browser profile.
-Cache the browser-local snapshot and reuse scores across repeated subtitle
-words. Use saved scores only for identifiable vocabulary. As mastery rises, tint
+Cache the browser-local snapshot and use the website's retention calculation
+to update mastery as time passes, even between website visits. Keep older
+scores readable until the website supplies the review history needed for decay.
+Use saved scores only for identifiable vocabulary. As mastery rises, tint
 the filled tooltip ring and the dotted subtitle underline from violet to gold.
 Count exposures to visible Netflix subtitle cues and openings of their word or
 full-expression lookups. Count each visible cue appearance once, including a
 replay. Keep the two totals and the encountered vocabulary in the browser
 profile, including words and expressions with no dictionary entry.
+Record aggregate phrase quiz results and whether help was used. Keep quiz
+activity separate from word grades. Use the same stable identifiers for
+recognized vocabulary, expressions and supported verb forms in the player
+and on the site.
 In local and research builds, automatically save Japanese Netflix text tracks
 in the extension's IndexedDB and retain manual cue export.
 Capture the current episode ID, original Japanese track and timed cues with
@@ -146,12 +152,30 @@ The hosted Netflix tutor accepts requests from the authorized extension or local
 test origin. Keep the existing browser-local study progress readable from the
 Yomiru origin so Chrome can reuse scores saved before the transition.
 
-Keep the website Practice and Review flows available with a bundled sample
-session while extension-based Practice is developed. The sample uses original
-dialogue and requires no hosted database, object store, or tutoring API.
-Keep dictionary lookups in the extension and preserve the website vocabulary
-browser for sample words and locally saved vocabulary. Keep existing mastery
-and stars in the browser, including the bridge to the extension.
+## Website Practice
+
+Offer a personalized Practice session and searchable vocabulary browser on
+the site. Keep the original sample session and sample Review available.
+Practice works with a shared starter vocabulary before the first Netflix
+session. Use the extension's local JMdict entries and distinguish them from
+Yomiru's curated additions. Promote only standalone forms and expressions
+verified against development references. Keep private dialogue, annotations
+and held-out material out of the shared dictionary.
+
+Prioritize due reviews, missed questions, starred words, lookups, challenging
+quiz material and repeated encounters. Introduce related forms together and
+mix them with other items during recall. Test meanings and Japanese words in
+both directions, including understanding a conjugation and selecting a
+requested form. Use dictionary choices without generating sentences or
+requiring a tutoring service.
+
+Keep personal activity, stars and progress in the browser profile. Grade roots
+and supported variants independently. Watching, peeking, assisted answers and
+immediate retries cannot increase mastery. Space reviews over time and reserve
+100% for sustained independent success in both directions after long delays.
+Preserve the existing progress bridge and let current scores fade between reviews.
+
+## Retired services
 
 The Stremio add-on, published subtitle library, subtitle assembly and publishing,
 and catalogue maintenance are retired. Old catalogue and title-specific

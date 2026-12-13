@@ -1,4 +1,5 @@
 import { verbGroupLabels } from "./conjugation-guides.mjs";
+import { formLabels } from "../lib/study-forms.mjs";
 import { hiraganaKey, englishKey } from "./vocabulary-practice.mjs";
 import { filterVocabulary, sortVocabularyByColumn, vocabularyPageSize } from "./vocabulary-study.mjs";
 import { rememberedVocabulary } from "./practice-history.mjs";
@@ -59,8 +60,12 @@ export async function loadDemoReview(_mode, { targets }, signal) {
     .map(phrase => ({ ...source, phrases: [phrase] })) };
 }
 
-export function demoDictionary(history) {
-  const entries = new Map(words.map(word => [word.id, word]));
+export function demoDictionary(history, study = new Map(), stars = new Map()) {
+  const entries = new Map(study);
+  // The full starter set covers all sample spellings. Keep legacy sample scores and stars accessible.
+  for (const word of words) {
+    if (!study.size || history.has(word.id) || stars.has(word.id)) entries.set(word.id, { ...word, sample: true });
+  }
   for (const [id, record] of history) {
     if (entries.has(id)) continue;
     const word = rememberedVocabulary(id, record);
@@ -70,7 +75,7 @@ export function demoDictionary(history) {
   return async ({ ids, query = "", category, offset = 0, sort = "japanese", direction = "ascending" }, signal) => {
     signal.throwIfAborted();
     if (ids) return { words: ids.flatMap(id => entries.has(id) ? [entries.get(id)] : []), nextOffset: null };
-    const definition = sort === "subcategory" ? { value: word => verbGroupLabels[word.verbGroup] } : undefined;
+    const definition = sort === "subcategory" ? { value: word => formLabels[word.form] ?? verbGroupLabels[word.verbGroup] } : undefined;
     const result = sortVocabularyByColumn(filterVocabulary(dictionary, query, category), { column: sort, direction }, definition);
     const end = offset + vocabularyPageSize;
     return { words: result.slice(offset, end), nextOffset: end < result.length ? end : null };

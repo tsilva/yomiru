@@ -9,13 +9,14 @@ import {
   vocabularyMeanings, vocabularyPageSize,
 } from "./vocabulary-study.mjs";
 import { loadDictionaryEntries } from "./dictionary-stars.mjs";
-import { useNetflixActivity } from "./use-netflix-activity.mjs";
+import { formLabels } from "../lib/study-forms.mjs";
+import { useDictionaryLookup } from "./use-netflix-activity.mjs";
 import "./vocabulary-browser.css";
 
 const empty = [];
 const defaultSort = { column: "japanese", direction: "ascending" };
 const noActivity = { exposures: 0, peeks: 0 };
-const verbType = word => verbGroupLabels[word.verbGroup];
+const verbType = word => formLabels[word.form] ?? verbGroupLabels[word.verbGroup];
 const activityColumns = new Map([
   ["exposures", { label: "Exposures", value: word => word.exposures, compare: (a, b) => a - b }],
   ["peeks", { label: "Peeks", value: word => word.peeks, compare: (a, b) => a - b }],
@@ -73,14 +74,15 @@ function WordMeanings({ meanings }) {
 const VocabularyRow = memo(function VocabularyRow({ word, starred, awaitingQuestion, onToggleStar, mastery, dueAt, now, activity, watching }) {
   const [shortMeaning, ...otherMeanings] = vocabularyMeanings(word);
   return <tr>
-    {!watching && <td className="vocabulary-browser__star-cell">
+    <td className="vocabulary-browser__star-cell">
+      {(!watching || word.source) &&
       <button type="button" className="vocabulary-browser__star" aria-label={`Star ${word.word}`}
         aria-pressed={starred} onClick={() => onToggleStar(word)}>
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d="m12 2.8 2.8 5.7 6.3.9-4.5 4.4 1.1 6.3-5.7-3-5.7 3 1.1-6.3-4.5-4.4 6.3-.9Z" />
         </svg>
-      </button>
-    </td>}
+      </button>}
+    </td>
     <td className="vocabulary-browser__mastery">
       {mastery === null ? <small title="Not practiced">
         <span aria-hidden="true">—</span><span className="sr-only">Not practiced</span>
@@ -98,6 +100,8 @@ const VocabularyRow = memo(function VocabularyRow({ word, starred, awaitingQuest
     <th scope="row"><span lang="ja">{word.word}</span>
       {word.reading && word.reading !== word.word && <small lang="ja">{word.reading}</small>}
       {word.romaji && <small lang="ja-Latn">{word.romaji}</small>}
+      {word.source && <small>{word.source}{word.base && ` · ${word.base}`}</small>}
+      {word.sample && <small>Sample review</small>}
     </th>
     <td>
       {shortMeaning || <em>Meaning unavailable</em>}
@@ -113,6 +117,7 @@ const VocabularyRow = memo(function VocabularyRow({ word, starred, awaitingQuest
 
 export function VocabularyBrowser({
   loadDictionary, history, historyError, stars, reviewedWords, onToggleStar, starError, columnSort, onColumnSort, onClose,
+  activity, study, lookup,
 }) {
   const reviewedIds = useMemo(() => reviewedWords && new Set(reviewedWords.map(([id]) => id)), [reviewedWords]);
   const dialogRef = useRef(null);
@@ -123,10 +128,10 @@ export function VocabularyBrowser({
   const [category, setCategory] = useState("");
   const [view, setView] = useState("all");
   const [watchingSort, setWatchingSort] = useState(defaultSort);
-  const activity = useNetflixActivity();
   const starredOnly = view === "starred";
   const watching = view === "netflix";
   const [settledQuery, setSettledQuery] = useState("");
+  const matches = useDictionaryLookup(settledQuery, lookup && view === "all" && !category);
   const [result, setResult] = useState(null);
   const [page, setPage] = useState(null);
   const [retry, setRetry] = useState(0);
@@ -146,9 +151,9 @@ export function VocabularyBrowser({
     return { scores, dates };
   }, [history, asOf]);
   const watchingRows = useMemo(() => activity ? [...activity.values()].map(term => ({
-    ...term, root: term.id, forms: [], meanings: term.meaning ? [term.meaning] : [],
+    ...term, root: term.id, forms: [], meanings: term.meaning ? [term.meaning] : [], source: study?.get(term.id)?.source,
     romaji: term.reading ? toRomaji(term.reading) : term.romaji,
-  })) : empty, [activity]);
+  })) : empty, [activity, study]);
   const watchingWords = useMemo(() => {
     if (!watching) return empty;
     const definition = activeSort.column === "mastery"
@@ -157,10 +162,16 @@ export function VocabularyBrowser({
     return sortVocabularyByColumn(filterVocabulary(watchingRows, settledQuery), activeSort, definition);
   }, [watching, watchingRows, settledQuery, activeSort, scores]);
   const current = useMemo(() => {
-    if (!watching) return result?.key === pageKey ? result : null;
+    if (!watching) {
+      if (result?.key !== pageKey) return null;
+      if (!matches?.length) return result;
+      const exact = matches.filter(entry => !result.words.some(word => word.id === entry.id))
+        .map(entry => ({ ...entry, root: entry.id, source: "JMdict", forms: [], romaji: toRomaji(entry.reading) }));
+      return { ...result, words: [...exact, ...result.words] };
+    }
     const end = offset + vocabularyPageSize;
     return { offset, words: watchingWords.slice(0, end), nextOffset: end < watchingWords.length ? end : null };
-  }, [watching, watchingWords, result, pageKey, offset]);
+  }, [watching, watchingWords, result, pageKey, offset, matches]);
   const error = current?.error;
   const loading = current?.offset !== offset;
   const priority = useMemo(() => {
@@ -253,7 +264,8 @@ export function VocabularyBrowser({
         <div className="vocabulary-browser__controls">
           <input className="vocabulary-browser__search" type="search"
             aria-label="Find a word or expression by Japanese, reading, or English meaning"
-            value={query} maxLength={100} placeholder="Search vocabulary" onChange={event => setQuery(event.target.value)} />
+            value={query} maxLength={100} placeholder={lookup ? "Search vocabulary or enter a Japanese headword" : "Search vocabulary"}
+            onChange={event => setQuery(event.target.value)} />
           {!watching && <label>
             <span className="sr-only">Category</span>
             <select value={category} onChange={event => setCategory(event.target.value)}>
@@ -275,7 +287,7 @@ export function VocabularyBrowser({
         aria-busy={loading} tabIndex={0}>
         <table aria-label="Japanese dictionary" className={watching ? "vocabulary-browser__watching" : undefined}>
           <thead><tr>
-            {!watching && <th scope="col" className="vocabulary-browser__star-cell"><span className="sr-only">Star</span></th>}
+            <th scope="col" className="vocabulary-browser__star-cell"><span className="sr-only">Star</span></th>
             {[...(watching ? watchingColumns : browserColumns)].map(([column, { label }]) => {
               const direction = activeSort.column === column ? activeSort.direction : undefined;
               return <th key={column} scope="col" aria-sort={direction}

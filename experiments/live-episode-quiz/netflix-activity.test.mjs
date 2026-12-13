@@ -30,3 +30,31 @@ test("only the top-frame extension scripts can cross the activity boundary", () 
   assert.equal(listen(msg, { ...sender("https://yomiru.tsilva.eu"), frameId: 2 }), undefined);
   assert.equal(listen({ ...msg, type: "peek", terms: [{ word: "山" }] }, sender("https://yomiru.tsilva.eu")), undefined);
 });
+
+test("quiz evidence is per phrase and per distinct term, never a vocabulary grade or an exposure", () => {
+  const item = { word: "飲んだ", dictionaryId: "ym:form:飲む:past", reading: "のんだ" };
+  const updates = activityUpdates("assistedMissed", [item, item]);
+  assert.equal(updates.size, 2);
+  assert.equal(updates.get("quiz-summary").outcome, "assistedMissed");
+  assert.equal(updates.get(item.dictionaryId).exposures, 0);
+  assert.equal(updates.get(item.dictionaryId).peeks, 0);
+  assert.equal(updates.get(item.dictionaryId).outcome, "assistedMissed");
+  assert.equal(activityUpdates("correct", []).size, 1);
+  assert.equal(activityUpdates("passed", [item]), null);
+  const snapshot = readActivitySnapshot([{ id: "quiz-summary", correct: 7 },
+    { ...updates.get(item.dictionaryId).term, exposures: 0, peeks: 0, assistedMissed: 1 }]);
+  assert.equal(snapshot.size, 1);
+  assert.equal(snapshot.get(item.dictionaryId).assistedMissed, 1);
+});
+
+test("only the top-level Yomiru origin can request a Japanese headword", async () => {
+  const lookup = async word => [{ word }];
+  const listener = netflixActivityListener("ext", {}, lookup);
+  const sender = { id: "ext", tab: { id: 1 }, frameId: 0, origin: "https://yomiru.tsilva.eu" };
+  const message = { channel: activityChannel, type: "lookup", word: "山" };
+  assert.equal(listener(message, { ...sender, frameId: 2 }), undefined);
+  assert.equal(listener(message, { ...sender, origin: "https://www.netflix.com" }), undefined);
+  assert.equal(listener({ ...message, word: "../invalid" }, sender), undefined);
+  const reply = await new Promise(resolve => listener(message, sender, resolve));
+  assert.deepEqual(reply.result, [{ word: "山" }]);
+});

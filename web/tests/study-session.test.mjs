@@ -1,0 +1,107 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createHash } from "node:crypto";
+import { studyDictionary, studyEntries, studyCard } from "../src/study-dictionary.mjs";
+import { planSession } from "../src/study-session.mjs";
+import { gradePracticeCard, masteryAt, presentPracticeCard, wasMastered } from "../src/vocabulary-practice.mjs";
+import { readActivitySnapshot } from "../lib/netflix-activity-protocol.mjs";
+import { studyAddition, additions } from "../lib/study-forms.mjs";
+
+const day = 86_400_000;
+const now = Date.UTC(2026, 0, 1);
+const dictionary = await studyDictionary();
+const empty = new Map();
+const entries = studyEntries(dictionary, null, empty);
+const find = word => [...entries.values()].find(item => item.word === word);
+
+test("shared vocabulary has distinct identities for JMdict roots and reviewed forms", () => {
+  assert.equal(entries.size, dictionary.length);
+  for (const word of entries.values()) {
+    if (word.entry) {
+      const digest = createHash("sha256").update(JSON.stringify(["jmdict", word.entry, word.reading])).digest("hex");
+      assert.equal(word.id, "ja-" + digest);
+    } else {
+      assert.equal(additions.get(word.id).word, word.word);
+      if (word.form) assert.equal(entries.get(word.baseId).word, word.base);
+      const term = { units: [{ parts: [{ text: word.word }] }], lemma: word.base || word.word };
+      assert.equal(studyAddition(term).id, word.id);
+      assert.equal(studyAddition({ ...term, type: "Proper name" }), undefined);
+    }
+  }
+  assert.notEqual(find("飲む").id, find("飲んだ").id);
+});
+
+test("cold start teaches a family and poses both kinds of form and word questions", () => {
+  const { questions, introductions, due } = planSession(entries, empty, null, empty, now);
+  assert.equal(due, 0);
+  assert.equal(questions.length, 10);
+  assert.equal(introductions.length, 10);
+  assert.equal(new Set(questions.map(q => q.card.id)).size, 10);
+  assert.equal(new Set(questions.map(q => q.instruction)).size, 4);
+  for (const { choices, card, root } of questions) {
+    assert.ok(choices.length >= 3);
+    assert.ok(choices.includes(card));
+    assert.equal(new Set(choices.map(c => c.meaningKey)).size, choices.length);
+    assert.equal(new Set(choices.map(c => c.readingKey)).size, choices.length);
+    if (root) assert.ok(choices.every(c => c.baseId === root.id || c.id === root.id));
+  }
+});
+
+test("priorities respect due dates, stars, peeks, quiz context and frequency without grading activity", () => {
+  const ids = ["水", "猫", "雨", "犬", "友達", "花"].map(word => find(word).id);
+  const [water, cat, rain, dog, friend, flower] = ids;
+  const progress = new Map([
+    [water, { readingKey: "みず", halfLife: 1, dueAt: now, lastAttempt: { direction: "english" } }],
+    [flower, { readingKey: "はな", halfLife: 4, dueAt: now + day }],
+  ]);
+  const stars = new Map([[cat, cat], [flower, flower]]);
+  const activity = new Map([[rain, { peeks: 3 }], [dog, { missed: 1 }], [friend, { exposures: 90 }]]);
+  const { questions, due } = planSession(entries, progress, activity, stars, now, 5);
+  assert.equal(due, 1);
+  assert.deepEqual(questions.map(q => q.card.id), ids.slice(0, 5));
+  assert.equal(questions[0].direction, "japanese");
+  assert.equal(progress.size, 2);
+});
+
+test("Netflix adds identifiable vocabulary outside the starter set, with no arbitrary fallback cards", () => {
+  const id = "ja-" + "a".repeat(64);
+  const row = { id, word: "図書館", reading: "としょかん", dictionaryGloss: "library", peeks: 4, exposures: 7 };
+  const activity = readActivitySnapshot([row, { ...row, id: "netflix:unresolved" }]);
+  const extended = studyEntries(dictionary, activity, empty);
+  assert.equal(extended.size, entries.size + 1);
+  const { questions } = planSession(extended, empty, activity, empty, now);
+  assert.equal(questions[0].card.meaning, "library");
+});
+
+function answer(previous, at, direction, correct = true, spaced = true) {
+  const card = studyCard(find("飲む"));
+  const { word, event } = presentPracticeCard(card, previous, String(at), at);
+  return gradePracticeCard(word, event, { at, choices: 4, correct, direction, spaced, review: event.due });
+}
+
+test("100% requires delayed success in both directions, decays, and is lost on a lapse", () => {
+  let word = answer(undefined, now, "english");
+  assert.equal(Math.round(masteryAt(word, now)), 9);
+  for (const gap of [1, 3, 7, 14, 30, 60]) {
+    const at = word.dueAt;
+    assert.equal(at - word.updatedAt, day * gap);
+    word = answer(word, at, "english");
+    assert.ok(masteryAt(word, at) < 100);
+    assert.equal(wasMastered(word), false);
+  }
+  const time = word.dueAt;
+  word = answer(word, time, "japanese");
+  assert.equal(masteryAt(word, time), 100);
+  assert.ok(masteryAt(word, time + 30 * day) < 100);
+  assert.ok(wasMastered(word));
+  word = answer(word, word.dueAt, "english", false);
+  assert.equal(wasMastered(word), false);
+  assert.ok(masteryAt(word, word.updatedAt) < 100);
+});
+
+test("early repeats and assistance cannot advance the schedule", () => {
+  const word = answer(undefined, now, "english");
+  assert.equal(answer(word, now + 100, "japanese").dueAt, word.dueAt);
+  assert.equal(answer(word, word.dueAt, "japanese", true, false).halfLife, word.halfLife);
+  assert.equal(answer(undefined, now, "english", true, false).halfLife, 0);
+});

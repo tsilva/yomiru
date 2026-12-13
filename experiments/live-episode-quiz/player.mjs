@@ -7,6 +7,10 @@ const readingRetryDelay = 250;
 const readingUnavailable = "Japanese readings unavailable";
 
 function activityTerm(group) {
+  if (group.studyItem) {
+    const { id, word, reading, meaning } = group.studyItem;
+    return { dictionaryId: id, word, reading, meaning, type: group.type };
+  }
   return { word: group.lemma, dictionaryId: group.masteryIdentity?.id, reading: group.masteryReading,
     romaji: group.units.map(unit => unit.romaji).filter(Boolean).join(" "), type: group.type,
     meaning: group.dictionaryGloss,
@@ -174,6 +178,7 @@ export function mountEpisodeQuiz({
   const chatButton = chatDrawer && button("Chat", "live-quiz-chat-action", () => {
     showToolbar(false);
     chatPaused = true;
+    markAssisted();
     media.pause();
     root.dataset.chatOpen = "true";
     chatButton.setAttribute("aria-expanded", "true");
@@ -228,6 +233,14 @@ export function mountEpisodeQuiz({
   let observedControlSlot, observedControlIcon, observedNextIcon;
   const marked = new Map(), pending = new Set();
   const pendingExposures = new Map();
+  const assistedQuestions = new WeakSet();
+  function markAssisted() {
+    if (review?.phase === "feedback") return;
+    const question = review?.question ?? data?.questions?.[index];
+    if (question && currentMode === "quiz" && (review?.question || media.currentTime >= question.start)) {
+      assistedQuestions.add(question);
+    }
+  }
   let exposedCues = [], visibleCues = [], visibleQuestion;
   let writtenPieces = [], overlapControls = [];
   const referenceMode = toolbar && io.mountReferenceMode?.({
@@ -427,6 +440,7 @@ export function mountEpisodeQuiz({
     const sameWord = hintAnchor === anchor;
     clearHint();
     if (sameWord) return;
+    markAssisted();
     if (!review && !media.paused) media.pause();
     hintAnchor = anchor;
     anchor.setAttribute("aria-expanded", "true");
@@ -491,16 +505,16 @@ export function mountEpisodeQuiz({
       mastery: masteryValue } = await io.hint(query)); }
     catch { /* Leave a clear result when the dictionary is unavailable. */ }
     const definitions = glosses?.slice(0, 2).join(" · ");
-    const activityMeaning = definitions || formGloss || componentGlosses?.map(item => item.gloss).join(" · ");
+    const activityMeaning = group.studyItem?.meaning || definitions || formGloss || componentGlosses?.map(item => item.gloss).join(" · ");
     if (tracked) {
-      const term = selectedReading && selectedReading !== (query.reading ?? masteryReading)
+      const term = !group.studyItem && selectedReading && selectedReading !== (query.reading ?? masteryReading)
         ? { ...tracked, reading: selectedReading, dictionaryId: selectedId, romaji: undefined, meaning: undefined }
         : tracked;
       io.recordActivity("peek", [term]);
       if (activityMeaning) io.recordActivity("meaning", [term], 1, activityMeaning);
     }
     if (request !== selectedHint) return;
-    if (selectedReading && selectedReading !== (query.reading ?? masteryReading)) {
+    if (!group.studyItem && selectedReading && selectedReading !== (query.reading ?? masteryReading)) {
       const resolved = make("span", "live-quiz-hint-reading", selectedReading);
       resolved.lang = "ja";
       header.append(resolved);
@@ -572,8 +586,12 @@ export function mountEpisodeQuiz({
     }).finally(() => { for (const text of missing) pending.delete(text); });
   }
 
-  function saveExposures({ parts, phrases = [] }, appearances = 1) {
-    const terms = [...parts, ...phrases.map(phrase => phrase.lookup)].filter(group => group.lemma).map(activityTerm);
+  function activityTerms({ parts, phrases = [] }) {
+    return [...parts, ...phrases.map(phrase => phrase.lookup)].filter(group => group.lemma).map(activityTerm);
+  }
+
+  function saveExposures(parsed, appearances = 1) {
+    const terms = activityTerms(parsed);
     if (terms.length) io.recordActivity("exposure", terms, appearances);
   }
 
@@ -764,6 +782,16 @@ export function mountEpisodeQuiz({
     const session = review;
     if (session?.phase !== "question") return;
     const question = session.question;
+    if (quizToolbar && io.recordActivity && !referenceMode?.enabled) {
+      const correct = selected === question.correct;
+      const outcome = assistedQuestions.has(question) ? (correct ? "assistedCorrect" : "assistedMissed")
+        : correct ? "correct" : "missed";
+      const parsed = marked.get(question.japanese);
+      const terms = parsed ? activityTerms(parsed) : visibleCues.flatMap(cue =>
+        marked.has(cue.text) ? activityTerms(marked.get(cue.text)) : []);
+      io.recordActivity(outcome, terms);
+    }
+    assistedQuestions.delete(question);
     clearHint();
     session.phase = "feedback";
     replay.disabled = true;
@@ -983,6 +1011,9 @@ export function mountEpisodeQuiz({
   }, options);
   media.addEventListener("seeked", tick, options);
   if (io.recordActivity) document.addEventListener("visibilitychange", renderCaptions, options);
+  if (masteryScore) document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") refreshMastery();
+  }, options);
   for (const type of ["click", "pointerdown", "dblclick"]) {
     root.addEventListener(type, event => event.stopPropagation(), options);
     controls?.addEventListener(type, event => event.stopPropagation(), options);

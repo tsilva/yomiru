@@ -4,12 +4,34 @@ The landing page introduces Yomiru for Chrome and links to its setup guide.
 The Netflix extension uses `/api/netflix-chat` for contextual tutoring. Browser-local
 scores at the Yomiru origin can still be read by the extension's study-progress bridge.
 
-Open **Practice demo** on the landing page to try the existing quiz with six
-original sample lines. Review uses due and starred words from the sample.
-The vocabulary browser combines sample words with saved vocabulary and shows
-the extension's Netflix activity when available. Stars and mastery use the
-existing browser storage. The sample quiz, vocabulary browser and canned
-Practice chat require no backend.
+## Practice
+
+Choose **Practice** and then **Start practice** for up to ten questions.
+Review the introduction cards, then choose answers by clicking or pressing
+the corresponding number. Use **Show answer** to see a solution without
+earning credit. Misses and reveals return for an unscored retry. **Sample
+session** and **Sample review** retain the original six-line demonstration.
+
+The starter set works without Netflix. With the extension installed in the
+same profile, the site also uses local exposures, peeks and phrase quiz
+results. **Browse dictionary** shows personal scores, due dates and stars.
+Search the current collection by spelling, reading, romaji or English.
+In **All words** with no category filter, entering an exact Japanese headword
+also checks the extension's local JMdict index for identifiable readings.
+Star a result to include it in Practice. Ambiguous or unresolved Netflix
+lookups can appear in **Seen on Netflix** without becoming graded cards.
+The extension bridge is restricted to the Yomiru site. A loopback development
+server can test the starter set, local progress and sample flows independently.
+
+The scheduler selects due items first and alternates question direction
+across attempts. Successful reviews normally advance through 1, 3, 7, 14,
+30 and 60 day intervals. Memory strength determines the score between reviews.
+Full credit requires at least four correct answers in the last five qualifying
+checks, including both directions and a successful gap of at least 60 days.
+A failed review lowers memory strength and shortens the next interval.
+The website and extension use the same time-dependent calculation.
+
+## Development
 
 From `web/`, install the locked dependencies, start a loopback server, run the
 tests, and build the site.

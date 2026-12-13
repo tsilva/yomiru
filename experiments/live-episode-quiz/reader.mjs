@@ -1,6 +1,7 @@
 import "../assets/wanakana.min.js";
 import { loadAnalyzer, readingLookups } from "./morphology.mjs";
 import { createQuizPeekRanker } from "./peek-recovery.mjs";
+import { studyAddition } from "./study-forms.mjs";
 
 const asset = path => new URL(`../assets/${path}`, import.meta.url);
 
@@ -33,6 +34,13 @@ export function createReadingWindow(wasmModule, load = response, identifyMastery
       return readingLookups(text, analysis, [...protectedNames, ...rank(text, analysis)], globalThis.wanakana.toRomaji, Boolean(identifyMastery));
     });
     if (identifyMastery) await Promise.all(rows.flatMap(({ parts, phrases = [] }) => [...parts, ...phrases.map(phrase => phrase.lookup)].map(async term => {
+      if (!term.lemma) return;
+      const addition = studyAddition(term);
+      if (addition) {
+        term.studyItem = addition;
+        term.masteryIdentity = { id: addition.id, key: addition.word + "\n" + addition.reading, meanings: [addition.meaning] };
+        return;
+      }
       if (!term.masteryReading) return;
       const { lemma, masteryReading } = term;
       const identity = await identifyMastery(lemma.normalize("NFKC"), masteryReading);

@@ -94,11 +94,29 @@ keeps its own dictionary meaning.
 Open `https://yomiru.tsilva.eu` in the same browser profile to load previously
 saved mastery. The extension reads the website's progress in one local batch
 when the page opens or you leave it for the player. It keeps the latest
-snapshot between sessions and reuses it across cues and episodes. The lookup
+snapshot between sessions. With a saved memory half-life and review timestamp,
+the extension recalculates mastery locally when a subtitle or lookup appears
+and when you return to the Netflix tab. Older snapshots keep their last score
+until you reopen the site with the updated extension. The lookup
 ring and dotted word underlines turn gold as each score rises. Vocabulary without
 a saved score or a supported dictionary match shows **0%** with the default dots.
 Proper names always use the default dots.
 All progress stays in this browser profile.
+
+Open **Practice** on the site to study vocabulary from playback. The
+extension aggregates phrase quiz successes and misses, including separate
+counts when a lookup or Chat was opened during the question. These counters
+help select practice items and never grade the individual words. The activity
+store needs no sentence text or title history. The separate developer-only
+subtitle capture is described below.
+
+The shared JMdict starter entries live in `web/src/study-dictionary.mjs`.
+Add reviewed standalone forms and expressions to `web/lib/study-forms.mjs`
+with stable IDs and independently written glosses. Curated conjugations
+have their own mastery. Other identified verb forms use the root score.
+After staging, a checkout with the private development lookup revision can
+run `node experiments/live-episode-quiz/check-study-dictionary.mjs` to check
+the headword IDs, reviewed forms and live parser mappings offline.
 
 With a version 2 ranker, peeks can also cover compounds, names, quantities,
 and contractions that span multiple tokenizer units. For a compound without a

@@ -529,11 +529,11 @@ export function VocabularyQuiz({
     const turn = wholePhrase ? "phraseTurn" : "turn";
     const correct = choice.id === answerId;
     const firstAttempt = !shown.missedChoices.length && !modeRetries.hasAttempted(shown.occurrence);
-    if (firstAttempt && !shown.chatAssisted && !wholePhrase) {
+    if (firstAttempt && !shown.chatAssisted && !shown.peeked && !wholePhrase) {
       const lastTurn = current.lastPlayed.get(card.id) ?? -Infinity;
       const review = reviewing ? !shown.introducing : shown.delayedReview;
       saveOutcome(shown, { correct, choices: displayedChoices.length,
-        spaced: current.turn - lastTurn >= 2, review });
+        spaced: current.turn - lastTurn >= 2, review, direction: shown.japaneseRecall ? "japanese" : "english" });
       current.lastPlayed.set(card.id, current.turn);
     }
     if (firstAttempt) current[turn]++;

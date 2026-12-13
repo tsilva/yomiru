@@ -624,6 +624,34 @@ test("peeking during a question leaves subtitle and scrubber geometry and the an
   assert.equal(root.style.get("--quiz-caption-floor"), "82px");
 });
 
+test("returning to a paused tab refreshes the subtitle and open mastery ring", async t => {
+  let score = 50;
+  const { media, subtitle, hint } = await fixture(t, {
+    quizToolbar: { iconUrl: "fox.svg", onToggle() {} },
+    masteryScore: identity => identity?.id === "mountain" ? score : undefined,
+    dictionary: {
+      analyze: async lines => lines.map(() => ({ parts: [
+        { lemma: "山", type: "Noun", masteryIdentity: { id: "mountain" },
+          units: [{ parts: [{ text: "山", reading: "やま" }], romaji: "yama" }] },
+      ] })),
+      hint: async () => ({ glosses: ["mountain"] }),
+    },
+  });
+  await media.play();
+  media.playTo(2);
+  await flush();
+  media.pause();
+  const [word] = subtitle.children;
+  word.click();
+  await flush();
+  assert.deepEqual(texts(hint), ["Noun", "50%", "mountain"]);
+  score = 25;
+  document.visibilityState = "visible";
+  document.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(word.style.get("--quiz-word-mastery"), "25%");
+  assert.deepEqual(texts(hint), ["Noun", "25%", "mountain"]);
+});
+
 test("Netflix activity counts visible words and full expressions once per cue appearance", async t => {
   const activity = [];
   const { media, subtitle } = await fixture(t, {
@@ -862,4 +890,34 @@ test("reviewed shared connectors have separate underline and whole-phrase contro
   overlap.click();
   await flush();
   assert.deepEqual(calls.map(call => [call.lemma, call.context.surface]), [["咲く", "咲いて"], ["ても", "ても"]]);
+});
+
+test("peeking during a Netflix question records an assisted outcome once without dialogue", async t => {
+  const activity = [];
+  const { media, toolbarControls, subtitle, choices } = await fixture(t, {
+    quizToolbar: { iconUrl: "fox.svg", onToggle() {} },
+    dictionary: {
+      analyze: async lines => lines.map(() => ({ parts: [
+        { lemma: "山", type: "Noun", masteryReading: "やま",
+          units: [{ parts: [{ text: "山", reading: "やま" }], romaji: "yama" }] },
+      ] })),
+      hint: async () => ({ glosses: ["mountain"] }),
+      recordActivity: (type, terms) => activity.push([type, terms]),
+    },
+  });
+  await media.play();
+  media.playTo(2);
+  toolbarControls.children[1].children[0].click();
+  await flush();
+  media.playTo(3.2);
+  await flush();
+  subtitle.children[0].click();
+  const choice = choices.children.find(button => texts(button).includes(translations[0]));
+  choice.click();
+  choice.click();
+  const outcomes = activity.filter(([type]) => type.startsWith("assisted"));
+  assert.equal(outcomes.length, 1);
+  assert.equal(outcomes[0][0], "assistedCorrect");
+  assert.deepEqual(outcomes[0][1].map(term => term.word), ["山"]);
+  assert.ok(!JSON.stringify(outcomes).includes(translations[0]));
 });

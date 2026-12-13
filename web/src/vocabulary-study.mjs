@@ -5,6 +5,8 @@ const english = new Intl.Collator("en", { sensitivity: "base" });
 const searchableWords = new WeakMap();
 const romanizedForms = new WeakMap();
 const categories = new Map([
+  ["表現", "Expression"],
+  ["活用", "Conjugation"],
   ["名詞", "Noun"],
   ["代名詞", "Pronoun"],
   ["動詞", "Verb"],

@@ -1,17 +1,20 @@
-.practice-demo-link {
+.practice-link {
   display: block;
   min-height: 44px;
-  margin-top: 8px;
-  padding: 0 4px;
-  border: 0;
+  margin-top: 16px;
+  padding: 0 22px;
+  border: 1px solid #ad8be8;
+  border-radius: 12px;
   color: #f2e7ff;
-  background: transparent;
+  background: #211532c9;
   font: inherit;
-  text-shadow: inherit;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  font-size: 17px;
+  font-weight: 700;
   cursor: pointer;
 }
+
+.practice-link:hover { background: #422862; }
+.practice-link:focus-visible, .practice-picker button:focus-visible { outline: 3px solid #e3cbff; outline-offset: 3px; }
 
 .practice-picker {
   max-width: 540px;
@@ -24,14 +27,18 @@
   background: transparent;
 }
 .practice-picker__content {
+  display: grid;
+  gap: 16px;
   max-height: calc(100svh - 64px);
   overflow-y: auto;
   padding: 24px clamp(18px, 5vw, 30px) 30px;
   border: 1px solid #393341;
-  border-radius: 12px;
+  border-radius: 18px;
   background: #17151f;
+  text-shadow: none;
+  text-align: left;
 }
-.practice-picker::backdrop { background: rgb(0 0 0 / 75%); }
+.practice-picker::backdrop { background: #080611de; backdrop-filter: blur(7px); }
 .dialog-close { position: absolute; inset-block-start: -22px; inset-inline-start: -22px; z-index: 1; margin: 0; }
 .dialog-close button {
   display: grid;
@@ -54,22 +61,8 @@
   .dialog-close button { width: 36px; height: 36px; }
   .dialog-close svg { width: 18px; height: 18px; }
 }
-.practice-picker h2 { font-size: 24px; line-height: 1.2; margin: 0 0 16px; }
+.practice-picker h2 { font-size: 24px; line-height: 1.2; margin: 0; }
 .practice-picker p { margin: 0; color: #c6c4d0; }
-.practice-picker ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
-.practice-picker li button {
-  width: 100%;
-  min-height: 44px;
-  padding: 10px 14px;
-  border: 1px solid #554467;
-  border-radius: 8px;
-  color: inherit;
-  background: #21192e;
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-.practice-picker li button:hover { border-color: #9c79c7; background: #38294a; }
 .practice-picker__dictionary {
   min-height: 44px;
   margin-block-start: 10px;
@@ -83,3 +76,15 @@
   cursor: pointer;
 }
 .practice-picker__dictionary:hover { color: #fff; }
+.practice-picker__content p { line-height: 1.55; }
+.practice-picker__stats { font-size: 15px; }
+.practice-picker__stats strong { display: block; margin-bottom: 4px; }
+.practice-picker__samples { display: flex; flex-wrap: wrap; gap: 8px 18px; border-top: 1px solid #3a3149; }
+.practice-picker .study__next, .practice-picker__browse {
+  background: var(--accent); color: white; font: inherit; font-weight: 700;
+  min-height: 48px; border: 0; border-radius: 12px; cursor: pointer;
+}
+.practice-picker .study__next:disabled { opacity: .5; cursor: default; }
+.practice-picker__browse { background: #2b2239; color: #dec9f6; }
+.practice-picker__browse span { margin-left: 8px; }
+.practice-picker__browse:hover, .practice-picker .study__next:hover { filter: brightness(1.15); }

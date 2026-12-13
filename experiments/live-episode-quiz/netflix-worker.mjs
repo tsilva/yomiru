@@ -15,5 +15,5 @@ const operations = {
 };
 
 chrome.runtime.onMessage.addListener(netflixDictionaryListener(chrome.runtime.id, operations));
-chrome.runtime.onMessage.addListener(netflixActivityListener(chrome.runtime.id));
+chrome.runtime.onMessage.addListener(netflixActivityListener(chrome.runtime.id, indexedDB, identify.lookup));
 chrome.runtime.onConnect.addListener(netflixChatListener(chrome.runtime.id, chatOrigin));
