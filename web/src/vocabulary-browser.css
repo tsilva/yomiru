@@ -209,6 +209,7 @@ body:has(.vocabulary-browser[open]) { overflow: hidden; }
 .dictionary-entry summary::after { transform: rotate(-45deg); }
 .dictionary-entry details[open] summary::after { transform: rotate(45deg); border-color: var(--lavender); }
 .dictionary-word b { display: block; font-size: 20px; letter-spacing: .025em; }
+.dictionary-aliases { display: block; font-size: 15px; color: var(--muted); }
 .dictionary-readings { font-size: 13px; font-weight: 400; color: var(--muted); }
 .dictionary-readings [lang="ja"] { color: var(--lavender); font-size: 14px; }
 .dictionary-meaning { font-size: 16px; }

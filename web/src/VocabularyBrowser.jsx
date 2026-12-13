@@ -12,6 +12,7 @@ import { verbFamilies } from "./study-dictionary.mjs";
 import { loadDictionaryEntries } from "./dictionary-stars.mjs";
 import { formLabels } from "../lib/study-forms.mjs";
 import { useDictionaryLookup } from "./use-netflix-activity.mjs";
+import { withSpellings } from "./practice-identities.mjs";
 import "./vocabulary-browser.css";
 
 const empty = [];
@@ -112,7 +113,11 @@ const VocabularyRow = memo(function VocabularyRow({ word, starred, onToggleStar,
         aria-pressed={starred} onClick={() => onToggleStar(word)}><StarIcon /></button>}
     <details>
       <summary>
-        <span className="dictionary-word"><b lang="ja">{word.word}</b><Readings word={word} /></span>
+        <span className="dictionary-word">
+          <b lang="ja">{word.word}</b>
+          {word.aliases?.length > 0 && <span className="dictionary-aliases" lang="ja">{word.aliases.join("、")}</span>}
+          <Readings word={word} />
+        </span>
         <span className="dictionary-meaning">
           {shortMeaning || <em>Meaning unavailable</em>}
           {otherMeanings.length > 0 && <small> +{otherMeanings.length} more</small>}
@@ -173,10 +178,13 @@ export function VocabularyBrowser({
     }
     return { scores, dates };
   }, [history, asOf]);
-  const watchingRows = useMemo(() => activity ? [...activity.values()].map(term => ({
-    ...term, root: term.id, forms: [], meanings: term.meaning ? [term.meaning] : [], source: study?.get(term.id)?.source,
-    romaji: term.reading ? toRomaji(term.reading) : term.romaji,
-  })) : empty, [activity, study]);
+  const watchingRows = useMemo(() => activity ? [...activity.values()].map(term => {
+    const entry = study?.get(term.id);
+    const meaning = term.meaning || entry?.meanings[0];
+    return withSpellings({ ...term, root: term.id, forms: [], meanings: meaning ? [meaning] : [], source: entry?.source,
+      romaji: term.reading ? toRomaji(term.reading) : term.romaji },
+      entry?.word, ...(entry?.aliases ?? []));
+  }) : empty, [activity, study]);
   const watchingWords = useMemo(() => {
     if (!watching) return empty;
     const definition = activeSort.column === "mastery"
@@ -188,9 +196,16 @@ export function VocabularyBrowser({
     if (!watching) {
       if (result?.key !== pageKey) return null;
       if (!matches?.length) return result;
-      const exact = matches.filter(entry => !result.words.some(word => word.id === entry.id))
-        .map(entry => ({ ...entry, root: entry.id, source: "JMdict", forms: [], romaji: toRomaji(entry.reading) }));
-      return { ...result, words: [...exact, ...result.words] };
+      const byId = new Map(result.words.map(word => [word.id, word]));
+      const exact = [];
+      for (const entry of matches) {
+        const existing = byId.get(entry.id);
+        if (existing?.source) continue;
+        exact.push(withSpellings({ ...entry, root: entry.id, fromLookup: true, source: "JMdict",
+          forms: [], romaji: toRomaji(entry.reading) }, existing?.word, ...(existing?.aliases ?? [])));
+        byId.delete(entry.id);
+      }
+      return { ...result, words: [...exact, ...byId.values()] };
     }
     const end = offset + vocabularyPageSize;
     return { offset, words: watchingWords.slice(0, end), nextOffset: end < watchingWords.length ? end : null };

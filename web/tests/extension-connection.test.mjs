@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { activityChannel } from "../lib/netflix-activity-protocol.mjs";
-import { listenForNetflix } from "../src/use-netflix-activity.mjs";
+import { listenForNetflix, lookupDictionaryWord } from "../src/use-netflix-activity.mjs";
 
 function site() {
   const origin = "https://yomiru.tsilva.eu";
@@ -25,6 +25,31 @@ function site() {
   }
   return { browser, requests, send, probe: () => timer?.() };
 }
+
+test("spelling checks accept only matching local replies and release slow or cancelled lookups", async () => {
+  const { browser, send, probe } = site();
+  const controller = new AbortController();
+  let request;
+  browser.postMessage = (data, origin) => {
+    assert.equal(origin, browser.location.origin);
+    assert.equal(data.type, "lookup");
+    request = data;
+  };
+  const term = { word: "青い", reading: "あおい", id: "ja-" + "a".repeat(64), meanings: ["blue"] };
+  const lookup = () => lookupDictionaryWord(browser, term.word, controller.signal);
+  const pending = lookup();
+  const response = { type: "entries", id: request.id, rows: [] };
+  send(response, { origin: "https://example.org" });
+  send({ ...response, id: "other-request" });
+  send({ ...response, rows: [term, { ...term, word: "葵" }, { ...term, id: "malformed" }] });
+  assert.deepEqual(await pending, [term]);
+  const slow = lookup();
+  probe();
+  assert.deepEqual(await slow, []);
+  const cancelled = lookup();
+  controller.abort();
+  assert.deepEqual(await cancelled, []);
+});
 
 test("only this profile's site bridge enables Practice, without requiring activity", () => {
   const { browser, requests, send, probe } = site();

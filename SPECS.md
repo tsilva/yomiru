@@ -176,8 +176,12 @@ Show current mastery below the choices. Let the buttons show the answer and
 animate the mastery meter up or down only when the score changes.
 
 Keep personal activity, stars and progress in the browser profile. Grade roots
-and supported variants independently. Watching, peeking, assisted answers and
-immediate retries cannot increase mastery. Space reviews over time and reserve
+and supported variants such as conjugations independently. Group verified spellings of the
+same dictionary entry and reading in one searchable row. Share its star,
+activity, mastery and review schedule across spellings, including compatible
+older Practice records. Keep unrelated homophones separate.
+Watching, peeking, assisted answers and immediate retries cannot increase
+mastery. Space reviews over time and reserve
 100% for sustained independent success in both directions after long delays.
 Preserve the existing progress bridge and let current scores fade between reviews.
 

@@ -3,6 +3,7 @@ import { formLabels, studyExpressions, studyForms } from "../lib/study-forms.mjs
 import { verbGroupLabels } from "./conjugation-guides.mjs";
 import { filterVocabulary, sortVocabularyByColumn, vocabularyPageSize } from "./vocabulary-study.mjs";
 import { rememberedVocabulary } from "./practice-history.mjs";
+import { withSpellings } from "./practice-identities.mjs";
 import { englishKey, hiraganaKey } from "./vocabulary-practice.mjs";
 
 // JMdict entry numbers and dictionary readings use the extension's identity scheme.
@@ -84,7 +85,8 @@ export function studyDictionary() {
 const parts = new Map([["Noun", "名詞"], ["Pronoun", "代名詞"], ["Adverb", "副詞"],
   ["I-adjective", "形容詞"], ["Na-adjective", "形状詞"], ["Grammar expression", "表現"]]);
 
-export function studyEntries(dictionary, activity, history) {
+export function studyEntries(dictionary, activity, stars = new Map(), definitions = new Map(),
+  history = new Map(), links = new Map()) {
   const entries = new Map();
   function add(item) {
     const { id, word, reading, meaning, meanings = [meaning] } = item;
@@ -99,8 +101,25 @@ export function studyEntries(dictionary, activity, history) {
       source: "JMdict", pos });
   }
   for (const [id, record] of history) {
-    if (!id.startsWith("ja-")) continue;
+    if (!id.startsWith("ja-") || (record.legacyIds?.length && activity?.has(id))) continue;
     add({ ...rememberedVocabulary(id, record), source: "JMdict" });
+  }
+  for (const [key, word] of definitions) {
+    const id = links.get(key) ?? key;
+    if (!stars.has(id)) continue;
+    if (!entries.has(id)) entries.set(id, { ...word, id, root: id });
+    entries.set(id, withSpellings(entries.get(id), word.word));
+  }
+  // A verified spelling link does not establish a contextual meaning.
+  // Show the saved word even if the Netflix exposure isn't practice-ready.
+  for (const [id, record] of history) {
+    if (record.legacyIds?.length && record.vocabulary && !entries.has(id)) {
+      entries.set(id, { ...record.vocabulary, id, root: id, source: undefined });
+    }
+  }
+  for (const [id, entry] of entries) {
+    const saved = history.get(id)?.vocabulary;
+    entries.set(id, withSpellings(entry, activity?.get(id)?.word, saved?.word, ...(saved?.aliases ?? [])));
   }
   return entries;
 }

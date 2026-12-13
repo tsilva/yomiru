@@ -1,10 +1,11 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { DialogClose } from "./DialogClose.jsx";
 import { onDictionaryStarsChange, readDictionaryStars, readStarredDefinitions, toggleDictionaryStar } from "./dictionary-stars.mjs";
-import { readPracticeProgress } from "./vocabulary-practice-storage.mjs";
+import { linkPracticeProgress, readPracticeProgress } from "./vocabulary-practice-storage.mjs";
+import { linkedStars, resolvePracticeIds } from "./practice-identities.mjs";
 import { dictionaryLoader, studyDictionary, studyEntries } from "./study-dictionary.mjs";
 import { planSession } from "./study-session.mjs";
-import { useNetflixActivity } from "./use-netflix-activity.mjs";
+import { lookupDictionaryWord, useNetflixActivity } from "./use-netflix-activity.mjs";
 import { isStudyId } from "../lib/netflix-activity-protocol.mjs";
 import "./practice-launcher.css";
 
@@ -33,23 +34,21 @@ function NetflixSummary({ activity, quiz }) {
 export function PracticeLauncher({ onOpenChange }) {
   const picker = useRef(null);
   const trigger = useRef(null);
+  const dictionaryLookups = useRef(new Map());
   const [screen, setScreen] = useState(null);
   const [session, setSession] = useState(null);
   const [saved, setSaved] = useState(null);
   const [historyError, setHistoryError] = useState(false);
-  const [stars, setStars] = useState(readDictionaryStars);
+  const [rawStars, setStars] = useState(readDictionaryStars);
   const [starError, setStarError] = useState(false);
   const [columnSort, setColumnSort] = useState(null);
   const { connected, activity, quiz, lookup } = useNetflixActivity(Boolean(screen));
   const history = saved?.history;
+  const stars = useMemo(() => saved ? linkedStars(rawStars, saved.links) : rawStars, [saved, rawStars]);
   const study = useMemo(() => {
     if (!saved) return null;
-    const entries = studyEntries(saved.dictionary, activity, history);
-    for (const [id, word] of readStarredDefinitions()) {
-      if (!entries.has(id) && stars.has(id)) entries.set(id, word);
-    }
-    return entries;
-  }, [saved, activity, history, stars]);
+    return studyEntries(saved.dictionary, activity, stars, readStarredDefinitions(), saved.history, saved.links);
+  }, [saved, activity, stars]);
   const loadDictionary = useMemo(() => study && dictionaryLoader(history, study, stars), [history, study, stars]);
   const plan = useMemo(() => study && screen === "picker" && planSession(study, history, activity, stars, Date.now()),
     [study, history, activity, stars, screen]);
@@ -58,14 +57,37 @@ export function PracticeLauncher({ onOpenChange }) {
   useEffect(() => onDictionaryStarsChange(setStars), []);
   useEffect(() => {
     if (screen !== "picker") return;
-    let active = true;
     picker.current.showModal();
-    setHistoryError(false);
-    void Promise.all([studyDictionary(), readPracticeProgress()]).then(([dictionary, history]) => {
-      if (active) setSaved({ dictionary, history });
-    }).catch(() => { if (active) setHistoryError(true); });
-    return () => { active = false; };
   }, [screen]);
+  useEffect(() => {
+    if (screen !== "picker") return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setHistoryError(false);
+    async function checkSpelling(word, request) {
+      // The picker reopens after every review. Reuse verified replies for
+      // this page, but retry a missing or interrupted response next time.
+      const cache = dictionaryLookups.current;
+      if (cache.has(word)) return cache.get(word);
+      const rows = await lookupDictionaryWord(window, word, request);
+      if (rows.length) cache.set(word, rows);
+      return rows;
+    }
+    async function load() {
+      const [dictionary, records] = await Promise.all([studyDictionary(), readPracticeProgress()]);
+      const links = await resolvePracticeIds(records, readStarredDefinitions(), lookup && checkSpelling,
+        AbortSignal.any([signal, AbortSignal.timeout(4000)]));
+      if (signal.aborted) return;
+      const history = await linkPracticeProgress(records, links);
+      if (!signal.aborted) setSaved({ dictionary, history, links });
+    }
+    // Let the first snapshot advertise dictionary support. Keep the starter
+    // deck available if a previously connected extension stops responding.
+    const timer = setTimeout(() => {
+      void load().catch(() => { if (!signal.aborted) setHistoryError(true); });
+    }, lookup === undefined ? 1000 : 0);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [screen, lookup]);
 
   function openScreen(next) {
     if (next === "study") setSession(plan);
@@ -81,7 +103,7 @@ export function PracticeLauncher({ onOpenChange }) {
 
   function toggleStar(word) {
     try {
-      setStars(toggleDictionaryStar(word));
+      setStars(toggleDictionaryStar(word, saved.links));
       setStarError(false);
     } catch { setStarError(true); }
   }

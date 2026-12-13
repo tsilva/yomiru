@@ -19,6 +19,13 @@ The starter set works without Netflix. With the extension installed in the
 same profile, the site also uses local exposures, peeks and phrase quiz
 results. **Browse dictionary** shows personal scores, due dates and stars.
 Search the current collection by spelling, reading, romaji or English.
+Alternate spellings such as 青い and 蒼い appear together and share a
+star, Netflix counts and a review schedule. Search by either spelling.
+When Practice opens, the extension's local dictionary checks older saved
+words by spelling, reading and meaning. A unique match carries the saved
+progress forward. If both records have progress, the current dictionary
+record keeps its schedule and mastery. Original records remain in the
+browser. Uncertain matches stay separate.
 Open a word to see its source, additional meanings and related verb forms
 where available. For example, open 会う to compare 会った, 会いたい and 会える.
 Use **Sort by** to order words by mastery or next review. In **Seen on

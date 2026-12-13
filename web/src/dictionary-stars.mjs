@@ -12,16 +12,19 @@ export function readDictionaryStars() {
   }
 }
 
-export function toggleDictionaryStar(word) {
+export function toggleDictionaryStar(word, links = new Map()) {
   const stars = readDictionaryStars();
-  if (word.source === "JMdict" && word.meanings) {
+  const roots = [...stars.keys()].filter(root => (links.get(root) ?? root) === word.root);
+  if (roots.length || (word.source === "JMdict" && word.meanings)) {
     const definitions = readStarredDefinitions();
-    if (stars.has(word.root)) definitions.delete(word.id);
-    else definitions.set(word.id, word);
+    if (roots.length) {
+      for (const root of roots) definitions.delete(stars.get(root));
+    } else definitions.set(word.id, word);
     window.localStorage.setItem(definitionsKey, JSON.stringify([...definitions]));
   }
-  if (stars.has(word.root)) stars.delete(word.root);
-  else stars.set(word.root, word.id);
+  if (roots.length) {
+    for (const root of roots) stars.delete(root);
+  } else stars.set(word.root, word.id);
   window.localStorage.setItem(starKey, JSON.stringify([...stars]));
   return stars;
 }

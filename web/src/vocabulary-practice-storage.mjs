@@ -1,4 +1,5 @@
 import { vocabularyFromPractice } from "./practice-history.mjs";
+import { linkedProgress } from "./practice-identities.mjs";
 import { gradePracticeCard, markPracticeTaught, presentPracticeCard, upgradePracticeProgress } from "./vocabulary-practice.mjs";
 
 let connection;
@@ -45,6 +46,37 @@ function readProgress(store) {
 
 export const readPracticeProgress = () => readProgress("words");
 export const readConjugationProgress = () => readProgress("conjugations");
+
+// Keep the original rows and appearance log for older clients. Write the
+// canonical key once so both grading and the player read the same schedule.
+export async function linkPracticeProgress(history, links) {
+  const visible = new Map(history);
+  const groups = new Map();
+  for (const [old, id] of links) {
+    if (!history.has(old)) continue;
+    visible.delete(old);
+    if (history.get(id)?.legacyIds?.includes(old)) continue;
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push(old);
+  }
+  if (!groups.size) return visible;
+  return transaction(["words"], "readwrite", (tx, setResult) => {
+    const words = tx.objectStore("words");
+    setResult(visible);
+    for (const [id, old] of groups) {
+      // Re-read inside the write transaction in case another tab just graded it.
+      const prior = old.map(key => words.get(key));
+      const current = words.get(id);
+      current.onsuccess = () => {
+        const records = prior.map(request => upgradePracticeProgress(request.result)).filter(Boolean);
+        if (!records.length) return;
+        const word = linkedProgress(id, upgradePracticeProgress(current.result), records);
+        words.put(word);
+        visible.set(id, word);
+      };
+    }
+  });
+}
 
 export function savePracticeAppearances(slots, shownAt, conjugation = false, episodeId) {
   const store = conjugation ? "conjugations" : "words";

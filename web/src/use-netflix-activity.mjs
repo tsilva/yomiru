@@ -46,22 +46,41 @@ export function useNetflixActivity(enabled = true) {
   return { connected, ...snapshot };
 }
 
+export function lookupDictionaryWord(browser, query, signal) {
+  if (signal.aborted || !/^[\p{Script=Han}ぁ-ゖァ-ヺー々]{1,64}$/u.test(query)) return Promise.resolve([]);
+  const { location } = browser;
+  const id = browser.crypto.randomUUID();
+  return new Promise(resolve => {
+    function finish(entries) {
+      browser.clearTimeout(timer);
+      browser.removeEventListener("message", receive);
+      signal.removeEventListener("abort", cancel);
+      resolve(entries);
+    }
+    const cancel = () => finish([]);
+    const timer = browser.setTimeout(cancel, 3000);
+    function receive(event) {
+      if (event.source !== browser || event.origin !== location.origin || event.data?.channel !== activityChannel
+          || event.data.id !== id || event.data.type !== "entries" || !Array.isArray(event.data.rows)) return;
+      finish(event.data.rows.filter(row => row?.word === query && /^ja-[a-f0-9]{64}$/u.test(row.id)
+        && typeof row.reading === "string" && Array.isArray(row.meanings) && row.meanings.length
+        && row.meanings.every(text => typeof text === "string")));
+    }
+    signal.addEventListener("abort", cancel);
+    browser.addEventListener("message", receive);
+    browser.postMessage({ channel: activityChannel, type: "lookup", id, word: query }, location.origin);
+  });
+}
+
 export function useDictionaryLookup(query, enabled) {
   const [results, setResults] = useState(null);
   useEffect(() => {
-    if (!enabled || !/^[\p{Script=Han}ぁ-ゖァ-ヺー々]{1,64}$/u.test(query)) return;
-    const id = crypto.randomUUID();
-    function receive(event) {
-      if (event.source !== window || event.origin !== location.origin || event.data?.channel !== activityChannel
-          || event.data.id !== id || event.data.type !== "entries" || !Array.isArray(event.data.rows)) return;
-      const entries = event.data.rows.filter(row => row?.word === query && /^ja-[a-f0-9]{64}$/u.test(row.id)
-        && typeof row.reading === "string" && Array.isArray(row.meanings) && row.meanings.length
-        && row.meanings.every(text => typeof text === "string"));
-      setResults({ query, entries });
-    }
-    window.addEventListener("message", receive);
-    window.postMessage({ channel: activityChannel, type: "lookup", id, word: query }, location.origin);
-    return () => window.removeEventListener("message", receive);
+    if (!enabled) return;
+    const controller = new AbortController();
+    void lookupDictionaryWord(window, query, controller.signal).then(entries => {
+      if (!controller.signal.aborted) setResults({ query, entries });
+    });
+    return () => controller.abort();
   }, [query, enabled]);
   return enabled && results?.query === query ? results.entries : null;
 }
