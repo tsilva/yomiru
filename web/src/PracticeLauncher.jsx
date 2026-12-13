@@ -2,8 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { DialogClose } from "./DialogClose.jsx";
 import { onDictionaryStarsChange, readDictionaryStars, readStarredDefinitions, toggleDictionaryStar } from "./dictionary-stars.mjs";
 import { readPracticeProgress } from "./vocabulary-practice-storage.mjs";
-import { demoDictionary, demoTitle, demoVocabulary, loadDemoDeck, loadDemoReview } from "./practice-demo.mjs";
-import { studyDictionary, studyEntries } from "./study-dictionary.mjs";
+import { dictionaryLoader, studyDictionary, studyEntries } from "./study-dictionary.mjs";
 import { planSession } from "./study-session.mjs";
 import { useNetflixActivity } from "./use-netflix-activity.mjs";
 import { isStudyId } from "../lib/netflix-activity-protocol.mjs";
@@ -11,8 +10,6 @@ import "./practice-launcher.css";
 
 const VocabularyBrowser = lazy(() => import("./VocabularyBrowser.jsx")
   .then(module => ({ default: module.VocabularyBrowser })));
-const VocabularyPractice = lazy(() => import("./VocabularyPractice.jsx")
-  .then(module => ({ default: module.VocabularyPractice })));
 const StudySession = lazy(() => import("./StudySession.jsx")
   .then(module => ({ default: module.StudySession })));
 
@@ -53,7 +50,7 @@ export function PracticeLauncher({ onOpenChange }) {
     }
     return entries;
   }, [saved, activity, history, stars]);
-  const loadDictionary = useMemo(() => study && demoDictionary(history, study, stars), [history, study, stars]);
+  const loadDictionary = useMemo(() => study && dictionaryLoader(history, study, stars), [history, study, stars]);
   const plan = useMemo(() => study && screen === "picker" && planSession(study, history, activity, stars, Date.now()),
     [study, history, activity, stars, screen]);
 
@@ -125,19 +122,11 @@ export function PracticeLauncher({ onOpenChange }) {
                 Browse dictionary <span aria-hidden="true">→</span>
               </button>
             </>}
-        <div className="practice-picker__samples">
-          <button type="button" className="practice-picker__dictionary" onClick={() => openScreen("practice")}>Sample session</button>
-          <button type="button" className="practice-picker__dictionary" onClick={() => openScreen("review")}>Sample review</button>
-        </div>
       </div>
     </dialog>
     <Suspense fallback={<span className="sr-only" role="status">Opening {screen}…</span>}>
       {screen === "study" && <StudySession plan={session} stars={stars} onToggleStar={toggleStar}
         starError={starError} onClose={closeScreen} />}
-      {screen === "practice" && <VocabularyPractice title={demoTitle} loadDeck={loadDemoDeck}
-        backLabel="Practice" onClose={closeScreen} />}
-      {screen === "review" && <VocabularyPractice loadReview={loadDemoReview}
-        stars={stars} vocabularyWords={demoVocabulary} backLabel="Practice" onClose={closeScreen} />}
       {screen === "dictionary" && <VocabularyBrowser loadDictionary={loadDictionary}
         history={history} historyError={historyError} stars={stars} study={study} activity={activity} lookup={lookup}
         onToggleStar={toggleStar} starError={starError} columnSort={columnSort} onColumnSort={setColumnSort}

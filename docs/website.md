@@ -10,9 +10,10 @@ scores at the Yomiru origin can still be read by the extension's study-progress 
 
 Choose **Practice** and then **Start practice** for up to ten questions.
 Review the introduction cards, then choose answers by clicking or pressing
-the corresponding number. Use **Show answer** to see a solution without
-earning credit. Misses and reveals return for an unscored retry. **Sample
-session** and **Sample review** retain the original six-line demonstration.
+the corresponding number. The buttons highlight the correct answer. The
+meter below them shows current mastery and moves up or down when the score
+changes. Use **Show answer** to see a solution without earning credit.
+Misses and reveals return for an unscored retry.
 
 The starter set works without Netflix. With the extension installed in the
 same profile, the site also uses local exposures, peeks and phrase quiz

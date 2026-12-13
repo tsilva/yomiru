@@ -91,7 +91,7 @@ function EntryDetails({ word, meanings, family, mastery, dueAt, watching }) {
       </ul>
     </>}
     <div className="dictionary-facts">
-      <span>{word.source || (word.sample ? "Sample review" : watching ? "Netflix subtitles" : "Practice history")}</span>
+      <span>{word.source || (watching ? "Netflix subtitles" : "Practice history")}</span>
       {mastery === null && (!watching || word.source) && <span>Not practiced</span>}
       {dueAt === null && mastery !== null && <span>No review scheduled</span>}
       {dueAt > 0 && <span>Review · {reviewDateTime.format(dueAt)}</span>}
@@ -100,7 +100,7 @@ function EntryDetails({ word, meanings, family, mastery, dueAt, watching }) {
   </div>;
 }
 
-const VocabularyRow = memo(function VocabularyRow({ word, starred, awaitingQuestion, onToggleStar,
+const VocabularyRow = memo(function VocabularyRow({ word, starred, onToggleStar,
   mastery, dueAt, now, activity, watching, family }) {
   const [shortMeaning, ...otherMeanings] = vocabularyMeanings(word);
   const category = watching ? word.type : vocabularyCategory(word.pos);
@@ -116,7 +116,6 @@ const VocabularyRow = memo(function VocabularyRow({ word, starred, awaitingQuest
         <span className="dictionary-meaning">
           {shortMeaning || <em>Meaning unavailable</em>}
           {otherMeanings.length > 0 && <small> +{otherMeanings.length} more</small>}
-          {awaitingQuestion && <small>No sample question for this word</small>}
         </span>
         <span className="dictionary-type" data-category={category}>
           <span>{category}</span>
@@ -140,10 +139,9 @@ const VocabularyRow = memo(function VocabularyRow({ word, starred, awaitingQuest
 });
 
 export function VocabularyBrowser({
-  loadDictionary, history, historyError, stars, reviewedWords, onToggleStar, starError, columnSort, onColumnSort, onClose,
+  loadDictionary, history, historyError, stars, onToggleStar, starError, columnSort, onColumnSort, onClose,
   activity, study, lookup,
 }) {
-  const reviewedIds = useMemo(() => reviewedWords && new Set(reviewedWords.map(([id]) => id)), [reviewedWords]);
   const dialogRef = useRef(null);
   const searchRef = useRef(null);
   const families = useMemo(() => verbFamilies(study), [study]);
@@ -354,7 +352,6 @@ export function VocabularyBrowser({
             const dueAt = dates.get(word.id) ?? null;
             const starred = stars.has(word.root);
             return <VocabularyRow key={word.root} word={word} starred={starred} onToggleStar={onToggleStar}
-              awaitingQuestion={starred && reviewedIds && !reviewedIds.has(word.id)}
               mastery={scores.get(word.id) ?? null} dueAt={dueAt} now={dueAt ? now : undefined}
               activity={activity?.get(word.id)} watching={watching}
               family={families.get(study?.get(word.id)?.baseId ?? word.id)} />;

@@ -1,5 +1,7 @@
 import { toRomaji } from "wanakana";
-import { studyExpressions, studyForms } from "../lib/study-forms.mjs";
+import { formLabels, studyExpressions, studyForms } from "../lib/study-forms.mjs";
+import { verbGroupLabels } from "./conjugation-guides.mjs";
+import { filterVocabulary, sortVocabularyByColumn, vocabularyPageSize } from "./vocabulary-study.mjs";
 import { rememberedVocabulary } from "./practice-history.mjs";
 import { englishKey, hiraganaKey } from "./vocabulary-practice.mjs";
 
@@ -122,4 +124,29 @@ export function studyCard(entry, previous) {
   if (previous?.readingKey === readingKey && previous.meaningKey) acceptable.add(previous.meaningKey);
   return { id, written: word, kana: reading, readingKey, romaji, meaning, meaningKey: englishKey(meaning),
     acceptable, partOfSpeech: pos, form, baseId };
+}
+
+export function dictionaryLoader(history, study = new Map(), stars = new Map()) {
+  const entries = new Map(study);
+  // Older stars and scores may only identify a starter noun by its spelling.
+  for (const [, word, reading, meaning] of nouns) {
+    const id = `practice-demo:${word}`;
+    if (history.get(id)?.vocabulary || (!history.has(id) && !stars.has(id))) continue;
+    entries.set(id, { id, root: id, word, reading, romaji: toRomaji(reading), pos: "名詞",
+      meanings: [history.get(id)?.meaningKey || meaning], forms: [] });
+  }
+  for (const [id, record] of history) {
+    if (entries.has(id)) continue;
+    const word = rememberedVocabulary(id, record);
+    if (word.word) entries.set(id, { ...word, root: word.root ?? id });
+  }
+  const dictionary = [...entries.values()];
+  return async ({ ids, query = "", category, offset = 0, sort = "japanese", direction = "ascending" }, signal) => {
+    signal.throwIfAborted();
+    if (ids) return { words: ids.flatMap(id => entries.has(id) ? [entries.get(id)] : []), nextOffset: null };
+    const definition = sort === "subcategory" ? { value: word => formLabels[word.form] ?? verbGroupLabels[word.verbGroup] } : undefined;
+    const result = sortVocabularyByColumn(filterVocabulary(dictionary, query, category), { column: sort, direction }, definition);
+    const end = offset + vocabularyPageSize;
+    return { words: result.slice(offset, end), nextOffset: end < result.length ? end : null };
+  };
 }

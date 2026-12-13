@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { DialogClose } from "./DialogClose.jsx";
 import { formLabels } from "../lib/study-forms.mjs";
-import { masteryAt, shufflePracticeItems } from "./vocabulary-practice.mjs";
+import { studyMastery } from "./study-session.mjs";
+import { shufflePracticeItems } from "./vocabulary-practice.mjs";
 import { saveDictionaryAnswer } from "./vocabulary-practice-storage.mjs";
 import fox from "./practice-fox.svg";
 import "./study-session.css";
@@ -12,6 +13,31 @@ function Japanese({ card }) {
     {card.written}
     <small lang="ja-Latn">{card.romaji}</small>
   </span>;
+}
+
+function Mastery({ from, score }) {
+  const [value, setValue] = useState(from);
+  useLayoutEffect(() => {
+    if (from === score || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setValue(score);
+      return;
+    }
+    const start = performance.now();
+    let frame;
+    function tick(now) {
+      const progress = Math.min(1, Math.max(0, now - start) / 650);
+      setValue(Math.round(from + (score - from) * progress));
+      if (progress < 1) frame = requestAnimationFrame(tick);
+    }
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [from, score]);
+
+  return <div className="study__mastery" aria-hidden="true">
+    Mastery
+    <span className="study__track"><span style={{ width: `${value}%` }} /></span>
+    <strong>{value}%</strong>
+  </div>;
 }
 
 function stepsFor(plan) {
@@ -55,21 +81,23 @@ export function StudySession({ plan, onClose, stars, onToggleStar, starError }) 
     if (locked.current || !card || feedback) return;
     locked.current = true;
     const right = choice?.id === card.id;
+    const at = Date.now();
     setSaving(true);
     setError("");
     try {
       const result = !retry && await saveDictionaryAnswer(card, {
-        shownAt: shown.current, at: Date.now(), direction: item.direction,
+        shownAt: shown.current, at, direction: item.direction,
         correct: right, choices: item.choices.length, assisted: !choice,
       });
       if (!retry && !result) setError("Progress changed in another tab. This answer was not saved.");
       if (!retry && right) setCorrect(value => value + 1);
       if (!retry && !right) {
         const next = [...steps];
-        next.splice(index + 3, 0, { ...item, retry: true, choices: shufflePracticeItems(item.choices) });
+        next.splice(index + 3, 0, { ...item, retry: true, previous: result?.word ?? item.previous,
+          choices: shufflePracticeItems(item.choices) });
         setSteps(next);
       }
-      setFeedback({ choice, right, score: result ? Math.round(masteryAt(result.word, Date.now())) : null });
+      setFeedback({ choice, right, mastery: studyMastery(item.previous, result, at) });
     } catch {
       setError("Couldn’t save this answer. Try again or close Practice.");
       locked.current = false;
@@ -84,6 +112,7 @@ export function StudySession({ plan, onClose, stars, onToggleStar, starError }) 
     setIndex(value => value + 1);
   }
 
+  const mastery = feedback?.mastery ?? studyMastery(item?.previous, null, Date.now());
   return <dialog ref={dialog} className="study" aria-label="Practice" onClose={onClose}
     onKeyDown={event => {
       if (event.repeat || event.altKey || event.metaKey || event.ctrlKey) return;
@@ -125,11 +154,14 @@ export function StudySession({ plan, onClose, stars, onToggleStar, starError }) 
               {item.direction === "japanese" ? <Japanese card={choice} /> : choice.meaning}
             </button>)}
           </div>
-          <div className="study__feedback" role="status">{feedback && <>
-            <strong>{feedback.right ? "Correct" : feedback.choice ? "Incorrect" : "Answer revealed"}</strong>
-            <span>{card.written} · {card.meaning}{root && ` · ${root.written} (${formLabels[card.form]})`}</span>
-            {feedback.score != null && <span>Mastery {feedback.score}%</span>}
-          </>}</div>
+          <Mastery {...mastery} />
+          <div className="sr-only" role="status">
+            {feedback && <>
+              {feedback.right ? "Correct" : feedback.choice ? "Incorrect" : "Answer revealed"}.{" "}
+              <span lang="ja">{card.written}</span> · {card.meaning}{root && ` · ${root.written} (${formLabels[card.form]})`}.{" "}
+            </>}
+            Mastery {mastery.score}%
+          </div>
         </>}
         {(error || starError) && <p role="alert">{error || "Couldn’t save stars in this browser."}</p>}
       </section>

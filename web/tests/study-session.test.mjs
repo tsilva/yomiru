@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
-import { studyDictionary, studyEntries, studyCard, verbFamilies } from "../src/study-dictionary.mjs";
-import { planSession } from "../src/study-session.mjs";
+import { dictionaryLoader, studyDictionary, studyEntries, studyCard, verbFamilies } from "../src/study-dictionary.mjs";
+import { planSession, studyMastery } from "../src/study-session.mjs";
 import { gradePracticeCard, masteryAt, presentPracticeCard, wasMastered } from "../src/vocabulary-practice.mjs";
 import { readActivitySnapshot } from "../lib/netflix-activity-protocol.mjs";
 import { studyAddition, additions } from "../lib/study-forms.mjs";
@@ -75,6 +75,7 @@ test("priorities respect due dates, stars, peeks, quiz context and frequency wit
   assert.equal(due, 1);
   assert.deepEqual(questions.map(q => q.card.id), ids.slice(0, 5));
   assert.equal(questions[0].direction, "japanese");
+  assert.equal(questions[0].previous, progress.get(water));
   assert.equal(progress.size, 2);
 });
 
@@ -93,6 +94,19 @@ function answer(previous, at, direction, correct = true, spaced = true) {
   const { word, event } = presentPracticeCard(card, previous, String(at), at);
   return gradePracticeCard(word, event, { at, choices: 4, correct, direction, spaced, review: event.due });
 }
+
+test("Practice shows the saved mastery change and keeps retries at the post-miss score", () => {
+  const first = answer(undefined, now, "english");
+  assert.deepEqual(studyMastery(undefined, null, now), { from: 0, score: 0 });
+  assert.deepEqual(studyMastery(undefined, { word: first }, now), { from: 0, score: 9 });
+  const at = first.dueAt;
+  const missed = answer(first, at, "japanese", false);
+  assert.deepEqual(studyMastery(first, null, at), { from: 6, score: 6 });
+  assert.deepEqual(studyMastery(first, { previous: first, word: missed }, at), { from: 6, score: 1 });
+  assert.deepEqual(studyMastery(missed, null, at), { from: 1, score: 1 });
+  const revealed = answer(first, at, "japanese", false, false);
+  assert.deepEqual(studyMastery(first, { previous: first, word: revealed }, at), { from: 6, score: 6 });
+});
 
 test("100% requires delayed success in both directions, decays, and is lost on a lapse", () => {
   let word = answer(undefined, now, "english");
@@ -119,4 +133,31 @@ test("early repeats and assistance cannot advance the schedule", () => {
   assert.equal(answer(word, now + 100, "japanese").dueAt, word.dueAt);
   assert.equal(answer(word, word.dueAt, "japanese", true, false).halfLife, word.halfLife);
   assert.equal(answer(undefined, now, "english", true, false).halfLife, 0);
+});
+
+test("the dictionary includes words from pre-existing browser mastery records", async () => {
+  const { signal } = new AbortController();
+  const load = dictionaryLoader(new Map([
+    ["saved-word", { readingKey: "みず", meaningKey: "water" }],
+  ]));
+  const { words } = await load({ query: "water" }, signal);
+  assert.deepEqual(words.map(({ root, word, meanings }) => [root, word, meanings]), [["saved-word", "みず", ["water"]]]);
+  const starred = await load({ ids: ["saved-word"] }, signal);
+  assert.deepEqual(starred.words, words);
+});
+
+test("older stars without scores still resolve in the dictionary without adding questions", async () => {
+  const id = "practice-demo:駅";
+  const load = dictionaryLoader(empty, entries, new Map([[id, id]]));
+  const { words } = await load({ ids: [id] }, new AbortController().signal);
+  assert.equal(words[0].word, "駅");
+  assert.equal(words[0].root, id);
+  assert.ok(!entries.has(id));
+});
+
+test("older scores keep the original spelling even without a vocabulary snapshot", async () => {
+  const id = "practice-demo:切符";
+  const load = dictionaryLoader(new Map([[id, { readingKey: "きっぷ", meaningKey: "ticket" }]]), entries);
+  const { words } = await load({ query: "切符" }, new AbortController().signal);
+  assert.equal(words.find(word => word.id === id).word, "切符");
 });

@@ -1,8 +1,14 @@
-import { englishKey, nextPracticeReviewAt, shufflePracticeItems } from "./vocabulary-practice.mjs";
+import { englishKey, masteryAt, nextPracticeReviewAt, shufflePracticeItems } from "./vocabulary-practice.mjs";
 import { studyCard } from "./study-dictionary.mjs";
 import { formLabels } from "../lib/study-forms.mjs";
 
 const defaultLimit = 10;
+
+export function studyMastery(previous, result, at) {
+  const score = Math.round(masteryAt(result ? result.word : previous, at));
+  return { score, from: result ? Math.round(masteryAt(result.previous, at)) : score };
+}
+
 const glossaryKey = text => englishKey(text).replace(/^to /u, "").replace(/\s*\(.*?\)/gu, "").trim();
 
 function choicesFor(card, pool) {
@@ -30,7 +36,7 @@ function question(card, pools, previous, index, reason, due) {
   const prompt = reverse
     ? root ? `${root.written} · ${formLabels[card.form]}` : card.meaning
     : card.written;
-  return { card, choices, prompt, root, direction: reverse ? "japanese" : "english", reason, due,
+  return { card, choices, prompt, root, previous, direction: reverse ? "japanese" : "english", reason, due,
     instruction: reverse ? root ? "Choose the requested form" : "Choose the Japanese"
       : root ? "What does this form mean?" : "Choose the meaning" };
 }

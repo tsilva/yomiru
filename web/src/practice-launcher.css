@@ -47,23 +47,9 @@
 }
 .practice-picker h2 { font-size: 24px; line-height: 1.2; margin: 0; }
 .practice-picker p { margin: 0; color: #c6c4d0; }
-.practice-picker__dictionary {
-  min-height: 44px;
-  margin-block-start: 10px;
-  border: 0;
-  padding: 0 4px;
-  color: #dec9f6;
-  background: transparent;
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-.practice-picker__dictionary:hover { color: #fff; }
 .practice-picker__content p { line-height: 1.55; }
 .practice-picker__stats { font-size: 15px; }
 .practice-picker__stats strong { display: block; margin-bottom: 4px; }
-.practice-picker__samples { display: flex; flex-wrap: wrap; gap: 8px 18px; border-top: 1px solid #3a3149; }
 .practice-picker .study__next, .practice-picker__browse {
   background: var(--accent); color: white; font: inherit; font-weight: 700;
   min-height: 48px; border: 0; border-radius: 12px; cursor: pointer;

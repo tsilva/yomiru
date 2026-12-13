@@ -43,7 +43,10 @@ body:has(.study[open], .practice-picker[open]) { overflow: hidden; }
 .study__choices button[data-result] { opacity: 1; }
 .study__choices button[data-result=right] { background: #14392f; border-color: #56d3a8; }
 .study__choices button[data-result=wrong] { background: #491e32; border-color: #f784a0; }
-.study__feedback { min-height: 72px; display: flex; flex-wrap: wrap; align-content: center; gap: 6px 12px; justify-content: center; color: #dbcaf7; font-size: 15px; }
+.study__mastery { min-height: 72px; display: flex; align-items: center; justify-content: center; gap: 12px; color: #dbcaf7; font-size: 15px; }
+.study__track { width: min(160px, 40%); height: 7px; border-radius: 20px; background: #393144; }
+.study__track span { display: block; height: 100%; border-radius: inherit; background: #bc9aff; }
+.study__mastery strong { min-width: 4.5ch; font-variant-numeric: tabular-nums; }
 .study__next, .study__reveal { display: block; margin: auto; width: 100%; min-height: 50px; border-radius: 12px; border: 0; }
 .study .study__next { background: var(--accent); color: white; text-align: center; font-weight: 700; }
 .study__next:hover { filter: brightness(1.15); }

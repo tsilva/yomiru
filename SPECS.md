@@ -157,7 +157,8 @@ Yomiru origin so Chrome can reuse scores saved before the transition.
 ## Website Practice
 
 Offer a personalized Practice session and searchable vocabulary browser on
-the site. Keep the original sample session and sample Review available.
+the site. Keep scores and stars from retired sample sessions accessible in
+the dictionary.
 Practice works with a shared starter vocabulary before the first Netflix
 session. Use the extension's local JMdict entries and distinguish them from
 Yomiru's curated additions. Promote only standalone forms and expressions
@@ -170,6 +171,9 @@ mix them with other items during recall. Test meanings and Japanese words in
 both directions, including understanding a conjugation and selecting a
 requested form. Use dictionary choices without generating sentences or
 requiring a tutoring service.
+
+Show current mastery below the choices. Let the buttons show the answer and
+animate the mastery meter up or down only when the score changes.
 
 Keep personal activity, stars and progress in the browser profile. Grade roots
 and supported variants independently. Watching, peeking, assisted answers and
