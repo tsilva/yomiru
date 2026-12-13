@@ -1,35 +1,49 @@
 import { useEffect, useState } from "react";
 import { activityChannel, readActivitySnapshot, quizCounts, quizSummaryId } from "../lib/netflix-activity-protocol.mjs";
 
+// The extension announces itself at document_idle. If the page missed that
+// announcement, even an empty response to our own request confirms the bridge.
+export function listenForNetflix(browser, onReady, onSnapshot) {
+  const { document, location } = browser;
+  let id;
+  function request() {
+    if (document.hidden || !browser.crypto?.randomUUID) return;
+    id = browser.crypto.randomUUID();
+    browser.postMessage({ channel: activityChannel, type: "request", id }, location.origin);
+  }
+  function receive(event) {
+    if (event.source !== browser || event.origin !== location.origin || event.data?.channel !== activityChannel) return;
+    const message = event.data;
+    if (message.type === "ready") {
+      onReady();
+      if (onSnapshot) request();
+    } else if (message.type === "snapshot" && id && message.id === id && Array.isArray(message.rows)) {
+      onReady();
+      onSnapshot?.({ activity: readActivitySnapshot(message.rows), lookup: message.lookup === true,
+        quiz: quizCounts(message.rows.find(row => row?.id === quizSummaryId)) });
+    }
+  }
+  browser.addEventListener("message", receive);
+  browser.addEventListener("focus", request);
+  document.addEventListener("visibilitychange", request);
+  if (onSnapshot) request();
+  const fallback = !onSnapshot && browser.setTimeout(request, 200);
+  return () => {
+    if (fallback) browser.clearTimeout(fallback);
+    browser.removeEventListener("message", receive);
+    browser.removeEventListener("focus", request);
+    document.removeEventListener("visibilitychange", request);
+  };
+}
+
 export function useNetflixActivity(enabled = true) {
+  const [connected, setConnected] = useState(false);
   const [snapshot, setSnapshot] = useState({ activity: null, quiz: null });
   useEffect(() => {
-    if (!enabled) return;
-    let id;
-    function request() {
-      if (document.visibilityState === "hidden") return;
-      id = crypto.randomUUID();
-      window.postMessage({ channel: activityChannel, type: "request", id }, location.origin);
-    }
-    function receive(event) {
-      if (event.source !== window || event.origin !== location.origin || event.data?.channel !== activityChannel) return;
-      if (event.data.type === "ready") request();
-      if (event.data.type === "snapshot" && event.data.id === id && Array.isArray(event.data.rows)) {
-        setSnapshot({ activity: readActivitySnapshot(event.data.rows), lookup: event.data.lookup === true,
-          quiz: quizCounts(event.data.rows.find(row => row?.id === quizSummaryId)) });
-      }
-    }
-    window.addEventListener("message", receive);
-    window.addEventListener("focus", request);
-    document.addEventListener("visibilitychange", request);
-    request();
-    return () => {
-      window.removeEventListener("message", receive);
-      window.removeEventListener("focus", request);
-      document.removeEventListener("visibilitychange", request);
-    };
-  }, [enabled]);
-  return snapshot;
+    if (connected && !enabled) return;
+    return listenForNetflix(window, () => setConnected(true), enabled ? setSnapshot : null);
+  }, [enabled, connected]);
+  return { connected, ...snapshot };
 }
 
 export function useDictionaryLookup(query, enabled) {

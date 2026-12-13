@@ -144,7 +144,9 @@ references for both builds. Report eligible and unreviewed spans by show.
 
 ## Hosted support
 
-The website presents Yomiru for Chrome and links to the extension setup guide.
+The website presents Yomiru for Chrome with one primary action. Show **Setup**
+linking to the extension guide until the site detects the extension in this
+profile. Then show **Practice** in the same button, even before the first episode.
 Keep the cinematic landing page, violet action, responsive artwork, staged
 Japanese and English captions, and keyboard and reduced-motion support.
 

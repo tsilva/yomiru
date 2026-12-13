@@ -43,7 +43,7 @@ export function PracticeLauncher({ onOpenChange }) {
   const [stars, setStars] = useState(readDictionaryStars);
   const [starError, setStarError] = useState(false);
   const [columnSort, setColumnSort] = useState(null);
-  const { activity, quiz, lookup } = useNetflixActivity(Boolean(screen));
+  const { connected, activity, quiz, lookup } = useNetflixActivity(Boolean(screen));
   const history = saved?.history;
   const study = useMemo(() => {
     if (!saved) return null;
@@ -89,9 +89,19 @@ export function PracticeLauncher({ onOpenChange }) {
     } catch { setStarError(true); }
   }
 
+  const action = <span className="install__face">
+    {connected ? "Practice" : "Setup"}
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 12h16m-7-7 7 7-7 7" />
+    </svg>
+  </span>;
+
+  if (!connected) return <a className="install" href="https://github.com/tsilva/yomiru#try-it">{action}</a>;
+
   return <>
-    <button className="practice-link" type="button" ref={trigger} aria-haspopup="dialog"
-      onClick={() => setScreen("picker")}>Practice</button>
+    <button className="install" type="button" ref={trigger} aria-haspopup="dialog"
+      onClick={() => setScreen("picker")}>{action}</button>
     <dialog className="practice-picker" ref={picker} aria-labelledby="practice-picker-title"
       onClose={() => {
         if (screen === "picker") {

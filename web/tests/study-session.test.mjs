@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
-import { studyDictionary, studyEntries, studyCard } from "../src/study-dictionary.mjs";
+import { studyDictionary, studyEntries, studyCard, verbFamilies } from "../src/study-dictionary.mjs";
 import { planSession } from "../src/study-session.mjs";
 import { gradePracticeCard, masteryAt, presentPracticeCard, wasMastered } from "../src/vocabulary-practice.mjs";
 import { readActivitySnapshot } from "../lib/netflix-activity-protocol.mjs";
@@ -29,6 +29,21 @@ test("shared vocabulary has distinct identities for JMdict roots and reviewed fo
     }
   }
   assert.notEqual(find("飲む").id, find("飲んだ").id);
+});
+
+test("dictionary details group forms by base identity and put the dictionary form first", () => {
+  const root = find("会う");
+  const variant = find("会いたい");
+  const families = verbFamilies(entries);
+  assert.deepEqual(families.get(variant.baseId).map(item => item.word), ["会う", "会った", "会いたい", "会える"]);
+  assert.equal(families.get(root.id)[0], root);
+  assert.equal(families.has(find("雨").id), false);
+
+  const other = { ...root, id: "another-entry" };
+  const partial = new Map([[variant.id, variant], [other.id, other]]);
+  assert.equal(verbFamilies(partial).size, 0);
+  partial.set(root.id, root);
+  assert.deepEqual(verbFamilies(partial).get(root.id), [root, variant]);
 });
 
 test("cold start teaches a family and poses both kinds of form and word questions", () => {

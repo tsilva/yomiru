@@ -1,6 +1,8 @@
 # Hosted support
 
-The landing page introduces Yomiru for Chrome and links to its setup guide.
+The landing page shows **Setup** until the Yomiru extension connects in this
+browser profile. The same button then opens **Practice**, even with no Netflix
+history. After installing or enabling the extension, reload the page.
 The Netflix extension uses `/api/netflix-chat` for contextual tutoring. Browser-local
 scores at the Yomiru origin can still be read by the extension's study-progress bridge.
 
@@ -16,12 +18,17 @@ The starter set works without Netflix. With the extension installed in the
 same profile, the site also uses local exposures, peeks and phrase quiz
 results. **Browse dictionary** shows personal scores, due dates and stars.
 Search the current collection by spelling, reading, romaji or English.
+Open a word to see its source, additional meanings and related verb forms
+where available. For example, open 会う to compare 会った, 会いたい and 会える.
+Use **Sort by** to order words by mastery or next review. In **Seen on
+Netflix**, you can also sort by exposures or lookups.
 In **All words** with no category filter, entering an exact Japanese headword
 also checks the extension's local JMdict index for identifiable readings.
 Star a result to include it in Practice. Ambiguous or unresolved Netflix
 lookups can appear in **Seen on Netflix** without becoming graded cards.
 The extension bridge is restricted to the Yomiru site. A loopback development
-server can test the starter set, local progress and sample flows independently.
+server normally shows **Setup**. The bridge tests cover the extension's ready
+message and a matching activity response when the initial message was missed.
 
 The scheduler selects due items first and alternates question direction
 across attempts. Successful reviews normally advance through 1, 3, 7, 14,

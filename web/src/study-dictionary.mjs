@@ -103,6 +103,16 @@ export function studyEntries(dictionary, activity, history) {
   return entries;
 }
 
+export function verbFamilies(entries) {
+  const families = new Map();
+  for (const word of entries?.values() ?? []) {
+    if (!word.baseId || !entries.has(word.baseId)) continue;
+    if (!families.has(word.baseId)) families.set(word.baseId, [entries.get(word.baseId)]);
+    families.get(word.baseId).push(word);
+  }
+  return families;
+}
+
 export function studyCard(entry, previous) {
   const { id, word, reading, romaji, meanings, pos, form, baseId } = entry;
   const readingKey = hiraganaKey(reading);

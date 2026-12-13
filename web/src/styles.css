@@ -307,6 +307,12 @@ h1 {
   transition: box-shadow 120ms ease;
 }
 
+.hero__content > .install .install__face {
+  min-width: 9.5em;
+  gap: .65em;
+  padding-inline: 1.5em;
+}
+
 .install__face {
   display: flex;
   align-items: center;

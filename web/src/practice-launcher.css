@@ -1,20 +1,4 @@
-.practice-link {
-  display: block;
-  min-height: 44px;
-  margin-top: 16px;
-  padding: 0 22px;
-  border: 1px solid #ad8be8;
-  border-radius: 12px;
-  color: #f2e7ff;
-  background: #211532c9;
-  font: inherit;
-  font-size: 17px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.practice-link:hover { background: #422862; }
-.practice-link:focus-visible, .practice-picker button:focus-visible { outline: 3px solid #e3cbff; outline-offset: 3px; }
+.practice-picker button:focus-visible { outline: 3px solid #e3cbff; outline-offset: 3px; }
 
 .practice-picker {
   max-width: 540px;

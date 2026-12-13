@@ -43,9 +43,6 @@ export function App() {
           <div className="hero__content">
             <h1 id="hero-title">Japanese,<br />one episode at a time.</h1>
             <p>Learn Japanese from Netflix subtitles with Yomiru for Chrome.</p>
-            <a className="install" href="https://github.com/tsilva/yomiru#try-it">
-              <span className="install__face">Chrome extension setup</span>
-            </a>
             <PracticeLauncher onOpenChange={setPracticeOpen} />
           </div>
         </main>
