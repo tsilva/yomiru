@@ -90,6 +90,23 @@ class ReleaseDeliveryTests(unittest.TestCase):
                 "GITHUB_RUN_ID": "42", "GITHUB_RUN_ATTEMPT": "2",
                 "GITHUB_SHA": SHA, "YOMIRU_RELEASE_SHA": SHA, "VERCEL_TOKEN": "fixture",
             }
+            # A post-promotion retry needs the original HTML marker, even
+            # when the retry has a new attempt number.
+            subprocess.run(
+                ["bash", "-c", """
+                    git() { echo "$GITHUB_SHA"; }
+                    source "$1"
+                    verify_main() { :; }
+                    live_deployment() { echo dpl_fixture; }
+                    live_release() { echo "$FIXTURE"; }
+                    verify_public_release() { :; }
+                    prepare_release
+                """, "test", str(script.with_name("publish-yomiru.sh"))],
+                env={**env, "FIXTURE": json.dumps(deployment),
+                     "GITHUB_STEP_SUMMARY": temp + "/summary", "GITHUB_OUTPUT": temp + "/out"},
+                check=True,
+            )
+            self.assertIn("version=gha-42-1", Path(temp, "out").read_text().splitlines())
             for name, run_id, attempt, uploaded, succeeds in (
                 ("reused from another run", "41", "1", "", False),
                 ("new upload", "42", "2", "dpl_fixture", True),

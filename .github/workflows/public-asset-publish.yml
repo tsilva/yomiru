@@ -40,7 +40,7 @@ jobs:
     steps:
       - name: Publish and verify the exact build's public assets
         id: publish
-        uses: tsilva/.github/.github/actions/publish-r2-assets@cb1b216d765089b4c65db9c3527a645c9fb65ead
+        uses: tsilva/.github/.github/actions/publish-r2-assets@34b4c850f641f8ae25b75c21f7d9ff1c35aaf09a
         with:
           artifact-id: ${{ inputs.artifact-id }}
           manifest: ${{ inputs.manifest }}

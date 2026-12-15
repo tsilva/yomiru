@@ -27,7 +27,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: tsilva/.github/.github/workflows/r2-prebuilt.yml@cb1b216d765089b4c65db9c3527a645c9fb65ead
+    uses: tsilva/.github/.github/workflows/r2-prebuilt.yml@34b4c850f641f8ae25b75c21f7d9ff1c35aaf09a
     with:
       promote: true
       previous-release: ${{ inputs.previous-release }}
@@ -55,7 +55,7 @@ jobs:
       incremental: ${{ steps.match.outputs.incremental }}
     steps:
       - id: match
-        uses: tsilva/.github/.github/actions/r2-prebuilt/observe@cb1b216d765089b4c65db9c3527a645c9fb65ead
+        uses: tsilva/.github/.github/actions/r2-prebuilt/observe@34b4c850f641f8ae25b75c21f7d9ff1c35aaf09a
         with:
           assets: ${{ inputs.asset-mode != '' }}
 
@@ -70,7 +70,7 @@ jobs:
       deployment: false
     steps:
       - name: Verify the registered deployment and function layout
-        uses: tsilva/.github/.github/actions/r2-prebuilt/verify@cb1b216d765089b4c65db9c3527a645c9fb65ead
+        uses: tsilva/.github/.github/actions/r2-prebuilt/verify@34b4c850f641f8ae25b75c21f7d9ff1c35aaf09a
         env:
           PROMOTE: 'true'
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -187,7 +187,7 @@ jobs:
       actions: read
     steps:
       - name: Verify the canonical pages and versioned scripts and stylesheets
-        uses: tsilva/.github/.github/actions/release-audit/verify@9f80d6c98628ee6ad669c7eb406d8700a65935a6
+        uses: tsilva/.github/.github/actions/release-audit/verify@34b4c850f641f8ae25b75c21f7d9ff1c35aaf09a
         with:
           wait-for-purge: 'true'
           framework: vite

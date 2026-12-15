@@ -40,6 +40,7 @@ jobs:
     outputs:
       reusable: ${{ steps.sync.outputs.reusable }}
       already-live: ${{ steps.prepare.outputs.already_live }}
+      version: ${{ steps.prepare.outputs.version }}
       previous: ${{ steps.prepare.outputs.previous }}
       live-id: ${{ steps.prepare.outputs.live_id }}
     steps:
@@ -129,6 +130,7 @@ jobs:
       actions: read
     outputs:
       already-live: ${{ steps.prepare.outputs.already_live }}
+      version: ${{ steps.prepare.outputs.version }}
       previous: ${{ steps.prepare.outputs.previous }}
       live-id: ${{ steps.prepare.outputs.live_id }}
     steps:
@@ -164,6 +166,35 @@ jobs:
     with:
       previous-release: ${{ needs.inspect.outputs.previous || needs.reuse.outputs.previous }}
       live-id: ${{ needs.inspect.outputs.live-id || needs.reuse.outputs.live-id }}
-      asset-mode: ''
+      asset-mode: 'all'
     secrets:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+
+  # Rerunning failed jobs can skip the entire nested publish workflow. Check
+  # the original deployment again without rebuilding or promoting a second time.
+  refresh-live:
+    needs: [reuse, inspect]
+    if: >-
+      !cancelled() &&
+      ((github.run_attempt == '1' && needs.reuse.result == 'success' &&
+        needs.reuse.outputs.reusable == 'true' && needs.reuse.outputs.already-live == 'true') ||
+       (needs.inspect.result == 'success' && needs.inspect.outputs.already-live == 'true'))
+    permissions:
+      id-token: write
+    uses: tsilva/.github/.github/workflows/refresh-pages.yml@cb1b216d765089b4c65db9c3527a645c9fb65ead
+
+  verify-live:
+    needs: [reuse, inspect, refresh-live]
+    if: "!cancelled() && needs.refresh-live.result == 'success'"
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Verify the original release after retrying the purge
+        uses: tsilva/.github/.github/actions/release-audit/verify@34b4c850f641f8ae25b75c21f7d9ff1c35aaf09a
+        with:
+          framework: vite
+          pages: https://yomiru.tsilva.eu/
+          deployment: ${{ needs.inspect.outputs.version || needs.reuse.outputs.version }}
+          asset-prefix: https://assets-yomiru.tsilva.eu

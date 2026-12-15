@@ -112,7 +112,10 @@ maps before packaging. The publisher and Sentry upload run alongside unaliased
 Vercel verification. Promotion requires matching artifact receipts, the same
 live predecessor and the approved main SHA. The homepage is purged after
 promotion and checked in a browser against that release. The browser revalidates
-HTML while Cloudflare can cache the anonymous homepage for ten minutes.
+HTML. Keep homepage edge caching disabled while any referenced bundles are
+served from the current Vercel deployment. A successful purge request alone
+does not guarantee freshness at every edge. If a retry finds the same commit
+live, verify the original release marker and repeat the purge and page probe.
 Personalized requests, tutor traffic and retired routes bypass shared caching.
 Full Lighthouse scoring runs independently on a daily schedule or by hand.
 
@@ -122,3 +125,16 @@ Immutable files use a content digest, and relative Vite imports share a
 directory identified by the digest of the complete module graph. Keep earlier
 manifests and referenced objects for open tabs and rollback. Never overwrite
 an existing key. Reconcile unused releases separately from publication.
+
+Production uses `all`. A routine release restores the last live commit's manifest
+and sends only changed objects. The publisher checks every omitted object in
+R2 before writing and keeps the full public checks for this small asset set.
+
+If Cloudflare challenges a hosted public check, the owner can verify the exact
+manifest during the active release. From a reviewed checkout of `tsilva/.github`
+at the same revision pinned for `publish-r2-assets`, run
+`node .github/actions/publish-r2-assets/confirm-vite.mjs RUN_ID FULL_SHA`.
+Use the Production delivery dispatch ID. The helper exits after a single run.
+It checks the public bytes, MIME types, CORS and cache policy, including relative
+Vite imports, before dispatching the owner receipt. Missing files, conflicting
+hashes and failed application responses still block publication.

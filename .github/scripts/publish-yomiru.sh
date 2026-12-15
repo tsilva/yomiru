@@ -131,6 +131,11 @@ prepare_release() {
   printf 'live_id=%s\n' "$current_id" >> "$GITHUB_OUTPUT"
   if deployment_is "$current_id" <<< "$current_release"; then
     jq -e '.prebuilt == true' <<< "$current_release" >/dev/null || fail 'The live deployment is missing its prebuilt flag.'
+    local release_version
+    release_version="$(jq -er --arg sha "$sha" "$release_provenance"'
+      select(release_provenance) | "gha-\(.meta.prebuiltRun)-\(.meta.prebuiltRunAttempt)"
+    ' <<< "$current_release")" || fail 'The live deployment lacks immutable release provenance.'
+    printf 'version=%s\n' "$release_version" >> "$GITHUB_OUTPUT"
     verify_public_release "$current_id"
     printf '## Release classification\n\nAlready deployed. This retry verifies the existing release.\n\n' \
       >> "$GITHUB_STEP_SUMMARY"
