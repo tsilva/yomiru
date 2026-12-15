@@ -1,0 +1,195 @@
+name: Stage the approved Yomiru release
+
+on:
+  workflow_call:
+    inputs:
+      previous-release:
+        type: string
+        default: ''
+      live-id:
+        type: string
+        required: true
+      asset-mode:
+        type: string
+        required: true
+      storage-only:
+        type: boolean
+        default: false
+    secrets:
+      VERCEL_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  stage:
+    permissions:
+      contents: read
+      actions: read
+    uses: tsilva/.github/.github/workflows/r2-prebuilt.yml@cb1b216d765089b4c65db9c3527a645c9fb65ead
+    with:
+      promote: true
+      previous-release: ${{ inputs.previous-release }}
+      assets: ${{ inputs.asset-mode != '' }}
+      asset-mode: ${{ inputs.asset-mode }}
+      next: false
+      sparse-checkout: |
+        /.github/
+        /web/
+    secrets:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+
+  # Read metadata only. Neither the builder nor the observer can mint
+  # an OIDC token. Promotion compares these values to the final job outputs.
+  handoff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 92
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sentry-artifact: ${{ steps.match.outputs.sentry-artifact }}
+      public-assets: ${{ steps.match.outputs.public-assets }}
+      manifest: ${{ steps.match.outputs.manifest }}
+      incremental: ${{ steps.match.outputs.incremental }}
+    steps:
+      - id: match
+        uses: tsilva/.github/.github/actions/r2-prebuilt/observe@cb1b216d765089b4c65db9c3527a645c9fb65ead
+        with:
+          assets: ${{ inputs.asset-mode != '' }}
+
+  # Only the deployment identity crosses runners for Vercel verification.
+  verify:
+    needs: stage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions: {}
+    environment:
+      name: Production
+      deployment: false
+    steps:
+      - name: Verify the registered deployment and function layout
+        uses: tsilva/.github/.github/actions/r2-prebuilt/verify@cb1b216d765089b4c65db9c3527a645c9fb65ead
+        env:
+          PROMOTE: 'true'
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          PUBLIC_MANIFEST: ${{ needs.stage.outputs.manifest }}
+          RUNTIME_MANIFEST: ${{ needs.stage.outputs.runtime-manifest }}
+          DEPLOYMENT_URL: ${{ needs.stage.outputs.deployment-url }}
+          DEPLOYMENT_ID: ${{ needs.stage.outputs.deployment }}
+
+  upload:
+    needs: handoff
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    uses: tsilva/.github/.github/workflows/production-sentry-upload.yml@06fa755dada20369912fb9d391a4d3055f4d1ac2
+    with:
+      artifact_id: ${{ needs.handoff.outputs.sentry-artifact }}
+
+  publish-assets:
+    needs: handoff
+    if: inputs.asset-mode != '' && needs.handoff.outputs.public-assets != ''
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/public-asset-publish.yml
+    with:
+      artifact-id: ${{ needs.handoff.outputs.public-assets }}
+      incremental: ${{ needs.handoff.outputs.incremental == 'true' }}
+      manifest: ${{ needs.handoff.outputs.manifest }}
+      storage-only: ${{ inputs.storage-only }}
+
+  promote:
+    needs: [stage, handoff, verify, upload, publish-assets]
+    if: >-
+      !cancelled() && needs.stage.result == 'success' &&
+      needs.verify.result == 'success' && needs.upload.result == 'success' &&
+      needs.handoff.result == 'success' &&
+      ((needs.stage.outputs.public-assets == '' && needs.publish-assets.result == 'skipped') ||
+       (needs.stage.outputs.public-assets != '' && needs.publish-assets.result == 'success'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    environment:
+      name: Production
+      deployment: false
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Require exact staging and publisher receipts
+        shell: bash
+        env:
+          ASSET_MODE: ${{ inputs.asset-mode }}
+          MAPS: ${{ needs.stage.outputs.sentry-artifact }}
+          ASSETS: ${{ needs.stage.outputs.public-assets }}
+          DIGEST: ${{ needs.stage.outputs.manifest }}
+          DELTA: ${{ needs.stage.outputs.incremental }}
+          SENT_MAPS: ${{ needs.handoff.outputs.sentry-artifact }}
+          SENT_ASSETS: ${{ needs.handoff.outputs.public-assets }}
+          SENT_DIGEST: ${{ needs.handoff.outputs.manifest }}
+          SENT_DELTA: ${{ needs.handoff.outputs.incremental }}
+          PUBLISH: ${{ needs.publish-assets.result }}
+        run: |
+          set -euo pipefail
+          [[ -n "$MAPS" && "$MAPS" == "$SENT_MAPS" && "$ASSETS" == "$SENT_ASSETS" ]] || exit 1
+          [[ "$DIGEST" == "$SENT_DIGEST" && "$DELTA" == "$SENT_DELTA" ]] || exit 1
+          if [[ -n "$ASSET_MODE" ]]; then
+            [[ -n "$ASSETS" && -n "$DIGEST" && "$PUBLISH" == success ]] || exit 1
+          else
+            [[ -z "$ASSETS$DIGEST$DELTA" && "$PUBLISH" == skipped ]] || exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Promote only this run's verified prebuilt release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          EXPECTED_LIVE: ${{ inputs.live-id }}
+          YOMIRU_RELEASE_SHA: ${{ github.sha }}
+          DEPLOYMENT_ID: ${{ needs.stage.outputs.deployment }}
+          STATIC_BYTES: ${{ needs.stage.outputs.bytes }}
+          R2: ${{ needs.publish-assets.outputs.receipt }}
+        run: |
+          source .github/scripts/publish-yomiru.sh
+          verify_main
+          promote_release "$DEPLOYMENT_ID" false "$DEPLOYMENT_ID"
+          echo "Static output bytes: $STATIC_BYTES"
+          echo "R2 receipt: $R2"
+
+  refresh-pages:
+    needs: promote
+    if: "!cancelled() && needs.promote.result == 'success'"
+    permissions:
+      id-token: write
+    uses: tsilva/.github/.github/workflows/refresh-pages.yml@cb1b216d765089b4c65db9c3527a645c9fb65ead
+
+  # Prepare alongside promotion. The shared action waits for this run's
+  # successful promotion and pinned Cloudflare purge before any navigation.
+  verify-pages:
+    needs: [stage, handoff, verify, upload, publish-assets]
+    if: >-
+      !cancelled() && needs.stage.result == 'success' &&
+      needs.verify.result == 'success' && needs.upload.result == 'success' &&
+      needs.handoff.result == 'success' &&
+      ((needs.stage.outputs.public-assets == '' && needs.publish-assets.result == 'skipped') ||
+       (needs.stage.outputs.public-assets != '' && needs.publish-assets.result == 'success'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Verify the canonical pages and versioned scripts and stylesheets
+        uses: tsilva/.github/.github/actions/release-audit/verify@cb1b216d765089b4c65db9c3527a645c9fb65ead
+        with:
+          wait-for-purge: 'true'
+          framework: vite
+          pages: https://yomiru.tsilva.eu/
+          asset-prefix: ${{ inputs.asset-mode != '' && 'https://assets-yomiru.tsilva.eu' || '' }}

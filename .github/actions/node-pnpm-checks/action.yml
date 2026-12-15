@@ -3,7 +3,14 @@ description: Build and test the Chrome extension support site.
 runs:
   using: composite
   steps:
+    - name: Restore or save the verified public dictionary
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ runner.temp }}/yomiru-catalog.gz
+        key: yomiru-catalog-v1-${{ hashFiles('web/scripts/*.mjs', 'web/lib/*.mjs', 'web/pnpm-lock.yaml', 'web/vite.config.mjs') }}
     - run: pnpm run build
+      env:
+        YOMIRU_CATALOG_CACHE: ${{ runner.temp }}/yomiru-catalog.gz
       shell: bash -e {0}
       working-directory: web
     - run: pnpm test

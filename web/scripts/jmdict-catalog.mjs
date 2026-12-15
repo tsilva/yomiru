@@ -94,7 +94,7 @@ async function archive() {
   return data;
 }
 
-async function buildCatalog() {
+export async function buildCatalog() {
   const data = await archive();
   const tar = spawn("tar", ["-xOzf", "-", "jmdict-eng-3.6.2.json"], { stdio: ["pipe", "pipe", "inherit"] });
   const complete = new Promise((resolve, reject) => {
@@ -124,8 +124,8 @@ async function buildCatalog() {
   return compress(JSON.stringify(rows));
 }
 
-export function jmdictCatalog() {
-  let pending;
+export function jmdictCatalog(prepared) {
+  let pending = prepared;
   const load = () => pending ??= buildCatalog().catch(error => {
     pending = undefined;
     throw error;

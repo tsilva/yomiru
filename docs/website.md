@@ -96,3 +96,29 @@ The former Stremio manifest, catalogue and subtitle APIs, library, and
 title-specific Practice routes return HTTP 410 once the retirement build is deployed. The
 [hosted release skill](../.agents/skills/yomiru_build-release/SKILL.md) covers
 Production delivery and verification.
+
+## Production delivery
+
+Only an owner dispatch for the approved main commit can release the web app.
+CI and release builds reuse the public catalog only after checking the unpacked
+SHA-256. When changing the pinned sources or generator, verify the new output
+and update the digest in [release-assets.mjs](../web/scripts/release-assets.mjs).
+A miss rebuilds from the pinned upstream archives.
+
+[Prebuilt delivery](../.github/workflows/prebuilt-delivery.yml) uses the shared
+Vite and Next.js staging workflow. The Yomiru adapter archives only `web/`,
+reads public config after the verified configuration sync, and seals browser
+maps before packaging. The publisher and Sentry upload run alongside unaliased
+Vercel verification. Promotion requires matching artifact receipts, the same
+live predecessor and the approved main SHA. The homepage is purged after
+promotion and checked in a browser against that release. The browser revalidates
+HTML while Cloudflare can cache the anonymous homepage for ten minutes.
+Personalized requests, tutor traffic and retired routes bypass shared caching.
+Full Lighthouse scoring runs independently on a daily schedule or by hand.
+
+The release setting `asset-mode` selects origin-only (empty), dictionary and
+artwork (`public`), or those files plus Vite scripts, styles and media (`all`).
+Immutable files use a content digest, and relative Vite imports share a
+directory identified by the digest of the complete module graph. Keep earlier
+manifests and referenced objects for open tabs and rollback. Never overwrite
+an existing key. Reconcile unused releases separately from publication.

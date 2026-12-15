@@ -1,0 +1,34 @@
+name: Prepare the exact Yomiru web archive
+description: Prepare the approved web release
+inputs:
+  promote:
+    description: Production build
+    required: true
+  next:
+    description: Must be false for Vite
+    required: true
+  asset-mode:
+    description: Immutable release scope
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+      with:
+        version: "10.33.0"
+    - name: Restore or save the verified public dictionary
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ runner.temp }}/yomiru-catalog.gz
+        key: yomiru-catalog-v1-${{ hashFiles('web/scripts/*.mjs', 'web/lib/*.mjs', 'web/pnpm-lock.yaml', 'web/vite.config.mjs') }}
+    - shell: bash
+      env:
+        MODE: ${{ inputs.asset-mode }}
+        PRODUCTION_VITE: ${{ inputs.promote == 'true' && inputs.next == 'false' }}
+      run: |
+        set -euo pipefail
+        test "$PRODUCTION_VITE" = true
+        case "$MODE" in ''|public|all) ;; *) exit 1 ;; esac
+        archive="$RUNNER_TEMP/yomiru-web-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+        mkdir "$archive"
+        git archive --format=tar "$GITHUB_SHA:web" | tar -xf - -C "$archive"

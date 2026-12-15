@@ -27,8 +27,9 @@ jobs:
       - run: uv run --locked ruff check .
 
   web:
-    uses: tsilva/.github/.github/workflows/node-pnpm-ci.yml@0838d117e99dd59e0b4c6cf1764ddbb949bb0415
+    uses: tsilva/.github/.github/workflows/node-pnpm-ci.yml@cb1b216d765089b4c65db9c3527a645c9fb65ead
     with:
+      reuse-hosted-node: true
       node-version: '24'
       working-directory: web
       cache-dependency-path: web/pnpm-lock.yaml

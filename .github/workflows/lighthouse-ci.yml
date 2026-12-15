@@ -1,18 +1,22 @@
 name: Lighthouse CI
 
 on:
-  push:
-    branches: ["main"]
+  schedule:
+    - cron: '43 4 * * *'
   workflow_dispatch:
 
-permissions: {}
+permissions:
+  contents: read
+  actions: read
 
 concurrency:
-  group: lighthouse-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: production-lighthouse
+  cancel-in-progress: false
 
 jobs:
+  # Scheduled scoring is independent of post-purge release verification.
   audit:
-    uses: tsilva/.github/.github/workflows/lighthouse-ci.yml@main
+    uses: tsilva/.github/.github/workflows/daily-lighthouse.yml@cb1b216d765089b4c65db9c3527a645c9fb65ead
     with:
-      url: "https://yomiru.tsilva.eu/"
+      shared-browser: true
+      url: https://yomiru.tsilva.eu/

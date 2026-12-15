@@ -1,0 +1,52 @@
+name: Build and seal Yomiru
+description: Prepare the approved web release
+inputs:
+  promote:
+    description: Production build
+    required: true
+  next:
+    description: Must be false for Vite
+    required: true
+  asset-mode:
+    description: Immutable release scope
+    required: true
+  assets:
+    description: Publish an immutable release manifest
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        SENTRY_MAP_HANDOFF: 'true'
+        VITE_VERCEL_GIT_COMMIT_SHA: ${{ github.sha }}
+        VERCEL_ENV: production
+        VERCEL_TARGET_ENV: production
+        YOMIRU_ASSET_MODE: ${{ inputs.asset-mode }}
+        YOMIRU_RELEASE_ID: gha-${{ github.run_id }}-${{ github.run_attempt }}
+        YOMIRU_ASSET_DIR: ${{ runner.temp }}/yomiru-release-assets
+        YOMIRU_CATALOG_CACHE: ${{ runner.temp }}/yomiru-catalog.gz
+      run: |
+        set -euo pipefail
+        cd "$RUNNER_TEMP/yomiru-web-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+        vercel build --prod --non-interactive
+        fail() { printf '%s\n' "$*" >&2; exit 1; }
+        verify_artifact() {
+          local output=.vercel/output
+          if [[ ! -s "$output/config.json" || ! -s "$output/static/index.html" ||
+                ! -s "$output/functions/api/netflix-chat.func/.vc-config.json" ||
+                ! -s "$output/functions/api/retired-subtitles.func/.vc-config.json" ||
+                -e "$output/static/manifest.json" ]]; then
+            fail 'The prebuilt output is missing the Chrome support site or includes the retired add-on.'
+          fi
+        }
+        verify_artifact
+        test ! -L .vercel/output/functions
+        find .vercel/output/functions -name '*.map' \( -type f -o -type l \) -delete
+        test ! -e "$GITHUB_WORKSPACE/.vercel"
+        mv .vercel "$GITHUB_WORKSPACE/"
+    - name: Seal browser source maps
+      uses: tsilva/.github/.github/actions/production-delivery@06fa755dada20369912fb9d391a4d3055f4d1ac2
+      with:
+        output-directory: ${{ github.workspace }}/.vercel/output
+        inject-debug-ids: 'true'

@@ -1,0 +1,48 @@
+name: Publish immutable Yomiru assets
+
+on:
+  workflow_call:
+    inputs:
+      manifest:
+        type: string
+        required: true
+      storage-only:
+        type: boolean
+        default: false
+      incremental:
+        type: boolean
+        default: false
+      artifact-id:
+        type: string
+        required: true
+
+    outputs:
+      receipt:
+        value: ${{ jobs.publish.outputs.receipt }}
+
+permissions:
+  actions: read
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.workflow_ref == 'tsilva/yomiru/.github/workflows/production-delivery.yml@refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment:
+      name: Production
+      deployment: false
+    timeout-minutes: 15
+    outputs:
+      receipt: ${{ steps.publish.outputs.receipt }}
+    # Keep this job identity stable. The Worker verifies the signed workflow,
+    # environment and caller. The shared action never checks out this repository.
+    steps:
+      - name: Publish and verify the exact build's public assets
+        id: publish
+        uses: tsilva/.github/.github/actions/publish-r2-assets@cb1b216d765089b4c65db9c3527a645c9fb65ead
+        with:
+          artifact-id: ${{ inputs.artifact-id }}
+          manifest: ${{ inputs.manifest }}
+          incremental: ${{ inputs.incremental }}
+          verification: ${{ inputs.storage-only && 'storage' || 'full' }}

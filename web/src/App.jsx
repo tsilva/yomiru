@@ -2,16 +2,18 @@ import { useState } from "react";
 import { HeroSubtitles } from "./HeroSubtitles.jsx";
 import { PracticeLauncher } from "./PracticeLauncher.jsx";
 
+const asset = path => import.meta.env.YOMIRU_PUBLIC?.[path]?.url ?? "/" + path;
+
 export function App() {
   const [practiceOpen, setPracticeOpen] = useState(false);
   return (
     <>
       <div className="landing">
         <picture className="backdrop">
-          <source media="(max-width: 900px)" srcSet="/assets/hero-portrait.webp?v=text-free" />
+          <source media="(max-width: 900px)" srcSet={asset("assets/hero-portrait.webp")} />
           <img
             className="hero__scene"
-            src="/assets/hero.webp?v=text-free"
+            src={asset("assets/hero.webp")}
             alt="A woman reading on a bench in a sheltered seaside station courtyard at dusk."
             width="1966"
             height="800"
@@ -20,7 +22,7 @@ export function App() {
         </picture>
         <header className="landing__header">
           <div className="brand">
-            <img className="brand__fox" src="/assets/fox.png" width="58" height="58" alt="" />
+            <img className="brand__fox" src={asset("assets/fox.png")} width="58" height="58" alt="" />
             <span className="brand__wordmark">
               <span>Yomiru</span>
               <span className="brand__reading" lang="ja">よみる</span>

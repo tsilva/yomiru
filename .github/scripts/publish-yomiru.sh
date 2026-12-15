@@ -26,7 +26,10 @@ verify_main() {
   [[ "$current_sha" == "$sha" ]] || fail 'GitHub main changed during release.'
 }
 
-vercel_json() { vercel api "$1" 2>/dev/null; }
+vercel_json() {
+  printf 'Authorization: Bearer %s\n' "$VERCEL_TOKEN" |
+    curl --silent --show-error --fail --max-time 25 -H @- --request "${2:-GET}" "https://api.vercel.com$1"
+}
 
 public_build_setting() {
   local key="$1" pattern="$2" env_id
@@ -72,16 +75,6 @@ prepare_artifact() {
   unset VERCEL_TOKEN GH_TOKEN
 }
 
-verify_artifact() {
-  local output=.vercel/output
-  if [[ ! -s "$output/config.json" || ! -s "$output/static/index.html" ||
-        ! -s "$output/functions/api/netflix-chat.func/.vc-config.json" ||
-        ! -s "$output/functions/api/retired-subtitles.func/.vc-config.json" ||
-        -e "$output/static/manifest.json" ]]; then
-    fail 'The prebuilt output is missing the Chrome support site or includes the retired add-on.'
-  fi
-}
-
 deployment_is() {
   jq -e --arg id "$1" --arg project "$project" --arg sha "$sha" --arg version "$version" '
     .id == $id and .projectId == $project and .target == "production"
@@ -110,12 +103,12 @@ live_release() {
 
 verify_public_release() {
   local id="$1"
-  for _ in {1..24}; do
+  for delay in 1 2 3 4 $(printf '5 %.0s' {1..22}); do
     if [[ "$(live_deployment)" == "$id" ]] && python3 .github/scripts/release_yomiru.py verify-public >/dev/null 2>&1; then
       report_release "$id"
       return
     fi
-    sleep 5
+    sleep "$delay"
   done
   fail 'The release is not confirmed on the public domain. Inspect the deployment before retrying.'
 }
@@ -133,18 +126,24 @@ release_provenance='
 prepare_release() {
   local current_id current_release
   verify_main
-  mkdir "$archive"
-  git archive --format=tar "$sha:web" | tar -xf - -C "$archive"
   current_id="$(live_deployment)" || fail 'Cannot verify the current Vercel production domain.'
   current_release="$(live_release "$current_id")" || fail 'Cannot verify the live release metadata.'
+  printf 'live_id=%s\n' "$current_id" >> "$GITHUB_OUTPUT"
   if deployment_is "$current_id" <<< "$current_release"; then
     jq -e '.prebuilt == true' <<< "$current_release" >/dev/null || fail 'The live deployment is missing its prebuilt flag.'
+    verify_public_release "$current_id"
     printf '## Release classification\n\nAlready deployed. This retry verifies the existing release.\n\n' \
       >> "$GITHUB_STEP_SUMMARY"
     printf 'deployment=%s\nalready_live=true\n' "$current_id" >> "$GITHUB_OUTPUT"
     return
   fi
 
+  local previous
+  previous="$(jq -r 'select(.prebuilt == true and .meta.prebuiltCommit == .meta.yomiruReleaseCommit) |
+    .meta.yomiruReleaseCommit // empty' <<< "$current_release")"
+  if [[ "$previous" =~ ^[0-9a-f]{40}$ ]]; then
+    printf 'previous=%s\n' "$previous" >> "$GITHUB_OUTPUT"
+  fi
   # A staged candidate can only be promoted with the upload from this attempt.
   printf 'already_live=false\n' >> "$GITHUB_OUTPUT"
 }
@@ -187,7 +186,8 @@ promote_release() {
     live_release "$current_id" >/dev/null || fail 'Cannot verify the live release metadata.'
     verify_main
     [[ "$(live_deployment)" == "$current_id" ]] || fail 'The live deployment changed before promotion.'
-    vercel api "/v10/projects/$project/promote/$id?teamId=$team" --method POST >/dev/null
+    [[ "$current_id" == "$EXPECTED_LIVE" ]] || fail 'The live deployment changed since inspection.'
+    vercel_json "/v10/projects/$project/promote/$id?teamId=$team" POST >/dev/null
   fi
   verify_public_release "$id"
 }

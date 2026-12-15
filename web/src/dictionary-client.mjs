@@ -1,3 +1,5 @@
+import DictionaryWorker from "./dictionary-worker.mjs?worker&inline";
+
 export function openDictionary() {
   let worker, sentEntries;
   let nextId = 0;
@@ -15,7 +17,7 @@ export function openDictionary() {
     load(request, signal, personal) {
       signal.throwIfAborted();
       if (!worker) {
-        worker = new Worker(new URL("./dictionary-worker.mjs", import.meta.url), { type: "module" });
+        worker = new DictionaryWorker();
         worker.onmessage = ({ data }) => pending.get(data.id)?.(data);
         worker.onerror = close;
       }

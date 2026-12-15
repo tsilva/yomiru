@@ -24,13 +24,14 @@ HUB_REPO = "tsilva/.github"
 HUB_WORKFLOWS = f"{HUB_REPO}/.github/workflows"
 LOCAL_SCANNER = ".github/workflows/secret-scanning.yml"
 SCAN_ENTRY_POINT = f"{HUB_WORKFLOWS}/secret-scanning.yml@main"
-SYNC_ENTRY_POINT = f"{HUB_WORKFLOWS}/production-runtime-sync.yml@main"
+SYNC_WRAPPER_SHA = "cb1b216d765089b4c65db9c3527a645c9fb65ead"
+SYNC_ENTRY_POINT = f"{HUB_WORKFLOWS}/production-runtime-sync.yml@{SYNC_WRAPPER_SHA}"
 TRUSTED_SYNC_SHA = "1a7fd79ff9cb8c0a1b7c0d6583930db85162116e"
 TRUSTED_SYNC = (f"{HUB_WORKFLOWS}/{WORKFLOW}@{TRUSTED_SYNC_SHA}", TRUSTED_SYNC_SHA)
 SCAN_JOB = "Check committed secrets before Production sync / scan / Scan committed secrets"
 SYNC_JOB = "Sync Yomiru configuration to Production / sync / deliver"
 SYNC_STEP = "Fetch the caller's allowlisted secrets and sync Production"
-PUBLISH_JOB = "Stage, verify, and publish the approved release"
+PUBLISH_JOB = "publish / promote"
 
 
 class ReleaseError(Exception):
@@ -179,7 +180,10 @@ def verify_public():
     )
     statuses = {}
     for path in paths:
-        request = Request(f"{SITE}{path}", headers={"Cache-Control": "no-cache"})
+        request = Request(f"{SITE}{path}", headers={
+            "User-Agent": "Yomiru-Release-Verification/1.0 (+https://github.com/tsilva/yomiru)",
+            "Cache-Control": "no-cache",
+        })
         try:
             with urlopen(request, timeout=15) as response:
                 status = response.status
@@ -273,7 +277,8 @@ def release(sha):
                        5400, "Production delivery")
         require_success(run, "Production delivery")
         try:
-            job = successful_job(run_jobs(read, run), PUBLISH_JOB)
+            jobs = run_jobs(read, run)
+            job = successful_job(jobs, PUBLISH_JOB) or successful_job(jobs, "inspect")
             if not job:
                 raise ReleaseError("The publish job did not run successfully.")
             log = command(["gh", "run", "view", str(run["id"]), "--job", str(job["id"]),
