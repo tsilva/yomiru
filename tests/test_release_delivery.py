@@ -51,6 +51,16 @@ class ReleaseDeliveryTests(unittest.TestCase):
             with self.assertRaisesRegex(release.ReleaseError, "/manifest.json returned 200"):
                 release.verify_public()
 
+    def test_public_checks_reject_redirects_and_identify_the_release_probe(self):
+        def redirect(request, *, timeout):
+            if request.get_header("User-agent", "").startswith("Yomiru-Release-Verification/"):
+                return addinfourl(io.BytesIO(), {}, "https://example.invalid/", 200)
+            raise AssertionError("Missing release identification")
+
+        with patch.object(release, "urlopen", side_effect=redirect):
+            with self.assertRaisesRegex(release.ReleaseError, "Public route / redirected"):
+                release.verify_public()
+
     def test_reuse_checks_match_the_shared_scanner_and_sync_job(self):
         workflow = script.parents[1] / "workflows" / release.WORKFLOW
         source = workflow.read_text(encoding="utf-8")

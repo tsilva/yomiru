@@ -164,6 +164,6 @@ jobs:
     with:
       previous-release: ${{ needs.inspect.outputs.previous || needs.reuse.outputs.previous }}
       live-id: ${{ needs.inspect.outputs.live-id || needs.reuse.outputs.live-id }}
-      asset-mode: 'public'
+      asset-mode: ''
     secrets:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}

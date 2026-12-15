@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 from urllib.error import HTTPError
@@ -178,8 +179,8 @@ def verify_public():
         "/meta/series/tt0112159.json", "/subtitles/series/tt0112159:1:1.json",
         "/library/index.json", "/api/catalogue", "/evangelion-tt0112159/s01e01/practice",
     )
-    statuses = {}
-    for path in paths:
+
+    def probe(path):
         request = Request(f"{SITE}{path}", headers={
             "User-Agent": "Yomiru-Release-Verification/1.0 (+https://github.com/tsilva/yomiru)",
             "Cache-Control": "no-cache",
@@ -199,8 +200,11 @@ def verify_public():
         expected = 200 if path == "/" else 410
         if status != expected:
             raise ReleaseError(f"Public route {path} returned {status}. Expected {expected}.")
-        statuses[path] = status
-    return statuses
+        return path, status
+
+    # Bound origin concurrency and preserve deterministic route and error order.
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        return dict(pool.map(probe, paths))
 
 
 def deployment_receipt(log, sha, version):
