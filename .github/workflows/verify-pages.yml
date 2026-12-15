@@ -3,6 +3,10 @@ name: Verify Yomiru release pages
 on:
   workflow_call:
     inputs:
+      manifest:
+        description: Exact SHA-256 from the staged artifact or live deployment metadata
+        type: string
+        required: true
       deployment:
         description: Original verified live version on an already-promoted retry
         type: string
@@ -25,7 +29,9 @@ jobs:
           repository: tsilva/.github
           ref: 34b4c850f641f8ae25b75c21f7d9ff1c35aaf09a
           persist-credentials: false
-          sparse-checkout: .github/actions/release-audit
+          sparse-checkout: |
+            .github/actions/release-audit
+            .github/actions/publish-r2-assets
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '22'
@@ -40,14 +46,59 @@ jobs:
           corepack enable
           corepack prepare pnpm@10.27.0 --activate
           pnpm install --ignore-scripts --frozen-lockfile --prefer-offline
-      # Pass URL.origin to the shared Vite checker. Its command-line parser
-      # validates the prefix as a page URL and rejects bare HTTPS origins.
+      - name: Match the public manifest against the staged digest
+        env:
+          DIGEST: ${{ inputs.manifest }}
+          ORIGINAL: ${{ inputs.deployment }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import {writeFileSync} from "node:fs";
+          import {sha256Of,publicReleaseAsset} from "./.github/actions/publish-r2-assets/assets.mjs";
+          import {retryRequest} from "./.github/actions/publish-r2-assets/delivery.mjs";
+          const {DIGEST, RUNNER_TEMP} = process.env;
+          const {url} = publicReleaseAsset("/publication.json", DIGEST, "https://assets-yomiru.tsilva.eu");
+          const origin = "https://yomiru.tsilva.eu";
+          const response = await retryRequest(fetch, url, {
+            redirect:"error", headers:{ Origin:origin }, signal:AbortSignal.timeout(15000)
+          });
+          if (response.status === 403 && response.headers.get("cf-mitigated") === "challenge") {
+            console.log("Public manifest challenged. Require independent receipt and original artifact.");
+          } else {
+            assert.equal(response.status, 200);
+            assert.equal(response.headers.get("access-control-allow-origin"), origin);
+            const bytes = Buffer.from(await response.arrayBuffer());
+            assert.equal(sha256Of(bytes), DIGEST);
+            writeFileSync(RUNNER_TEMP + "/release.json", bytes, {flag:"wx"});
+          }
+          JS
+          if [[ ! -f "$RUNNER_TEMP/release.json" ]]; then
+            run="$GITHUB_RUN_ID"
+            attempt="$GITHUB_RUN_ATTEMPT"
+            if [[ -n "$ORIGINAL" ]]; then
+              [[ "$ORIGINAL" =~ ^gha-([1-9][0-9]*)-([1-9][0-9]*)$ ]]
+              run="${BASH_REMATCH[1]}"
+              attempt="${BASH_REMATCH[2]}"
+            fi
+            GITHUB_RUN_ID="$run" node --input-type=module <<'JS'
+          import {waitForReceipt} from "./.github/actions/publish-r2-assets/publish.mjs";
+          await waitForReceipt(process.env.DIGEST, {repository:"tsilva/yomiru",
+            allowVite:true, receiptWorkflow:"public-asset-receipt.yml"});
+          JS
+            gh run download "$run" -R tsilva/yomiru \
+              -p "yomiru-public-assets-$GITHUB_SHA-$attempt-$DIGEST-*" -D "$RUNNER_TEMP/receipt"
+            cat "$RUNNER_TEMP"/receipt/*/publication.json > "$RUNNER_TEMP/release.json"
+          fi
       - name: Verify the canonical page and all application responses
         working-directory: .github/actions/release-audit/verify
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          FRAMEWORK: vite
+          DIGEST: ${{ inputs.manifest }}
           EXPECTED: ${{ inputs.deployment }}
           WAIT: ${{ inputs.wait-for-purge }}
         run: |
@@ -59,15 +110,60 @@ jobs:
             [[ "$EXPECTED" =~ ^gha-[1-9][0-9]*-[1-9][0-9]*$ ]]
             echo "$EXPECTED"
           fi | env -u GH_TOKEN node --input-type=module -e '
-            import { canonical, checkPages, confirmedVersion } from "./pages.mjs";
-            const { GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, WAIT, EXPECTED } = process.env;
-            const version = async () => {
+            import assert from "node:assert/strict";
+            import {readFileSync} from "node:fs";
+            import {createRequire} from "node:module";
+            import {setTimeout as sleep} from "node:timers/promises";
+            import {canonical, confirmedVersion, navigationConfig, verifyVite} from "./pages.mjs";
+            const {GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, WAIT, EXPECTED, DIGEST, RUNNER_TEMP} = process.env;
+            const local = createRequire(new URL("../browser/package.json",import.meta.url));
+            const locked = createRequire(local.resolve("lighthouse"));
+            const {launch} = await import(locked.resolve("chrome-launcher"));
+            const {connect} = await import(locked.resolve("puppeteer-core"));
+            const {navigationGather} = await import(local.resolve("lighthouse/core/gather/navigation-runner.js"));
+            const {default:desktop} = await import(local.resolve("lighthouse/core/config/desktop-config.js"));
+            const chrome = await launch({chromePath:"/usr/bin/google-chrome",
+              chromeFlags:["--headless","--no-sandbox","--disable-dev-shm-usage"]});
+            try {
               let value = "";
               for await (const chunk of process.stdin) value += chunk;
-              if (WAIT === "true") return confirmedVersion(value.trim(), GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT);
-              if (!EXPECTED || value.trim() !== EXPECTED) throw Error("Missing verified live version");
-              return EXPECTED;
-            };
-            await checkPages([canonical("https://yomiru.tsilva.eu/")],
-              canonical("https://assets-yomiru.tsilva.eu/").origin, version, true);
+              const deployment = WAIT === "true"
+                ? await confirmedVersion(value.trim(),GITHUB_RUN_ID,GITHUB_RUN_ATTEMPT) : EXPECTED;
+              assert.equal(value.trim(),deployment);
+              const browser = await connect({browserURL:"http://127.0.0.1:"+chrome.port,defaultViewport:null});
+              const prefix = canonical("https://assets-yomiru.tsilva.eu/").origin;
+              const url = canonical("https://yomiru.tsilva.eu/").href;
+              const bytes = readFileSync(RUNNER_TEMP + "/release.json","utf8");
+              for (let attempt=1; ; attempt++) {
+                const context = await browser.createBrowserContext();
+                try {
+                  const page = await context.newPage();
+                  let doc;
+                  page.on("response",response=>{
+                    if (response.request().resourceType()==="document" && response.frame()===page.mainFrame()) doc=response;
+                  });
+                  const {artifacts} = await navigationGather(page,url,{
+                    config:navigationConfig(desktop,true),flags:{logLevel:"error",channel:"cli"}});
+                  assert.equal(doc?.status(),200);
+                  assert.equal(doc.url(),url);
+                  assert.equal(page.url(),url);
+                  const {manifest,refs,ready} = await page.evaluate(()=>({
+                    manifest:document.querySelector("meta[name=release-manifest]")?.content,
+                    refs:[...document.querySelectorAll("script[src],link[rel=stylesheet]")].map(e=>e.src||e.href),
+                    ready:Boolean(document.querySelector(".landing .install")),
+                  }));
+                  assert(ready,"Yomiru failed to render");
+                  assert.equal(manifest,prefix+"/site-assets/"+DIGEST+"/publication.json?v="+DIGEST);
+                  await verifyVite({html:await doc.text(),deployment,manifest,refs,prefix,
+                    log:artifacts.DevtoolsLog,read:async()=>bytes});
+                  console.log("Verified",url,deployment,"with manifest",DIGEST);
+                  break;
+                } catch (error) {
+                  if (attempt===3) throw error;
+                  console.warn("Retrying after propagation",error.message);
+                } finally { await context.close(); }
+                await sleep(2000*attempt);
+              }
+              browser.disconnect();
+            } finally { await chrome.kill(); }
           '

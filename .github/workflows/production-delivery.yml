@@ -41,6 +41,7 @@ jobs:
       reusable: ${{ steps.sync.outputs.reusable }}
       already-live: ${{ steps.prepare.outputs.already_live }}
       version: ${{ steps.prepare.outputs.version }}
+      manifest: ${{ steps.prepare.outputs.manifest }}
       previous: ${{ steps.prepare.outputs.previous }}
       live-id: ${{ steps.prepare.outputs.live_id }}
     steps:
@@ -131,6 +132,7 @@ jobs:
     outputs:
       already-live: ${{ steps.prepare.outputs.already_live }}
       version: ${{ steps.prepare.outputs.version }}
+      manifest: ${{ steps.prepare.outputs.manifest }}
       previous: ${{ steps.prepare.outputs.previous }}
       live-id: ${{ steps.prepare.outputs.live_id }}
     steps:
@@ -193,3 +195,4 @@ jobs:
     with:
       wait-for-purge: false
       deployment: ${{ needs.inspect.outputs.version || needs.reuse.outputs.version }}
+      manifest: ${{ needs.inspect.outputs.manifest || needs.reuse.outputs.manifest }}

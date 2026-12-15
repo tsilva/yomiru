@@ -136,6 +136,8 @@ prepare_release() {
       select(release_provenance) | "gha-\(.meta.prebuiltRun)-\(.meta.prebuiltRunAttempt)"
     ' <<< "$current_release")" || fail 'The live deployment lacks immutable release provenance.'
     printf 'version=%s\n' "$release_version" >> "$GITHUB_OUTPUT"
+    jq -er '"manifest=" + (.meta.yomiruPublicManifest | strings | select(test("^[a-f0-9]{64}$")))' \
+      <<< "$current_release" >> "$GITHUB_OUTPUT" || fail 'Missing live release manifest.'
     verify_public_release "$current_id"
     printf '## Release classification\n\nAlready deployed. This retry verifies the existing release.\n\n' \
       >> "$GITHUB_STEP_SUMMARY"

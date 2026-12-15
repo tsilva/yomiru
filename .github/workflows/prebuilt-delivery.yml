@@ -184,3 +184,5 @@ jobs:
       contents: read
       actions: read
     uses: ./.github/workflows/verify-pages.yml
+    with:
+      manifest: ${{ needs.stage.outputs.manifest }}

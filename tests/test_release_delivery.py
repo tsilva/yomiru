@@ -79,6 +79,7 @@ class ReleaseDeliveryTests(unittest.TestCase):
             "readyState": "READY", "prebuilt": True,
             "meta": {"yomiruReleaseCommit": SHA, "yomiruReleaseVersion": VERSION,
                      "yomiruBuildMode": "prebuilt", "prebuiltCommit": SHA,
+                     "yomiruPublicManifest": "b" * 64,
                      "prebuiltRun": "42", "prebuiltRunAttempt": "1"},
         }
         with tempfile.TemporaryDirectory() as temp:
@@ -107,6 +108,7 @@ class ReleaseDeliveryTests(unittest.TestCase):
                 check=True,
             )
             self.assertIn("version=gha-42-1", Path(temp, "out").read_text().splitlines())
+            self.assertIn("manifest=" + "b" * 64, Path(temp, "out").read_text().splitlines())
             for name, run_id, attempt, uploaded, succeeds in (
                 ("reused from another run", "41", "1", "", False),
                 ("new upload", "42", "2", "dpl_fixture", True),
