@@ -1,0 +1,73 @@
+name: Verify Yomiru release pages
+
+on:
+  workflow_call:
+    inputs:
+      deployment:
+        description: Original verified live version on an already-promoted retry
+        type: string
+        default: ''
+      wait-for-purge:
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: tsilva/.github
+          ref: 34b4c850f641f8ae25b75c21f7d9ff1c35aaf09a
+          persist-credentials: false
+          sparse-checkout: .github/actions/release-audit
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.local/share/pnpm/store
+          key: release-browser-v1-${{ runner.os }}-${{ runner.arch }}-lh13.6.0
+      - name: Install the pinned shared collector
+        working-directory: .github/actions/release-audit/browser
+        run: |
+          corepack enable
+          corepack prepare pnpm@10.27.0 --activate
+          pnpm install --ignore-scripts --frozen-lockfile --prefer-offline
+      # Pass URL.origin to the shared Vite checker. Its command-line parser
+      # validates the prefix as a page URL and rejects bare HTTPS origins.
+      - name: Verify the canonical page and all application responses
+        working-directory: .github/actions/release-audit/verify
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FRAMEWORK: vite
+          EXPECTED: ${{ inputs.deployment }}
+          WAIT: ${{ inputs.wait-for-purge }}
+        run: |
+          set -euo pipefail
+          if [[ "$WAIT" == true ]]; then
+            test -z "$EXPECTED"
+            node wait.mjs
+          else
+            [[ "$EXPECTED" =~ ^gha-[1-9][0-9]*-[1-9][0-9]*$ ]]
+            echo "$EXPECTED"
+          fi | env -u GH_TOKEN node --input-type=module -e '
+            import { canonical, checkPages, confirmedVersion } from "./pages.mjs";
+            const { GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, WAIT, EXPECTED } = process.env;
+            const version = async () => {
+              let value = "";
+              for await (const chunk of process.stdin) value += chunk;
+              if (WAIT === "true") return confirmedVersion(value.trim(), GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT);
+              if (!EXPECTED || value.trim() !== EXPECTED) throw Error("Missing verified live version");
+              return EXPECTED;
+            };
+            await checkPages([canonical("https://yomiru.tsilva.eu/")],
+              canonical("https://assets-yomiru.tsilva.eu/").origin, version, true);
+          '

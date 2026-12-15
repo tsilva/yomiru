@@ -146,7 +146,16 @@ prepare_release() {
   local previous
   previous="$(jq -r 'select(.prebuilt == true and .meta.prebuiltCommit == .meta.yomiruReleaseCommit) |
     .meta.yomiruReleaseCommit // empty' <<< "$current_release")"
-  if [[ "$previous" =~ ^[0-9a-f]{40}$ ]]; then
+  # Use an incremental hint only after a green delivery for this live commit.
+  # A failed check after promotion must force the next handoff to be complete.
+  local previous_run
+  previous_run="$(jq -r '.meta.prebuiltRun // empty' <<< "$current_release")"
+  if [[ "$previous" =~ ^[0-9a-f]{40}$ && "$previous_run" =~ ^[1-9][0-9]{0,17}$ ]] &&
+      gh api "repos/tsilva/yomiru/actions/runs/$previous_run" |
+        jq -e --arg sha "$previous" '
+          .head_sha == $sha and .head_branch == "main" and .conclusion == "success"
+          and .path == ".github/workflows/production-delivery.yml"
+          and .event == "workflow_dispatch" and .actor.id == 26742' >/dev/null; then
     printf 'previous=%s\n' "$previous" >> "$GITHUB_OUTPUT"
   fi
   # A staged candidate can only be promoted with the upload from this attempt.

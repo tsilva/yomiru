@@ -180,16 +180,7 @@ jobs:
       needs.handoff.result == 'success' &&
       ((needs.stage.outputs.public-assets == '' && needs.publish-assets.result == 'skipped') ||
        (needs.stage.outputs.public-assets != '' && needs.publish-assets.result == 'success'))
-    runs-on: ubuntu-24.04
-    timeout-minutes: 16
     permissions:
       contents: read
       actions: read
-    steps:
-      - name: Verify the canonical pages and versioned scripts and stylesheets
-        uses: tsilva/.github/.github/actions/release-audit/verify@34b4c850f641f8ae25b75c21f7d9ff1c35aaf09a
-        with:
-          wait-for-purge: 'true'
-          framework: vite
-          pages: https://yomiru.tsilva.eu/
-          asset-prefix: ${{ inputs.asset-mode != '' && 'https://assets-yomiru.tsilva.eu' || '' }}
+    uses: ./.github/workflows/verify-pages.yml
