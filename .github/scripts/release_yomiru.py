@@ -278,7 +278,8 @@ def release(sha):
         require_success(run, "Production delivery")
         try:
             jobs = run_jobs(read, run)
-            job = successful_job(jobs, PUBLISH_JOB) or successful_job(jobs, "inspect")
+            job = (successful_job(jobs, PUBLISH_JOB) or successful_job(jobs, "inspect")
+                   or successful_job(jobs, "reuse"))
             if not job:
                 raise ReleaseError("The publish job did not run successfully.")
             log = command(["gh", "run", "view", str(run["id"]), "--job", str(job["id"]),

@@ -22,7 +22,11 @@ concurrency:
 
 jobs:
   reuse:
-    name: Check for a fresh automatic Production sync
+    environment:
+      name: Production
+      deployment: false
+    env:
+      YOMIRU_RELEASE_SHA: ${{ inputs.release_sha }}
     if: >-
       github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
       github.repository_id == '1462854175' && github.actor_id == github.repository_owner_id &&
@@ -35,6 +39,9 @@ jobs:
       actions: read
     outputs:
       reusable: ${{ steps.sync.outputs.reusable }}
+      already-live: ${{ steps.prepare.outputs.already_live }}
+      previous: ${{ steps.prepare.outputs.previous }}
+      live-id: ${{ steps.prepare.outputs.live_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,6 +52,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/release_yomiru.py reuse-sync
+      - id: prepare
+        if: steps.sync.outputs.reusable == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          source .github/scripts/publish-yomiru.sh
+          prepare_release
 
   checks:
     name: Verify the exact Production CI run
@@ -69,15 +84,26 @@ jobs:
       verify-caller-boundaries: false
 
   secrets:
-    needs: checks
-    if: "!cancelled() && needs.checks.result == 'success'"
+    needs: reuse
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      (github.run_attempt != '1' || needs.reuse.result != 'success' || needs.reuse.outputs.reusable != 'true') &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'workflow_run' && github.event.action == 'completed' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_sha == github.sha &&
+        github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+        github.event.workflow_run.repository.id == github.repository_id &&
+        github.event.workflow_run.head_repository.id == github.repository_id))
     name: Check committed secrets before Production sync
     uses: ./.github/workflows/secret-scanning.yml
 
   sync:
     name: Sync Yomiru configuration to Production
-    needs: secrets
-    if: ${{ !cancelled() && needs.secrets.result == 'success' }}
+    needs: [checks, secrets]
+    if: ${{ !cancelled() && needs.checks.result == 'success' && needs.secrets.result == 'success' }}
     permissions:
       contents: read
       actions: read
@@ -92,8 +118,7 @@ jobs:
       !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
       github.repository_id == '1462854175' && github.actor_id == github.repository_owner_id &&
       github.triggering_actor == github.repository_owner && inputs.release_sha == github.sha &&
-      ((github.run_attempt == '1' && needs.reuse.result == 'success' && needs.reuse.outputs.reusable == 'true') ||
-       needs.sync.result == 'success')
+      needs.sync.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     environment: Production
@@ -125,16 +150,20 @@ jobs:
           prepare_release
 
   publish:
-    needs: inspect
-    if: "!cancelled() && needs.inspect.result == 'success' && needs.inspect.outputs.already-live == 'false'"
+    needs: [reuse, inspect]
+    if: >-
+      !cancelled() &&
+      ((github.run_attempt == '1' && needs.reuse.result == 'success' &&
+        needs.reuse.outputs.reusable == 'true' && needs.reuse.outputs.already-live == 'false') ||
+       (needs.inspect.result == 'success' && needs.inspect.outputs.already-live == 'false'))
     permissions:
       contents: read
       actions: read
       id-token: write
     uses: ./.github/workflows/prebuilt-delivery.yml
     with:
-      previous-release: ${{ needs.inspect.outputs.previous }}
-      live-id: ${{ needs.inspect.outputs.live-id }}
-      asset-mode: ''
+      previous-release: ${{ needs.inspect.outputs.previous || needs.reuse.outputs.previous }}
+      live-id: ${{ needs.inspect.outputs.live-id || needs.reuse.outputs.live-id }}
+      asset-mode: 'public'
     secrets:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}

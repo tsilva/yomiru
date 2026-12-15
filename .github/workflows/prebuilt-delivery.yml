@@ -187,7 +187,7 @@ jobs:
       actions: read
     steps:
       - name: Verify the canonical pages and versioned scripts and stylesheets
-        uses: tsilva/.github/.github/actions/release-audit/verify@cb1b216d765089b4c65db9c3527a645c9fb65ead
+        uses: tsilva/.github/.github/actions/release-audit/verify@9f80d6c98628ee6ad669c7eb406d8700a65935a6
         with:
           wait-for-purge: 'true'
           framework: vite
