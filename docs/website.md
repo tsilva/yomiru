@@ -117,17 +117,22 @@ served from the current Vercel deployment. A successful purge request alone
 does not guarantee freshness at every edge. If a retry finds the same commit
 live, verify the original release marker and repeat the purge and page probe.
 Personalized requests, tutor traffic and retired routes bypass shared caching.
-Full Lighthouse scoring runs independently on a daily schedule or by hand.
+The [browser workflow](../.github/workflows/verify-pages.yml) uses the pinned
+shared collector and promotion gate, passing the asset origin without a
+trailing slash for manifest matching. Full Lighthouse scoring runs independently
+on a daily schedule or by hand.
 
-The release setting `asset-mode` selects origin-only (empty), dictionary and
-artwork (`public`), or those files plus Vite scripts, styles and media (`all`).
+The build adapter supports origin-only (empty), dictionary and artwork
+(`public`), or those files plus Vite scripts, styles and media (`all`).
+The production browser check requires the R2 manifest. For an origin-only
+rollback, restore the matching workflow and verifier together.
 Immutable files use a content digest, and relative Vite imports share a
 directory identified by the digest of the complete module graph. Keep earlier
 manifests and referenced objects for open tabs and rollback. Never overwrite
 an existing key. Reconcile unused releases separately from publication.
 
-Production uses `all`. A routine release restores the last live commit's manifest
-and sends only changed objects. The publisher checks every omitted object in
+Production uses `all`. After a successful delivery, the next release restores
+the live commit's manifest and sends only changed objects. The publisher checks every omitted object in
 R2 before writing and keeps the full public checks for this small asset set.
 
 If Cloudflare challenges a hosted public check, the owner can verify the exact

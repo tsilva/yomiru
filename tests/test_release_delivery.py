@@ -61,6 +61,33 @@ class ReleaseDeliveryTests(unittest.TestCase):
             with self.assertRaisesRegex(release.ReleaseError, "Public route / redirected"):
                 release.verify_public()
 
+    def test_release_checks_share_the_audited_publisher_revision(self):
+        workflows = script.parents[1] / "workflows"
+
+        def revision(file, component):
+            contents = (workflows / (file + ".yml")).read_text(encoding="utf-8")
+            refs = [line.split("@")[-1] for line in contents.splitlines()
+                    if f"/{component}@" in line]
+            self.assertEqual(len(refs), 1)
+            self.assertRegex(refs[0], r"^[0-9a-f]{40}$")
+            return refs[0]
+
+        shared = revision("prebuilt-delivery", "r2-prebuilt.yml")
+        for file, component in (
+            ("prebuilt-delivery", "r2-prebuilt/observe"),
+            ("prebuilt-delivery", "r2-prebuilt/verify"),
+            ("public-asset-publish", "publish-r2-assets"),
+            ("lighthouse-ci", "daily-lighthouse.yml"),
+        ):
+            self.assertEqual(revision(file, component), shared)
+        browser = (workflows / "verify-pages.yml").read_text(encoding="utf-8")
+        self.assertIn(f"ref: {shared}\n", browser)
+        for file in ("prebuilt-delivery", "production-delivery"):
+            caller = (workflows / (file + ".yml")).read_text(encoding="utf-8")
+            self.assertIn("uses: ./.github/workflows/verify-pages.yml", caller)
+        self.assertEqual(revision("production-delivery", "refresh-pages.yml"),
+                         revision("prebuilt-delivery", "refresh-pages.yml"))
+
     def test_reuse_checks_match_the_shared_scanner_and_sync_job(self):
         workflow = script.parents[1] / "workflows" / release.WORKFLOW
         source = workflow.read_text(encoding="utf-8")
