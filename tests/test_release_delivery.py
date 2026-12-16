@@ -152,6 +152,15 @@ class ReleaseDeliveryTests(unittest.TestCase):
                 if ok:
                     self.assertEqual(Path(temp, "release.json").read_bytes(), b"match")
 
+    def test_cache_audits_cannot_be_owner_releases(self):
+        audit = run("workflow_dispatch", display_title="Audit public HTML cache")
+        self.assertFalse(release.owner_dispatch(audit, SHA))
+        workflows = script.parents[1] / "workflows"
+        prebuilt = (workflows / "prebuilt-delivery.yml").read_text()
+        self.assertLess(prebuilt.index("mode: cache-gate"), prebuilt.index("Promote only this run"))
+        caller = (workflows / "production-delivery.yml").read_text()
+        self.assertIn("github.event_name == 'workflow_dispatch' && !inputs.cache_audit", caller)
+
     def test_release_checks_share_the_audited_publisher_revision(self):
         workflows = script.parents[1] / "workflows"
 
@@ -168,6 +177,8 @@ class ReleaseDeliveryTests(unittest.TestCase):
             ("ci", "node-pnpm-ci.yml"),
             ("secret-scanning", "secret-scanning.yml"),
             ("production-delivery", "production-ci-check.yml"),
+            ("production-delivery", "cache-contract.yml"),
+            ("prebuilt-delivery", "release-audit"),
             ("verify-pages", "hosted-node"),
             ("prebuilt-delivery", "r2-prebuilt/observe"),
             ("prebuilt-delivery", "r2-prebuilt/verify"),
