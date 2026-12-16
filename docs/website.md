@@ -110,6 +110,8 @@ Vite and Next.js staging workflow. The Yomiru adapter archives only `web/`,
 reads public config after the verified configuration sync, and seals browser
 maps before packaging.
 
+The scanner, staging tools, publisher and page verifier share a reviewed
+commit. A later change on shared main cannot replace this scanner.
 After verifying the main push CI and secret scan for this exact commit,
 the first owner attempt inspects the live predecessor and prepares staging
 tools alongside the dispatch checks and pinned configuration sync. If the

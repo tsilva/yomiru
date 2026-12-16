@@ -229,7 +229,7 @@ class ReleaseDeliveryTests(unittest.TestCase):
                         self.assertIn("missing verified prebuilt provenance", result.stderr)
 
     def test_reuse_requires_the_current_shared_scanner_and_a_fresh_owner_sync(self):
-        scanner_sha = "4" * 40
+        scanner_sha = release.SCANNER_SHA
         scanner_branch = {"protected": True, "commit": {"sha": scanner_sha}}
         sync_path, sync_sha = release.TRUSTED_SYNC
         trusted = [
@@ -279,6 +279,8 @@ class ReleaseDeliveryTests(unittest.TestCase):
         with patch.dict(scanner_branch, {"protected": False}):
             self.assertIsNone(release.find_reusable_sync(read, automatic))
         with patch.dict(scanner_branch["commit"], {"sha": "5" * 40}):
+            self.assertEqual(release.find_reusable_sync(read, automatic), 2)
+        with patch.dict(trusted[1], {"sha": "5" * 40}):
             self.assertIsNone(release.find_reusable_sync(read, automatic))
         with patch.dict(step, {"started_at": "2026-11-23T11:59:59Z"}):
             self.assertIsNone(release.find_reusable_sync(read, automatic))
@@ -288,7 +290,7 @@ class ReleaseDeliveryTests(unittest.TestCase):
             self.assertIsNone(release.find_reusable_sync(read, automatic))
 
     def test_inspection_requires_latest_exact_push_ci_and_pinned_scan(self):
-        revision = "a" * 40
+        revision = release.SCANNER_SHA
         ci = run("push", path=".github/workflows/ci.yml", status="completed", run_number=2)
         scan = run("push", path=release.LOCAL_SCANNER, status="completed", run_number=3,
                    referenced_workflows=[{"path": release.SCAN_ENTRY_POINT, "sha": revision}])

@@ -27,15 +27,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: tsilva/.github
-          ref: dd205f2ff609a49d8536dda58caac8b2fce7dcd2
+          ref: 2b59b6b44f77fbea8925c9c5f6bc7c33761dcd27
           persist-credentials: false
           sparse-checkout: |
             .github/actions/release-audit
             .github/actions/publish-r2-assets
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: tsilva/.github/.github/actions/hosted-node@2b59b6b44f77fbea8925c9c5f6bc7c33761dcd27
         with:
           node-version: '22'
-          package-manager-cache: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.local/share/pnpm/store

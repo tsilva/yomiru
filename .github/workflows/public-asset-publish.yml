@@ -37,7 +37,7 @@ jobs:
     steps:
       - name: Store immutable Vite assets
         id: store
-        uses: tsilva/.github/.github/actions/publish-r2-assets@dd205f2ff609a49d8536dda58caac8b2fce7dcd2
+        uses: tsilva/.github/.github/actions/publish-r2-assets@2b59b6b44f77fbea8925c9c5f6bc7c33761dcd27
         with:
           artifact-id: ${{ inputs.artifact-id }}
           manifest: ${{ inputs.manifest }}
@@ -45,7 +45,7 @@ jobs:
           verification: storage
       - name: Require complete public verification
         id: publish
-        uses: tsilva/.github/.github/actions/publish-r2-assets/verify-vite@dd205f2ff609a49d8536dda58caac8b2fce7dcd2
+        uses: tsilva/.github/.github/actions/publish-r2-assets/verify-vite@2b59b6b44f77fbea8925c9c5f6bc7c33761dcd27
         with:
           manifest: ${{ inputs.manifest }}
           storage: ${{ steps.store.outputs.receipt }}

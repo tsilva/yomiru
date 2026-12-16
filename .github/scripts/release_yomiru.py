@@ -24,7 +24,8 @@ SHA = re.compile(r"[a-f0-9]{40}")
 HUB_REPO = "tsilva/.github"
 HUB_WORKFLOWS = f"{HUB_REPO}/.github/workflows"
 LOCAL_SCANNER = ".github/workflows/secret-scanning.yml"
-SCAN_ENTRY_POINT = f"{HUB_WORKFLOWS}/secret-scanning.yml@main"
+SCANNER_SHA = "2b59b6b44f77fbea8925c9c5f6bc7c33761dcd27"
+SCAN_ENTRY_POINT = f"{HUB_WORKFLOWS}/secret-scanning.yml@{SCANNER_SHA}"
 SYNC_WRAPPER_SHA = "cb1b216d765089b4c65db9c3527a645c9fb65ead"
 SYNC_ENTRY_POINT = f"{HUB_WORKFLOWS}/production-runtime-sync.yml@{SYNC_WRAPPER_SHA}"
 TRUSTED_SYNC_SHA = "1a7fd79ff9cb8c0a1b7c0d6583930db85162116e"
@@ -139,7 +140,7 @@ def find_reusable_sync(read, automatic):
             or dispatch["conclusion"] not in (None, "success")):
         return None
     scanner_branch = read(f"repos/{HUB_REPO}/branches/main")
-    scanner_sha = scanner_branch["commit"]["sha"]
+    scanner_sha = SCANNER_SHA
     if not scanner_branch["protected"] or not SHA.fullmatch(scanner_sha):
         return None
     required = {(f"{REPO}/{LOCAL_SCANNER}@{sha}", sha),
@@ -187,7 +188,7 @@ def verified_push_checks(read, sha):
     if not all(r and r["status"] == "completed" and r["conclusion"] == "success"
                for r in (ci, scan)):
         return False
-    revision = branch["commit"]["sha"]
+    revision = SCANNER_SHA
     return bool(branch["protected"] and SHA.fullmatch(revision)
                 and any(ref["path"] == SCAN_ENTRY_POINT and ref["sha"] == revision
                         for ref in scan.get("referenced_workflows") or [])
