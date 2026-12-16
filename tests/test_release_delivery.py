@@ -239,6 +239,40 @@ class ReleaseDeliveryTests(unittest.TestCase):
             command.assert_called_once()
             self.assertEqual(command.call_args.args[0][-2:], ["-f", f"release_sha={SHA}"])
 
+    def test_full_handoff_only_changes_a_new_dispatch(self):
+        found = run("workflow_dispatch", id=9)
+        def read(path):
+            if "/workflows/" in path:
+                return {"workflow_runs": []}
+            if path.endswith("/runs/9"):
+                return found
+            return {"object": {"sha": SHA}}
+
+        with tempfile.TemporaryFile(mode="w+") as journal, patch.object(
+            release, "command", return_value=release.run_url(9),
+        ) as command:
+            actual = release.dispatch_release(read, SHA, {}, journal, full_handoff=True)
+            self.assertEqual(actual, found)
+            self.assertEqual(command.call_args.args[0][-2:], ["-f", "full_handoff=true"])
+            command.reset_mock()
+            def prior(_):
+                return {"workflow_runs": [found]}
+            self.assertEqual(release.dispatch_release(prior, SHA, {}, journal), found)
+            command.assert_not_called()
+
+    def test_sync_evidence_cannot_be_combined_across_runs(self):
+        current = run("workflow_dispatch")
+        scan = {"name": release.SCAN_JOB, "conclusion": "success"}
+        sync = {"name": release.SYNC_JOB, "conclusion": "success", "steps": [
+            {"name": release.SYNC_STEP, "conclusion": "success"}]}
+        for jobs, other, accepted in (
+            ([scan, sync], None, True), ([], 2, True), ([scan], None, False),
+            ([sync], None, False), ([], None, False),
+        ):
+            with (patch.object(release, "run_jobs", return_value=jobs),
+                  patch.object(release, "find_reusable_sync", return_value=other)):
+                self.assertEqual(release.verified_sync(current, None), accepted)
+
     def test_recorded_dispatch_attempt_is_looked_up_without_resubmitting(self):
         found = run("workflow_dispatch", id=9)
         checks = iter([[], [found]])

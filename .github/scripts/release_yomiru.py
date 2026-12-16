@@ -101,11 +101,14 @@ def find_reusable_sync(read, dispatch):
             or dispatch["triggering_actor"]["id"] != OWNER_ID or dispatch["run_attempt"] != 1):
         return None
     approved_at = datetime.fromisoformat(dispatch["created_at"])
-    automatic_runs = [run for run in list_runs(read, WORKFLOW, sha, "workflow_run")
-                      if run["conclusion"] == "success"]
-    if not automatic_runs:
-        return None
-    scanner_branch = read(f"repos/{HUB_REPO}/branches/main")
+    # The protected scanner revision and the same-SHA run list are independent.
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        scanner = pool.submit(read, f"repos/{HUB_REPO}/branches/main")
+        automatic_runs = [run for run in list_runs(read, WORKFLOW, sha, "workflow_run")
+                          if run["conclusion"] == "success"]
+        if not automatic_runs:
+            return None
+        scanner_branch = scanner.result()
     scanner_sha = scanner_branch["commit"]["sha"]
     if not scanner_branch["protected"] or not SHA.fullmatch(scanner_sha):
         return None
@@ -123,6 +126,17 @@ def find_reusable_sync(read, dispatch):
                 and datetime.fromisoformat(step["started_at"]) >= approved_at):
             return automatic["id"]
     return None
+
+
+def verified_sync(run, read):
+    # On a normal release the automatic sync supplies the evidence. Read
+    # both sources concurrently, but trust only one complete scan/sync pair.
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        automatic = pool.submit(find_reusable_sync, read, run)
+        current = run_jobs(read, run)
+        if sync_step(current) and successful_job(current, SCAN_JOB):
+            return True
+        return bool(automatic.result())
 
 
 def check_reuse():
@@ -215,7 +229,7 @@ def deployment_receipt(log, sha, version):
     return matches.pop()
 
 
-def dispatch_release(read, sha, env, journal):
+def dispatch_release(read, sha, env, journal, *, full_handoff=False):
     previous = existing_dispatch(read, sha)
     if previous:
         return previous
@@ -230,7 +244,8 @@ def dispatch_release(read, sha, env, journal):
         os.fsync(journal.fileno())
         try:
             response = command(["gh", "workflow", "run", WORKFLOW, "--repo", f"github.com/{REPO}",
-                                "--ref", "main", "-f", f"release_sha={sha}"],
+                                "--ref", "main", "-f", f"release_sha={sha}",
+                                *(["-f", "full_handoff=true"] if full_handoff else [])],
                                "Dispatching Production delivery", env=env)
             match = re.fullmatch(rf"{re.escape(run_url(''))}(\d+)", response.strip())
             if match:
@@ -242,7 +257,7 @@ def dispatch_release(read, sha, env, journal):
     return wait_for(lambda: existing_dispatch(read, sha), 45, "the single Production dispatch")
 
 
-def release(sha):
+def release(sha, *, full_handoff=False):
     if not SHA.fullmatch(sha):
         raise ReleaseError("Supply the full approved 40-character main commit SHA.")
     root = Path(__file__).resolve().parents[2]
@@ -275,7 +290,7 @@ def release(sha):
         ci = wait_for(lambda: completed(read(f"{API}/runs/{ci['id']}")), 1200, "CI")
         require_success(ci, "CI")
         progress(f"CI passed. {run_url(ci['id'])}")
-        run = dispatch_release(read, sha, env, journal)
+        run = dispatch_release(read, sha, env, journal, full_handoff=full_handoff)
         progress(f"Waiting for Production delivery. {run_url(run['id'])}")
         run = wait_for(lambda: completed(read(f"{API}/runs/{run['id']}")),
                        5400, "Production delivery")
@@ -304,13 +319,15 @@ def main():
     subcommands = parser.add_subparsers(dest="mode", required=True)
     publish = subcommands.add_parser("publish", help="Publish an approved main commit")
     publish.add_argument("sha")
+    publish.add_argument("--full-handoff", action="store_true",
+                         help="Send every public file when dispatching a new release")
     subcommands.add_parser("verify-public", help="Verify Chrome support and retired routes")
     subcommands.add_parser("reuse-sync", help="Check automatic sync evidence in GitHub Actions")
     subcommands.add_parser("verify-retry-sync", help="Check the current GitHub Actions retry")
     args = parser.parse_args()
     try:
         if args.mode == "publish":
-            release(args.sha)
+            release(args.sha, full_handoff=args.full_handoff)
         elif args.mode == "verify-public":
             print(json.dumps(verify_public()))
         elif args.mode == "reuse-sync":

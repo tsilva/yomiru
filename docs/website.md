@@ -135,7 +135,9 @@ Production uses `all`. After a successful delivery with the same shared
 staging revision, the next release restores the live commit's manifest and
 sends only changed objects. A staging revision change forces a full handoff.
 The publisher checks every omitted object in R2 before writing and keeps
-the full public checks for this small asset set.
+the full public checks for this small asset set. To force a complete transfer
+for a newly approved commit, add `--full-handoff` to the owner release command.
+Resuming an existing run always preserves its original mode.
 
 If Cloudflare challenges a hosted public check, the owner can verify the exact
 manifest during the active release. From a reviewed checkout of `tsilva/.github`

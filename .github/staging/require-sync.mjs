@@ -12,8 +12,6 @@ if not (release.owner_dispatch(run, os.environ["GITHUB_SHA"])
         and run["triggering_actor"]["id"] == release.OWNER_ID
         and run["run_attempt"] == int(os.environ["GITHUB_RUN_ATTEMPT"])):
     sys.exit("Unexpected release dispatch")
-jobs = release.run_jobs(release.api, run)
-if not (release.sync_step(jobs) and release.successful_job(jobs, release.SCAN_JOB)):
-    if not release.find_reusable_sync(release.api, run):
-        sys.exit("Missing verified production configuration")
+if not release.verified_sync(run, release.api):
+    sys.exit("Missing verified production configuration")
 `], { stdio: "inherit" });

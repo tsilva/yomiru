@@ -8,6 +8,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      full_handoff:
+        description: Send all public assets while preserving every verification gate
+        type: boolean
+        default: false
       release_sha:
         description: Exact current main commit approved for publication (leave blank for configuration sync)
         type: string
@@ -170,7 +174,7 @@ jobs:
       id-token: write
     uses: ./.github/workflows/prebuilt-delivery.yml
     with:
-      previous-release: ${{ needs.inspect.outputs.previous || needs.reuse.outputs.previous }}
+      previous-release: ${{ !inputs.full_handoff && (needs.inspect.outputs.previous || needs.reuse.outputs.previous) || '' }}
       live-id: ${{ needs.inspect.outputs.live-id || needs.reuse.outputs.live-id }}
       asset-mode: 'all'
     secrets:
