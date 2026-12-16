@@ -133,6 +133,23 @@ Keep the private and retired route bypass after the versioned URL rule.
 Bypass requests with a query string, cookies, authorization or range headers,
 and all other routes including the tutor. Personalization stays in the browser.
 
+Keep `http.request.method in {"GET" "HEAD" "PURGE"}` in the public rule
+and use its negation for the method exclusion in the private rule.
+Cloudflare evaluates [single-file purges](https://developers.cloudflare.com/cache/how-to/purge-cache/purge-by-single-file/)
+against these rules with the internal `PURGE` method. Omitting it can leave
+an old HIT after a successful API response. Keep all other exclusions.
+This does not create an application endpoint or grant purge access.
+
+After promotion and purge, run the following check from the repository root.
+Use the original promoted run and attempt, including on retries.
+
+```sh
+YOMIRU_LIVE_RELEASE=gha-RUN_ID-ATTEMPT node --test web/tests/release-assets.test.mjs
+```
+
+The check compares the cookie bypass with the anonymous homepage, requires
+the expected deployment and matching manifest and confirms a warm HIT.
+
 Only the homepage is purged on promotion. Changes to robots or sitemap
 can take up to 24 hours to propagate. On a retry with the same commit live,
 verify the original release marker and repeat the purge and page probe.

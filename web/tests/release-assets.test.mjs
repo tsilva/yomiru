@@ -70,3 +70,34 @@ test("Nunito Sans stays local and every font URL is tied to its bytes", async ()
   assert.equal(await plugin.transform("body {}", "other.css"), undefined);
   await assert.rejects(plugin.transform("body {}", id), /Missing Nunito Sans/);
 });
+
+// Opt in only after promotion and purge. CI must never probe the previous release.
+const expectedRelease = process.env.YOMIRU_LIVE_RELEASE;
+test("anonymous Cloudflare hits serve the promoted homepage and manifest", {
+  skip: !expectedRelease,
+}, async () => {
+  assert.match(expectedRelease, /^gha-[1-9]\d*-[1-9]\d*$/);
+  async function homepage(headers = {}) {
+    const response = await fetch("https://yomiru.tsilva.eu/", {
+      headers, redirect: "error", signal: AbortSignal.timeout(15000),
+    });
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    const cache = response.headers.get("cf-cache-status");
+    const release = html.match(/<html\b[^>]*\bdata-dpl-id="([^"]+)"/)?.[1];
+    const manifest = html.match(/<meta name="release-manifest" content="([^"]+)"/)?.[1];
+    console.log(cache, response.headers.get("cf-ray"), release);
+    assert.equal(release, expectedRelease);
+    assert.match(manifest ?? "", /^https:\/\/assets-yomiru\.tsilva\.eu\/site-assets\/([a-f0-9]{64})\/publication\.json\?v=\1$/);
+    return { cache, manifest };
+  }
+
+  const origin = await homepage({ Cookie: "release-probe=1" });
+  assert.ok(["BYPASS", "DYNAMIC"].includes(origin.cache));
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const page = await homepage();
+    assert.equal(page.manifest, origin.manifest);
+    if (page.cache === "HIT") return;
+  }
+  assert.fail("No anonymous Cloudflare HIT for the promoted homepage");
+});
