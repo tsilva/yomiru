@@ -75,6 +75,49 @@ class ReleaseDeliveryTests(unittest.TestCase):
         self.assertIn('.mode == "full" and .manifestSha256 == $digest', promotion)
         self.assertIn('.publicChecks == .assets', promotion)
 
+    @unittest.skipUnless(shutil.which("bash") and shutil.which("jq"), "requires Bash and jq")
+    def test_only_a_successful_matching_staging_revision_enables_incremental_delivery(self):
+        root = script.parents[2]
+        prefix = release.HUB_WORKFLOWS + "/r2-prebuilt.yml@"
+        config = (root / ".github/workflows/prebuilt-delivery.yml").read_text()
+        workflow, = (line.split()[-1] for line in config.splitlines() if prefix in line)
+        reference = {"path": workflow, "sha": workflow.split("@")[1]}
+        previous = "2" * 40
+        deployed = {"prebuilt": True, "meta": {"yomiruReleaseCommit": previous,
+                    "prebuiltCommit": previous, "prebuiltRun": "37"}}
+        for refs, conclusion, reuse in (
+            ([reference], "success", True),
+            ([reference], "failure", False),
+            ([], "success", False),
+            ([{**reference, "sha": "3" * 40}], "success", False),
+            ([{**reference, "path": prefix + "main"}], "success", False),
+        ):
+            with self.subTest(refs=refs, state=conclusion), tempfile.TemporaryDirectory() as temp:
+                result = run("workflow_dispatch", head_sha=previous, conclusion=conclusion,
+                             referenced_workflows=refs)
+                out = Path(temp, "out")
+                subprocess.run(["bash", "-c", """
+                    git() { echo "$GITHUB_SHA"; }
+                    source "$1"
+                    verify_main() { :; }
+                    live_deployment() { echo dpl_fixture; }
+                    live_release() { echo "$LIVE"; }
+                    gh() { echo "$PRIOR"; }
+                    prepare_release
+                """, "test", str(script.with_name("publish-yomiru.sh"))], cwd=root,
+                    env={"PATH": os.environ["PATH"], "RUNNER_TEMP": temp,
+                         "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REF": "refs/heads/main",
+                         "GITHUB_REPOSITORY_ID": str(release.REPO_ID),
+                         "GITHUB_ACTOR_ID": str(release.OWNER_ID),
+                         "GITHUB_TRIGGERING_ACTOR": "tsilva",
+                         "GITHUB_RUN_ID": "42", "GITHUB_RUN_ATTEMPT": "1",
+                         "GITHUB_SHA": SHA, "YOMIRU_RELEASE_SHA": SHA, "VERCEL_TOKEN": "fixture",
+                         "GITHUB_OUTPUT": str(out), "LIVE": json.dumps(deployed),
+                         "PRIOR": json.dumps(result)}, check=True, timeout=5)
+                lines = out.read_text().splitlines()
+                self.assertIn("already_live=false", lines)
+                self.assertEqual("previous=" + previous in lines, reuse)
+
     def test_release_checks_share_the_audited_publisher_revision(self):
         workflows = script.parents[1] / "workflows"
 
