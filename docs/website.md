@@ -151,6 +151,14 @@ the full public checks for this small asset set. To force a complete transfer
 for a newly approved commit, add `--full-handoff` to the owner release command.
 Resuming an existing run always preserves its original mode.
 
+When timing a release, measure from creation of the main push CI run through
+completion of the owner workflow, including queues and page verification.
+Check the public artifact name for the actual transfer mode. Its final
+`true` means incremental and `false` means full. Compare the staging and
+sync job timestamps, excluding time spent waiting for sync from preparation
+overlap. Confirm the settings read starts after sync succeeds. In the
+automatic run, a successful owner sync check should skip the second write.
+
 If Cloudflare challenges a hosted public check, the owner can verify the exact
 manifest during the active release. From a reviewed checkout of `tsilva/.github`
 at the same revision pinned for `publish-r2-assets`, run
