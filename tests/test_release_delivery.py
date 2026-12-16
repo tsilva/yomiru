@@ -255,6 +255,11 @@ class ReleaseDeliveryTests(unittest.TestCase):
             return {"jobs": jobs}
 
         self.assertEqual(release.find_reusable_sync(read, automatic), 2)
+        with (patch.dict(owner, status="queued", conclusion=None),
+              patch.object(release.time, "sleep")):
+            self.assertEqual(release.find_reusable_sync(read, automatic), 2)
+            with patch.dict(step, conclusion="skipped"):
+                self.assertIsNone(release.find_reusable_sync(read, automatic))
         for entry in (
             {"head_sha": "2" * 40}, {"conclusion": "failure"}, {"head_repository": {"id": 0}},
             {"referenced_workflows": trusted},
@@ -266,7 +271,8 @@ class ReleaseDeliveryTests(unittest.TestCase):
             {"run_attempt": 2},
             {"referenced_workflows": [*trusted, {**entry_point, "sha": "3" * 40}]},
         ):
-            with self.subTest(entry=entry), patch.dict(owner, entry):
+            with (self.subTest(entry=entry), patch.dict(owner, entry),
+                  patch.object(release.time, "sleep")):
                 self.assertIsNone(release.find_reusable_sync(read, automatic))
         with patch.dict(automatic, {"run_attempt": 2}):
             self.assertIsNone(release.find_reusable_sync(read, automatic))
@@ -280,6 +286,32 @@ class ReleaseDeliveryTests(unittest.TestCase):
             self.assertIsNone(release.find_reusable_sync(read, automatic))
         with patch.dict(jobs[0], {"conclusion": "failure"}):
             self.assertIsNone(release.find_reusable_sync(read, automatic))
+
+    def test_inspection_requires_latest_exact_push_ci_and_pinned_scan(self):
+        revision = "a" * 40
+        ci = run("push", path=".github/workflows/ci.yml", status="completed", run_number=2)
+        scan = run("push", path=release.LOCAL_SCANNER, status="completed", run_number=3,
+                   referenced_workflows=[{"path": release.SCAN_ENTRY_POINT, "sha": revision}])
+        branch = {"protected": True, "commit": {"sha": revision}}
+        job = {"name": "scan / Scan committed secrets", "conclusion": "success"}
+
+        def read(path):
+            if "/workflows/" in path:
+                current = ci if "ci.yml" in path else scan
+                return {"workflow_runs": [{**current, "run_number": 1, "conclusion": "success"},
+                                          current]}
+            if path.endswith("/branches/main"):
+                return branch
+            return {"jobs": [job]}
+
+        self.assertTrue(release.verified_push_checks(read, SHA))
+        self.assertFalse(release.verified_push_checks(read, "2" * 40))
+        for record, changes in ((ci, {"conclusion": "failure"}), (scan, {"status": "queued"}),
+                                (scan, {"referenced_workflows": []}),
+                                (branch, {"protected": False}),
+                                (job, {"conclusion": "skipped"})):
+            with self.subTest(changes=changes), patch.dict(record, changes):
+                self.assertFalse(release.verified_push_checks(read, SHA))
 
     def test_dispatch_recovers_a_lost_response_without_a_second_write(self):
         found = run("workflow_dispatch", id=9)

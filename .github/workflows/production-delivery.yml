@@ -109,12 +109,10 @@ jobs:
   # Read the live predecessor after CI and scan. No build settings are
   # read here. Their retrieval requires the completed sync inside staging.
   inspect:
-    needs: [checks, secrets]
     if: >-
       !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
       github.repository_id == '1462854175' && github.actor_id == github.repository_owner_id &&
-      github.triggering_actor == github.repository_owner && inputs.release_sha == github.sha &&
-      needs.checks.result == 'success' && needs.secrets.result == 'success'
+      github.triggering_actor == github.repository_owner && inputs.release_sha == github.sha
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     environment:
@@ -138,11 +136,10 @@ jobs:
           sparse-checkout: |
             .github/scripts
             .github/workflows
-      - name: Verify the scan and sync for this release attempt
-        if: github.run_attempt != '1'
+      - name: Require exact CI and secret scanning before inspecting the live predecessor
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/release_yomiru.py verify-retry-sync
+        run: python3 .github/scripts/release_yomiru.py verify-inspection
       - id: prepare
         env:
           GH_TOKEN: ${{ github.token }}

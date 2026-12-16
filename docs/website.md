@@ -108,9 +108,13 @@ A miss rebuilds from the pinned upstream archives.
 [Prebuilt delivery](../.github/workflows/prebuilt-delivery.yml) uses the shared
 Vite and Next.js staging workflow. The Yomiru adapter archives only `web/`,
 reads public config after the verified configuration sync, and seals browser
-maps before packaging. After CI and secret scanning, the first owner attempt inspects the live
-predecessor and prepares staging tools alongside the pinned configuration
-sync. The release must prove its own successful scan and sync in the same
+maps before packaging.
+
+After verifying the main push CI and secret scan for this exact commit,
+the first owner attempt inspects the live predecessor and prepares staging
+tools alongside the dispatch checks and pinned configuration sync. If the
+push evidence is inconclusive, inspection waits for the dispatch sync.
+The release must prove its own successful scan and sync in the same
 attempt before reading settings. Retries wait for fresh evidence before
 inspection. The automatic job skips a duplicate sync only after confirming
 the matching owner's fresh scan and sync. Otherwise it takes the production

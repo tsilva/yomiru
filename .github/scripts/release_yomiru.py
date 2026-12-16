@@ -129,9 +129,13 @@ def find_reusable_sync(read, automatic):
             or automatic["run_attempt"] != 1):
         return None
     dispatch = existing_dispatch(read, sha)
+    if not dispatch:
+        # The owner command polls CI. Its dispatch may appear just after us.
+        time.sleep(4)
+        dispatch = existing_dispatch(read, sha)
     if (not dispatch or dispatch["triggering_actor"]["id"] != OWNER_ID
             or dispatch["run_attempt"] != 1
-            or dispatch["status"] not in ("in_progress", "completed")
+            or dispatch["status"] not in ("queued", "in_progress", "completed")
             or dispatch["conclusion"] not in (None, "success")):
         return None
     scanner_branch = read(f"repos/{HUB_REPO}/branches/main")
@@ -167,6 +171,39 @@ def check_reuse():
         print("No qualifying owner sync. Running the standard scan and sync.")
     with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
         print(f"reusable={'true' if reused else 'false'}", file=output)
+
+
+def verified_push_checks(read, sha):
+    """Allow only predecessor inspection while dispatch checks run again."""
+    def latest(workflow):
+        return max(list_runs(read, workflow, sha, "push"),
+                   key=lambda r: r["run_number"], default=None)
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        ci = pool.submit(latest, "ci.yml")
+        scan = pool.submit(latest, "secret-scanning.yml")
+        branch = pool.submit(read, f"repos/{HUB_REPO}/branches/main")
+        ci, scan, branch = ci.result(), scan.result(), branch.result()
+    if not all(r and r["status"] == "completed" and r["conclusion"] == "success"
+               for r in (ci, scan)):
+        return False
+    revision = branch["commit"]["sha"]
+    return bool(branch["protected"] and SHA.fullmatch(revision)
+                and any(ref["path"] == SCAN_ENTRY_POINT and ref["sha"] == revision
+                        for ref in scan.get("referenced_workflows") or [])
+                and successful_job(run_jobs(read, scan), "scan / Scan committed secrets"))
+
+
+def verify_inspection():
+    if int(os.environ["GITHUB_RUN_ATTEMPT"]) == 1:
+        try:
+            if verified_push_checks(api, os.environ["GITHUB_SHA"]):
+                print("Verified exact push CI and scan for predecessor inspection.")
+                return
+        except (ReleaseError, KeyError, TypeError, ValueError):
+            pass
+    # Inconclusive push metadata and retries take the sequential path.
+    verify_retry_sync()
 
 
 def verify_retry_sync():
@@ -337,6 +374,7 @@ def main():
                          help="Send every public file when dispatching a new release")
     subcommands.add_parser("verify-public", help="Verify Chrome support and retired routes")
     subcommands.add_parser("reuse-sync", help="Check owner sync evidence in GitHub Actions")
+    subcommands.add_parser("verify-inspection", help="Verify checks before reading live metadata")
     subcommands.add_parser("verify-retry-sync", help="Check the current GitHub Actions retry")
     args = parser.parse_args()
     try:
@@ -346,6 +384,8 @@ def main():
             print(json.dumps(verify_public()))
         elif args.mode == "reuse-sync":
             check_reuse()
+        elif args.mode == "verify-inspection":
+            verify_inspection()
         else:
             verify_retry_sync()
     except ReleaseError as error:
