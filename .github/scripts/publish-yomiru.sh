@@ -150,13 +150,17 @@ prepare_release() {
     .meta.yomiruReleaseCommit // empty' <<< "$current_release")"
   # Use an incremental hint only after a green delivery for this live commit.
   # A failed check after promotion must force the next handoff to be complete.
-  local previous_run
+  local previous_run workflow
+  workflow="$(awk '$1 == "uses:" && $2 ~ /\/r2-prebuilt\.yml@/ { print $2 }' .github/workflows/prebuilt-delivery.yml)"
   previous_run="$(jq -r '.meta.prebuiltRun // empty' <<< "$current_release")"
-  if [[ "$previous" =~ ^[0-9a-f]{40}$ && "$previous_run" =~ ^[1-9][0-9]{0,17}$ ]] &&
+  # A staging revision change needs a full handoff before incremental reuse.
+  if [[ "$workflow" =~ ^tsilva/\.github/\.github/workflows/r2-prebuilt\.yml@[0-9a-f]{40}$ &&
+        "$previous" =~ ^[0-9a-f]{40}$ && "$previous_run" =~ ^[1-9][0-9]{0,17}$ ]] &&
       gh api "repos/tsilva/yomiru/actions/runs/$previous_run" |
-        jq -e --arg sha "$previous" '
+        jq -e --arg sha "$previous" --arg workflow "$workflow" --arg pin "${workflow##*@}" '
           .head_sha == $sha and .head_branch == "main" and .conclusion == "success"
           and .path == ".github/workflows/production-delivery.yml"
+          and any(.referenced_workflows[]?; .path == $workflow and .sha == $pin)
           and .event == "workflow_dispatch" and .actor.id == 26742' >/dev/null; then
     printf 'previous=%s\n' "$previous" >> "$GITHUB_OUTPUT"
   fi
