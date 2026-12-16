@@ -313,6 +313,19 @@ class ReleaseDeliveryTests(unittest.TestCase):
             with self.subTest(changes=changes), patch.dict(record, changes):
                 self.assertFalse(release.verified_push_checks(read, SHA))
 
+    def test_inconclusive_inspection_and_retries_require_current_sync(self):
+        for attempt, evidence in (("1", False), ("1", release.ReleaseError("unavailable")),
+                                  ("2", True)):
+            with (self.subTest(attempt=attempt, evidence=evidence),
+                  patch.dict(os.environ, GITHUB_RUN_ATTEMPT=attempt, GITHUB_SHA=SHA),
+                  patch.object(release, "verified_push_checks", side_effect=[evidence]) as checks,
+                  patch.object(release, "verify_retry_sync",
+                               side_effect=release.ReleaseError("no sync")) as wait):
+                with self.assertRaisesRegex(release.ReleaseError, "no sync"):
+                    release.verify_inspection()
+                wait.assert_called_once_with()
+                self.assertEqual(checks.call_count, int(attempt == "1"))
+
     def test_dispatch_recovers_a_lost_response_without_a_second_write(self):
         found = run("workflow_dispatch", id=9)
         checks = iter([[], [found], [found]])
