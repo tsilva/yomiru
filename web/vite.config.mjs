@@ -1,4 +1,4 @@
-import { preparedCatalog, releaseAssets, releaseHtml } from "./scripts/release-assets.mjs";
+import { versionedFonts, preparedCatalog, releaseAssets, releaseHtml } from "./scripts/release-assets.mjs";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { jmdictCatalog } from "./scripts/jmdict-catalog.mjs";
@@ -40,6 +40,6 @@ export default defineConfig(async ({ command }) => {
         clientFiles: ["./src/main.jsx"],
       },
     },
-    plugins: [netflixTutor, jmdictCatalog(catalog), react(), releaseHtml(assets, process.env.YOMIRU_RELEASE_ID)],
+    plugins: [versionedFonts(), netflixTutor, jmdictCatalog(catalog), react(), releaseHtml(assets, process.env.YOMIRU_RELEASE_ID)],
   };
 });

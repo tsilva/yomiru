@@ -5,6 +5,7 @@ import { PortraitGuard } from "./PortraitGuard.jsx";
 import { AnalyticsSettings } from "./AnalyticsSettings.jsx";
 import { publicMeasurementId } from "./analytics.mjs";
 import { browserErrorHandlers } from "./sentry-browser.mjs";
+import "@fontsource-variable/nunito-sans";
 import "./styles.css";
 
 const production = import.meta.env.PROD && location.hostname === "yomiru.tsilva.eu";

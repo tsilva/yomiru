@@ -1,4 +1,5 @@
 import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { dirname, join } from "node:path";
@@ -53,4 +54,29 @@ export function releaseHtml(assets,id) {
     }
     return html.replace("<html ", '<html data-dpl-id="' + id + '" ');
   }}};
+}
+
+// Let Vite keep the relative CSS references inside its sealed R2 graph.
+// The query matches the publication manifest even when a font file changes.
+export function versionedFonts() {
+  const stylesheet = new URL(import.meta.resolve("@fontsource-variable/nunito-sans"));
+  return {
+    name: "versioned-nunito-sans",
+    apply: "build",
+    enforce: "pre",
+    async transform(css, id) {
+      if (id !== fileURLToPath(stylesheet)) return;
+      const urls = [...css.matchAll(/url\((\.\/files\/[\w-]+\.woff2)\)/g)];
+      if (!urls.length) throw Error("Missing Nunito Sans font files");
+      for (const [original, path] of urls) {
+        const digest = sha(await readFile(new URL(path, stylesheet)));
+        css = css.replace(original, `url(${path}?v=${digest})`);
+      }
+      return css;
+    },
+    async generateBundle() {
+      this.emitFile({ type: "asset", fileName: "nunito-sans-license.txt",
+        source: await readFile(new URL("LICENSE", stylesheet)) });
+    },
+  };
 }

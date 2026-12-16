@@ -58,7 +58,15 @@
   "headers": [
     {
       "source": "/",
-      "headers": [{ "key": "Cloudflare-CDN-Cache-Control", "value": "public, max-age=600" }]
+      "headers": [{ "key": "Cloudflare-CDN-Cache-Control", "value": "public, max-age=86400" }]
+    },
+    {
+      "source": "/robots.txt",
+      "headers": [{ "key": "Cloudflare-CDN-Cache-Control", "value": "public, max-age=86400" }]
+    },
+    {
+      "source": "/sitemap.xml",
+      "headers": [{ "key": "Cloudflare-CDN-Cache-Control", "value": "public, max-age=86400" }]
     },
     {
       "source": "/(.*)",

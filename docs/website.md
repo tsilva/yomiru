@@ -123,12 +123,26 @@ lock before writing. Owner releases hold that lock through verification.
 The publisher and Sentry upload run alongside unaliased
 Vercel verification. Promotion requires matching artifact receipts, the same
 live predecessor and the approved main SHA. The homepage is purged after
-promotion and checked in a browser against that release. The browser revalidates
-HTML. Keep homepage edge caching disabled while any referenced bundles are
-served from the current Vercel deployment. A successful purge request alone
-does not guarantee freshness at every edge. If a retry finds the same commit
-live, verify the original release marker and repeat the purge and page probe.
-Personalized requests, tutor traffic and retired routes bypass shared caching.
+promotion and checked in a browser against that release. Browsers revalidate the HTML on each visit.
+Cloudflare caches anonymous GET and HEAD requests to exactly `/`,
+`/robots.txt` and `/sitemap.xml` for 24 hours. The public cache rule
+respects the `Cloudflare-CDN-Cache-Control` headers in `web/vercel.json`.
+Keep the private and retired route bypass after the versioned URL rule.
+Bypass requests with a query string, cookies, authorization or range headers,
+and all other routes including the tutor. Personalization stays in the browser.
+
+Only the homepage is purged on promotion. Changes to robots or sitemap
+can take up to 24 hours to propagate. On a retry with the same commit live,
+verify the original release marker and repeat the purge and page probe.
+Check the deployed marker and manifest on repeated anonymous GETs. Expect
+`CF-Cache-Status: HIT` once warm on all three URLs. A Vercel hit alone
+does not confirm edge caching. Before any rollback to origin-only bundles,
+disable the public rule and purge the homepage.
+
+Nunito Sans comes from the locked Fontsource package with its SIL Open Font
+License at `/nunito-sans-license.txt`. Vite ships variable WOFF2 subsets
+alongside the stylesheet. Each CSS font URL carries the SHA-256 of the file
+as its final `?v=` token. Keep the font bytes and CSS together on R2.
 The [browser workflow](../.github/workflows/verify-pages.yml) uses the pinned
 shared collector and promotion gate, passing the asset origin without a
 trailing slash for manifest matching. Full Lighthouse scoring runs independently

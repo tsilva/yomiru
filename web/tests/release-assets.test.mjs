@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { dictionaryAsset } from "../lib/jmdict-catalog.mjs";
-import { preparedCatalog, releaseAssets, releaseHtml } from "../scripts/release-assets.mjs";
+import { preparedCatalog, releaseAssets, releaseHtml, versionedFonts } from "../scripts/release-assets.mjs";
 
 test("the public manifest binds dictionary and image URLs to their bytes", async t => {
   const dir = await mkdtemp(join(tmpdir(), "yomiru-public-"));
@@ -40,4 +42,31 @@ test("production HTML identifies its build even before asset offload", () => {
   assert.equal(render(""), html);
   assert.match(render("gha-123-2"), /data-dpl-id="gha-123-2"/);
   assert.throws(() => render("gha-123-fake"));
+});
+
+test("only the three public entry points advertise 24 hours to Cloudflare", async () => {
+  const { headers } = JSON.parse(await readFile("vercel.json", "utf8"));
+  const rules = headers.flatMap(rule => rule.headers
+    .filter(header => /cache-control/i.test(header.key))
+    .map(header => ({ source: rule.source, ...header })));
+  assert.deepEqual(rules, ["/", "/robots.txt", "/sitemap.xml"].map(source =>
+    ({ source, key: "Cloudflare-CDN-Cache-Control", value: "public, max-age=86400" })));
+});
+
+test("Nunito Sans stays local and every font URL is tied to its bytes", async () => {
+  const html = await readFile("index.html", "utf8");
+  assert.doesNotMatch(html, /fonts\.(googleapis|gstatic)\.com/);
+  const sheet = new URL(import.meta.resolve("@fontsource-variable/nunito-sans"));
+  const plugin = versionedFonts();
+  const id = fileURLToPath(sheet);
+  const css = await plugin.transform(await readFile(sheet, "utf8"), id);
+  const urls = [...css.matchAll(/url\(([^)]+)\)/g)];
+  assert.ok(urls.length > 0);
+  for (const [, url] of urls) {
+    const file = new URL(url, sheet);
+    const digest = createHash("sha256").update(await readFile(file)).digest("hex");
+    assert.ok(url.endsWith(".woff2?v=" + digest));
+  }
+  assert.equal(await plugin.transform("body {}", "other.css"), undefined);
+  await assert.rejects(plugin.transform("body {}", id), /Missing Nunito Sans/);
 });
