@@ -296,6 +296,28 @@ class ReleaseDeliveryTests(unittest.TestCase):
             command.assert_called_once()
             self.assertEqual(command.call_args.args[0][-2:], ["-f", f"release_sha={SHA}"])
 
+    def test_only_read_timeouts_get_one_retry(self):
+        timeout = subprocess.TimeoutExpired(["gh"], 30)
+        success = subprocess.CompletedProcess(["gh"], 0, '{"id":42}')
+        with (patch.object(subprocess, "run", side_effect=[timeout, success]) as execute,
+              redirect_stderr(io.StringIO())):
+            self.assertEqual(release.api("user"), {"id": 42})
+            self.assertEqual(execute.call_count, 2)
+        with (patch.object(subprocess, "run", side_effect=timeout) as execute,
+              redirect_stderr(io.StringIO())):
+            with self.assertRaises(release.ReleaseError):
+                release.api("user")
+            self.assertEqual(execute.call_count, 2)
+            execute.reset_mock()
+            with self.assertRaises(release.ReleaseError):
+                release.command(["gh", "workflow", "run"], "Dispatch")
+            execute.assert_called_once()
+        with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(
+                ["gh"], 1, "")) as execute:
+            with self.assertRaises(release.ReleaseError):
+                release.api("user")
+            execute.assert_called_once()
+
     def test_full_handoff_only_changes_a_new_dispatch(self):
         found = run("workflow_dispatch", id=9)
         def read(path):

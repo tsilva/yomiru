@@ -47,12 +47,20 @@ def progress(message):
     print(message, file=sys.stderr, flush=True)
 
 
-def command(args, operation, *, root=None, env=None, input=None):
-    try:
-        result = subprocess.run(args, cwd=root, env=env, input=input, capture_output=True,
-                                text=True, timeout=30)
-    except (OSError, subprocess.TimeoutExpired) as error:
-        raise ReleaseError(f"{operation} could not complete.") from error
+def command(args, operation, *, root=None, env=None, input=None, retry_read=False):
+    # Only the read-only CLI calls below are safe to repeat after a timeout.
+    # A lost dispatch response must go through the existing dispatch journal.
+    for attempt in range(2):
+        try:
+            result = subprocess.run(args, cwd=root, env=env, input=input, capture_output=True,
+                                    text=True, timeout=30)
+            break
+        except subprocess.TimeoutExpired as error:
+            if not retry_read or attempt:
+                raise ReleaseError(f"{operation} could not complete.") from error
+            progress(f"{operation} timed out. Retrying the read once.")
+        except OSError as error:
+            raise ReleaseError(f"{operation} could not complete.") from error
     if result.returncode:
         raise ReleaseError(f"{operation} failed. Check the command and GitHub access.")
     return result.stdout
@@ -60,7 +68,7 @@ def command(args, operation, *, root=None, env=None, input=None):
 
 def api(path, env=None):
     return json.loads(command(["gh", "api", "--hostname", "github.com", path],
-                              "Reading GitHub metadata", env=env))
+                              "Reading GitHub metadata", env=env, retry_read=True))
 
 
 def list_runs(read, workflow, sha, event):
@@ -303,7 +311,7 @@ def release(sha, *, full_handoff=False):
                 raise ReleaseError("The publish job did not run successfully.")
             log = command(["gh", "run", "view", str(run["id"]), "--job", str(job["id"]),
                            "--log", "--repo", f"github.com/{REPO}"],
-                          "Reading the final publish job log", env=env)
+                          "Reading the final publish job log", env=env, retry_read=True)
             deployment = deployment_receipt(log, sha, version)
             public = verify_public()
         except ReleaseError as error:
