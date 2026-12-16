@@ -178,7 +178,11 @@ an existing key. Reconcile unused releases separately from publication.
 
 Production uses `all`. After a successful delivery with the same shared
 staging revision, the next release restores the live commit's manifest and
-sends only changed objects. A staging revision change forces a full handoff.
+sends only changed objects. A staging revision change or a failed check on
+the live release forces a full handoff. This includes a stale homepage found
+after promotion. Verify the corrected purge on that full release before
+measuring the next incremental release. A first MISS is normal, but even
+the first response must identify the promoted build.
 The publisher checks every omitted object in R2 before writing and keeps
 the full public checks for this small asset set. To force a complete transfer
 for a newly approved commit, add `--full-handoff` to the owner release command.
