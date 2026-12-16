@@ -1,7 +1,6 @@
 import { execFileSync } from "node:child_process";
 
-// The dispatch either ran the trusted jobs itself or proved a fresh automatic
-// sync for this exact revision. Never carry approvals across run attempts.
+// Never carry sync evidence across dispatches or run attempts.
 execFileSync("python3", ["-B", "-c", `
 import sys
 sys.path.insert(0, ".github/scripts")

@@ -228,7 +228,7 @@ class ReleaseDeliveryTests(unittest.TestCase):
                         self.assertEqual(result.returncode, 1, result.stderr)
                         self.assertIn("missing verified prebuilt provenance", result.stderr)
 
-    def test_reuse_requires_the_current_shared_scanner_and_a_settings_fetch_after_dispatch(self):
+    def test_reuse_requires_the_current_shared_scanner_and_a_fresh_owner_sync(self):
         scanner_sha = "4" * 40
         scanner_branch = {"protected": True, "commit": {"sha": scanner_sha}}
         sync_path, sync_sha = release.TRUSTED_SYNC
@@ -237,9 +237,10 @@ class ReleaseDeliveryTests(unittest.TestCase):
             {"path": release.SCAN_ENTRY_POINT, "sha": scanner_sha},
             {"path": sync_path, "sha": sync_sha},
         ]
-        entry_point = {"path": release.SYNC_ENTRY_POINT, "sha": "3" * 40}
-        automatic = run("workflow_run", id=2, referenced_workflows=[*trusted, entry_point])
-        dispatch = run("workflow_dispatch")
+        entry_point = {"path": release.SYNC_ENTRY_POINT, "sha": release.SYNC_WRAPPER_SHA}
+        owner = run("workflow_dispatch", id=2, status="completed",
+                    referenced_workflows=[*trusted, entry_point])
+        automatic = run("workflow_run")
         step = {"name": release.SYNC_STEP, "conclusion": "success",
                 "started_at": "2026-11-23T12:00:01Z"}
         jobs = [{"name": release.SCAN_JOB, "conclusion": "success"},
@@ -247,13 +248,13 @@ class ReleaseDeliveryTests(unittest.TestCase):
 
         def read(path):
             if "/workflows/" in path:
-                return {"workflow_runs": [automatic]}
+                return {"workflow_runs": [owner]}
             if path == f"repos/{release.HUB_REPO}/branches/main":
                 return scanner_branch
             self.assertTrue(path.endswith("/runs/2/attempts/1/jobs"))
             return {"jobs": jobs}
 
-        self.assertEqual(release.find_reusable_sync(read, dispatch), 2)
+        self.assertEqual(release.find_reusable_sync(read, automatic), 2)
         for entry in (
             {"head_sha": "2" * 40}, {"conclusion": "failure"}, {"head_repository": {"id": 0}},
             {"referenced_workflows": trusted},
@@ -261,22 +262,24 @@ class ReleaseDeliveryTests(unittest.TestCase):
             {"referenced_workflows": [*trusted[1:], entry_point]},
             {"referenced_workflows": [trusted[0], *trusted[2:], entry_point]},
             {"referenced_workflows": [*trusted[:-1], entry_point]},
-            {"event": "workflow_dispatch"},
+            {"event": "workflow_run"}, {"actor": {"id": 0}}, {"triggering_actor": {"id": 0}},
+            {"run_attempt": 2},
+            {"referenced_workflows": [*trusted, {**entry_point, "sha": "3" * 40}]},
         ):
-            with self.subTest(entry=entry), patch.dict(automatic, entry):
-                self.assertIsNone(release.find_reusable_sync(read, dispatch))
-        with patch.dict(dispatch, {"run_attempt": 2}):
-            self.assertIsNone(release.find_reusable_sync(read, dispatch))
+            with self.subTest(entry=entry), patch.dict(owner, entry):
+                self.assertIsNone(release.find_reusable_sync(read, automatic))
+        with patch.dict(automatic, {"run_attempt": 2}):
+            self.assertIsNone(release.find_reusable_sync(read, automatic))
         with patch.dict(scanner_branch, {"protected": False}):
-            self.assertIsNone(release.find_reusable_sync(read, dispatch))
+            self.assertIsNone(release.find_reusable_sync(read, automatic))
         with patch.dict(scanner_branch["commit"], {"sha": "5" * 40}):
-            self.assertIsNone(release.find_reusable_sync(read, dispatch))
+            self.assertIsNone(release.find_reusable_sync(read, automatic))
         with patch.dict(step, {"started_at": "2026-11-23T11:59:59Z"}):
-            self.assertIsNone(release.find_reusable_sync(read, dispatch))
+            self.assertIsNone(release.find_reusable_sync(read, automatic))
         with patch.dict(step, {"conclusion": "skipped"}):
-            self.assertIsNone(release.find_reusable_sync(read, dispatch))
+            self.assertIsNone(release.find_reusable_sync(read, automatic))
         with patch.dict(jobs[0], {"conclusion": "failure"}):
-            self.assertIsNone(release.find_reusable_sync(read, dispatch))
+            self.assertIsNone(release.find_reusable_sync(read, automatic))
 
     def test_dispatch_recovers_a_lost_response_without_a_second_write(self):
         found = run("workflow_dispatch", id=9)
@@ -344,13 +347,21 @@ class ReleaseDeliveryTests(unittest.TestCase):
         scan = {"name": release.SCAN_JOB, "conclusion": "success"}
         sync = {"name": release.SYNC_JOB, "conclusion": "success", "steps": [
             {"name": release.SYNC_STEP, "conclusion": "success"}]}
-        for jobs, other, accepted in (
-            ([scan, sync], None, True), ([], 2, True), ([scan], None, False),
-            ([sync], None, False), ([], None, False),
-        ):
+        for jobs, accepted in (([scan, sync], True), ([scan], False), ([sync], False), ([], False)):
             with (patch.object(release, "run_jobs", return_value=jobs),
-                  patch.object(release, "find_reusable_sync", return_value=other)):
+                  patch.object(release, "find_reusable_sync", side_effect=AssertionError)):
                 self.assertEqual(release.verified_sync(current, None), accepted)
+
+    def test_sync_wait_needs_both_completed_jobs_in_one_snapshot(self):
+        scan = {"name": release.SCAN_JOB, "conclusion": "success"}
+        step = {"name": release.SYNC_STEP, "conclusion": "success"}
+        sync = {"name": release.SYNC_JOB, "conclusion": "success", "steps": [step]}
+        for snapshots, expected in (([[scan], [sync]], None), ([[scan], [scan, sync]], step),
+                                    ([[{**scan, "conclusion": "failure"}], [scan, sync]], None)):
+            with (patch.object(release, "run_jobs", side_effect=snapshots),
+                  patch.object(release.time, "sleep")):
+                actual = release.wait_sync_step(None, run("workflow_dispatch"), 2)
+                self.assertEqual(actual, expected)
 
     def test_recorded_dispatch_attempt_is_looked_up_without_resubmitting(self):
         found = run("workflow_dispatch", id=9)

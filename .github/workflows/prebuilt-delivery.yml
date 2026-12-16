@@ -24,9 +24,10 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: tsilva/.github/.github/workflows/r2-prebuilt.yml@ed9f345f25ce16625924816bcf17f6a7e7b14a84
+    uses: tsilva/.github/.github/workflows/r2-prebuilt.yml@dd205f2ff609a49d8536dda58caac8b2fce7dcd2
     with:
       promote: true
+      parallel-preparation: ${{ github.run_attempt == '1' }}
       previous-release: ${{ inputs.previous-release }}
       assets: ${{ inputs.asset-mode != '' }}
       asset-mode: ${{ inputs.asset-mode }}
@@ -52,7 +53,7 @@ jobs:
       incremental: ${{ steps.match.outputs.incremental }}
     steps:
       - id: match
-        uses: tsilva/.github/.github/actions/r2-prebuilt/observe@ed9f345f25ce16625924816bcf17f6a7e7b14a84
+        uses: tsilva/.github/.github/actions/r2-prebuilt/observe@dd205f2ff609a49d8536dda58caac8b2fce7dcd2
         with:
           assets: ${{ inputs.asset-mode != '' }}
 
@@ -67,7 +68,7 @@ jobs:
       deployment: false
     steps:
       - name: Verify the registered deployment and function layout
-        uses: tsilva/.github/.github/actions/r2-prebuilt/verify@ed9f345f25ce16625924816bcf17f6a7e7b14a84
+        uses: tsilva/.github/.github/actions/r2-prebuilt/verify@dd205f2ff609a49d8536dda58caac8b2fce7dcd2
         env:
           PROMOTE: 'true'
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}

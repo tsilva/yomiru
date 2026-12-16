@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: tsilva/.github
-          ref: ed9f345f25ce16625924816bcf17f6a7e7b14a84
+          ref: dd205f2ff609a49d8536dda58caac8b2fce7dcd2
           persist-credentials: false
           sparse-checkout: |
             .github/actions/release-audit

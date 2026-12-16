@@ -103,60 +103,68 @@ def sync_step(jobs):
                  if step["name"] == SYNC_STEP and step["conclusion"] == "success"), None)
 
 
-def find_reusable_sync(read, dispatch):
-    sha = dispatch["head_sha"]
-    if (not SHA.fullmatch(sha) or not owner_dispatch(dispatch, sha)
-            or dispatch["triggering_actor"]["id"] != OWNER_ID or dispatch["run_attempt"] != 1):
-        return None
-    approved_at = datetime.fromisoformat(dispatch["created_at"])
-    # The protected scanner revision and the same-SHA run list are independent.
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        scanner = pool.submit(read, f"repos/{HUB_REPO}/branches/main")
-        automatic_runs = [run for run in list_runs(read, WORKFLOW, sha, "workflow_run")
-                          if run["conclusion"] == "success"]
-        if not automatic_runs:
+def sync_proof(jobs):
+    step = sync_step(jobs)
+    return step if successful_job(jobs, SCAN_JOB) else None
+
+
+def wait_sync_step(read, run, polls=30):
+    for poll in range(polls):
+        jobs = run_jobs(read, run)
+        step = sync_proof(jobs)
+        if step:
+            return step
+        if any(job["name"] in (SCAN_JOB, SYNC_JOB) and
+               job["conclusion"] not in (None, "success") for job in jobs):
             return None
-        scanner_branch = scanner.result()
+        if poll + 1 < polls:
+            time.sleep(4)
+    return None
+
+
+def find_reusable_sync(read, automatic):
+    """Only automatic runs may defer to a fresh owner sync, never the reverse."""
+    sha = automatic["head_sha"]
+    if (not SHA.fullmatch(sha) or not matches_run(automatic, WORKFLOW, sha, "workflow_run")
+            or automatic["run_attempt"] != 1):
+        return None
+    dispatch = existing_dispatch(read, sha)
+    if (not dispatch or dispatch["triggering_actor"]["id"] != OWNER_ID
+            or dispatch["run_attempt"] != 1
+            or dispatch["status"] not in ("in_progress", "completed")
+            or dispatch["conclusion"] not in (None, "success")):
+        return None
+    scanner_branch = read(f"repos/{HUB_REPO}/branches/main")
     scanner_sha = scanner_branch["commit"]["sha"]
     if not scanner_branch["protected"] or not SHA.fullmatch(scanner_sha):
         return None
     required = {(f"{REPO}/{LOCAL_SCANNER}@{sha}", sha),
-                (SCAN_ENTRY_POINT, scanner_sha), TRUSTED_SYNC}
-    for automatic in automatic_runs:
-        pinned = {(ref["path"], ref["sha"]) for ref in automatic.get("referenced_workflows") or []}
-        resolved_sync = any(path == SYNC_ENTRY_POINT and isinstance(revision, str)
-                            and SHA.fullmatch(revision) for path, revision in pinned)
-        if not resolved_sync or not required <= pinned:
-            continue
-        jobs = run_jobs(read, automatic)
-        step = sync_step(jobs)
-        if (successful_job(jobs, SCAN_JOB) and step
-                and datetime.fromisoformat(step["started_at"]) >= approved_at):
-            return automatic["id"]
+                (SCAN_ENTRY_POINT, scanner_sha), TRUSTED_SYNC, (SYNC_ENTRY_POINT, SYNC_WRAPPER_SHA)}
+    pinned = {(ref["path"], ref["sha"]) for ref in dispatch.get("referenced_workflows") or []}
+    if not required <= pinned:
+        return None
+    step = wait_sync_step(read, dispatch, 1 if dispatch["status"] == "completed" else 30)
+    earliest = max(datetime.fromisoformat(run["created_at"]) for run in (dispatch, automatic))
+    if step and datetime.fromisoformat(step["started_at"]) >= earliest:
+        return dispatch["id"]
     return None
 
 
 def verified_sync(run, read):
-    # On a normal release the automatic sync supplies the evidence. Read
-    # both sources concurrently, but trust only one complete scan/sync pair.
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        automatic = pool.submit(find_reusable_sync, read, run)
-        current = run_jobs(read, run)
-        if sync_step(current) and successful_job(current, SCAN_JOB):
-            return True
-        return bool(automatic.result())
+    # A release must have its own successful scan and sync in this attempt.
+    return bool(sync_proof(run_jobs(read, run)))
 
 
 def check_reuse():
     try:
-        dispatch = api(f"{API}/runs/{int(os.environ['GITHUB_RUN_ID'])}")
-        reused = find_reusable_sync(api, dispatch)
+        automatic = api(f"{API}/runs/{int(os.environ['GITHUB_RUN_ID'])}")
+        reused = find_reusable_sync(api, automatic)
     except (ReleaseError, ValueError, KeyError, TypeError):
         reused = None
     if reused:
-        print(f"Reusing the automatic scan and sync from {run_url(reused)}.")
+        print(f"Confirmed the owner's scan and sync from {run_url(reused)}.")
     else:
-        print("No qualifying automatic sync. Running the standard scan and sync.")
+        print("No qualifying owner sync. Running the standard scan and sync.")
     with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
         print(f"reusable={'true' if reused else 'false'}", file=output)
 
@@ -164,8 +172,7 @@ def check_reuse():
 def verify_retry_sync():
     run_id = int(os.environ["GITHUB_RUN_ID"])
     attempt = int(os.environ["GITHUB_RUN_ATTEMPT"])
-    jobs = run_jobs(api, {"id": run_id, "run_attempt": attempt})
-    if not sync_step(jobs) or not successful_job(jobs, SCAN_JOB):
+    if not wait_sync_step(api, {"id": run_id, "run_attempt": attempt}):
         raise ReleaseError("This attempt needs a fresh scan and sync. Re-run all jobs.")
 
 
@@ -305,8 +312,7 @@ def release(sha, *, full_handoff=False):
         require_success(run, "Production delivery")
         try:
             jobs = run_jobs(read, run)
-            job = (successful_job(jobs, PUBLISH_JOB) or successful_job(jobs, "inspect")
-                   or successful_job(jobs, "reuse"))
+            job = successful_job(jobs, PUBLISH_JOB) or successful_job(jobs, "inspect")
             if not job:
                 raise ReleaseError("The publish job did not run successfully.")
             log = command(["gh", "run", "view", str(run["id"]), "--job", str(job["id"]),
@@ -330,7 +336,7 @@ def main():
     publish.add_argument("--full-handoff", action="store_true",
                          help="Send every public file when dispatching a new release")
     subcommands.add_parser("verify-public", help="Verify Chrome support and retired routes")
-    subcommands.add_parser("reuse-sync", help="Check automatic sync evidence in GitHub Actions")
+    subcommands.add_parser("reuse-sync", help="Check owner sync evidence in GitHub Actions")
     subcommands.add_parser("verify-retry-sync", help="Check the current GitHub Actions retry")
     args = parser.parse_args()
     try:

@@ -21,60 +21,43 @@ permissions:
   contents: read
 
 concurrency:
-  group: production-secret-delivery
+  # Dispatches hold the production lock through browser verification.
+  # Automatic runs acquire that same lock only for an actual sync.
+  group: ${{ github.event_name == 'workflow_run' && 'yomiru-auto-check' || 'production-secret-delivery' }}
   cancel-in-progress: false
 
 jobs:
-  reuse:
-    environment:
-      name: Production
-      deployment: false
-    env:
-      YOMIRU_RELEASE_SHA: ${{ inputs.release_sha }}
+  coalesce:
     if: >-
-      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
-      github.repository_id == '1462854175' && github.actor_id == github.repository_owner_id &&
-      github.triggering_actor == github.repository_owner && inputs.release_sha == github.sha &&
-      github.run_attempt == '1'
+      github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' && github.event.workflow_run.head_sha == github.sha &&
+      github.ref == 'refs/heads/main' && github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+      github.event.workflow_run.repository.id == github.repository_id &&
+      github.event.workflow_run.head_repository.id == github.repository_id && github.run_attempt == '1'
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 5
     permissions:
       contents: read
       actions: read
     outputs:
       reusable: ${{ steps.sync.outputs.reusable }}
-      already-live: ${{ steps.prepare.outputs.already_live }}
-      version: ${{ steps.prepare.outputs.version }}
-      manifest: ${{ steps.prepare.outputs.manifest }}
-      previous: ${{ steps.prepare.outputs.previous }}
-      live-id: ${{ steps.prepare.outputs.live_id }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          sparse-checkout: |
-            .github/scripts
-            .github/workflows
-      - name: Verify the exact commit and sync timing
-        id: sync
+          sparse-checkout: .github/scripts
+      - id: sync
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/release_yomiru.py reuse-sync
-      - id: prepare
-        if: steps.sync.outputs.reusable == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: |
-          source .github/scripts/publish-yomiru.sh
-          prepare_release
 
   checks:
     name: Verify the exact Production CI run
-    needs: reuse
+    needs: coalesce
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' &&
-      (github.run_attempt != '1' || needs.reuse.result != 'success' || needs.reuse.outputs.reusable != 'true') &&
+      (github.event_name != 'workflow_run' || github.run_attempt != '1' || needs.coalesce.result != 'success' || needs.coalesce.outputs.reusable != 'true') &&
       (github.event_name == 'workflow_dispatch' ||
        (github.event_name == 'workflow_run' && github.event.action == 'completed' &&
         github.event.workflow_run.event == 'push' &&
@@ -92,10 +75,10 @@ jobs:
       verify-caller-boundaries: false
 
   secrets:
-    needs: reuse
+    needs: coalesce
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' &&
-      (github.run_attempt != '1' || needs.reuse.result != 'success' || needs.reuse.outputs.reusable != 'true') &&
+      (github.event_name != 'workflow_run' || github.run_attempt != '1' || needs.coalesce.result != 'success' || needs.coalesce.outputs.reusable != 'true') &&
       (github.event_name == 'workflow_dispatch' ||
        (github.event_name == 'workflow_run' && github.event.action == 'completed' &&
         github.event.workflow_run.event == 'push' &&
@@ -109,6 +92,9 @@ jobs:
     uses: ./.github/workflows/secret-scanning.yml
 
   sync:
+    concurrency:
+      group: ${{ github.event_name == 'workflow_run' && 'production-secret-delivery' || format('sync-{0}', github.run_id) }}
+      cancel-in-progress: false
     name: Sync Yomiru configuration to Production
     needs: [checks, secrets]
     if: ${{ !cancelled() && needs.checks.result == 'success' && needs.secrets.result == 'success' }}
@@ -120,16 +106,20 @@ jobs:
     secrets:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
 
+  # Read the live predecessor after CI and scan. No build settings are
+  # read here. Their retrieval requires the completed sync inside staging.
   inspect:
-    needs: [reuse, sync]
+    needs: [checks, secrets]
     if: >-
       !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
       github.repository_id == '1462854175' && github.actor_id == github.repository_owner_id &&
       github.triggering_actor == github.repository_owner && inputs.release_sha == github.sha &&
-      needs.sync.result == 'success'
+      needs.checks.result == 'success' && needs.secrets.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    environment: Production
+    environment:
+      name: Production
+      deployment: false
     env:
       YOMIRU_RELEASE_SHA: ${{ inputs.release_sha }}
     permissions:
@@ -162,20 +152,16 @@ jobs:
           prepare_release
 
   publish:
-    needs: [reuse, inspect]
-    if: >-
-      !cancelled() &&
-      ((github.run_attempt == '1' && needs.reuse.result == 'success' &&
-        needs.reuse.outputs.reusable == 'true' && needs.reuse.outputs.already-live == 'false') ||
-       (needs.inspect.result == 'success' && needs.inspect.outputs.already-live == 'false'))
+    needs: inspect
+    if: "!cancelled() && needs.inspect.result == 'success' && needs.inspect.outputs.already-live == 'false'"
     permissions:
       contents: read
       actions: read
       id-token: write
     uses: ./.github/workflows/prebuilt-delivery.yml
     with:
-      previous-release: ${{ !inputs.full_handoff && (needs.inspect.outputs.previous || needs.reuse.outputs.previous) || '' }}
-      live-id: ${{ needs.inspect.outputs.live-id || needs.reuse.outputs.live-id }}
+      previous-release: ${{ !inputs.full_handoff && needs.inspect.outputs.previous || '' }}
+      live-id: ${{ needs.inspect.outputs.live-id }}
       asset-mode: 'all'
     secrets:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -183,18 +169,16 @@ jobs:
   # Rerunning failed jobs can skip the entire nested publish workflow. Check
   # the original deployment again without rebuilding or promoting a second time.
   refresh-live:
-    needs: [reuse, inspect]
+    needs: [inspect, sync]
     if: >-
-      !cancelled() &&
-      ((github.run_attempt == '1' && needs.reuse.result == 'success' &&
-        needs.reuse.outputs.reusable == 'true' && needs.reuse.outputs.already-live == 'true') ||
-       (needs.inspect.result == 'success' && needs.inspect.outputs.already-live == 'true'))
+      !cancelled() && needs.sync.result == 'success' &&
+      needs.inspect.result == 'success' && needs.inspect.outputs.already-live == 'true'
     permissions:
       id-token: write
     uses: tsilva/.github/.github/workflows/refresh-pages.yml@cb1b216d765089b4c65db9c3527a645c9fb65ead
 
   verify-live:
-    needs: [reuse, inspect, refresh-live]
+    needs: [inspect, refresh-live]
     if: "!cancelled() && needs.refresh-live.result == 'success'"
     permissions:
       contents: read
@@ -202,5 +186,5 @@ jobs:
     uses: ./.github/workflows/verify-pages.yml
     with:
       wait-for-purge: false
-      deployment: ${{ needs.inspect.outputs.version || needs.reuse.outputs.version }}
-      manifest: ${{ needs.inspect.outputs.manifest || needs.reuse.outputs.manifest }}
+      deployment: ${{ needs.inspect.outputs.version }}
+      manifest: ${{ needs.inspect.outputs.manifest }}
