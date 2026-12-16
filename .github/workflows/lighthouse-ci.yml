@@ -13,6 +13,8 @@ concurrency:
   group: production-lighthouse
   cancel-in-progress: false
 
+# Use Production delivery with cache_audit for a read-only freshness check.
+# This separate schedule scores the last promoted release.
 jobs:
   # Scheduled scoring is independent of post-purge release verification.
   audit:
