@@ -61,6 +61,20 @@ class ReleaseDeliveryTests(unittest.TestCase):
             with self.assertRaisesRegex(release.ReleaseError, "Public route / redirected"):
                 release.verify_public()
 
+    def test_promotion_requires_full_verification_after_storage(self):
+        workflows = script.parents[1] / "workflows"
+        publisher = (workflows / "public-asset-publish.yml").read_text(encoding="utf-8")
+        # The independent verifier locates this exact step in the active attempt.
+        store = publisher.index("- name: Store immutable Vite assets")
+        verify = publisher.index("/publish-r2-assets/verify-vite@")
+        self.assertLess(store, verify)
+        self.assertIn("storage: ${{ steps.store.outputs.receipt }}", publisher[verify:])
+        self.assertIn("receipt: ${{ steps.publish.outputs.receipt }}", publisher)
+        self.assertNotIn("continue-on-error", publisher)
+        promotion = (workflows / "prebuilt-delivery.yml").read_text(encoding="utf-8")
+        self.assertIn('.mode == "full" and .manifestSha256 == $digest', promotion)
+        self.assertIn('.publicChecks == .assets', promotion)
+
     def test_release_checks_share_the_audited_publisher_revision(self):
         workflows = script.parents[1] / "workflows"
 
