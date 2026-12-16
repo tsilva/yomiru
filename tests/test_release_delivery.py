@@ -131,6 +131,10 @@ class ReleaseDeliveryTests(unittest.TestCase):
 
         shared = revision("prebuilt-delivery", "r2-prebuilt.yml")
         for file, component in (
+            ("ci", "node-pnpm-ci.yml"),
+            ("secret-scanning", "secret-scanning.yml"),
+            ("production-delivery", "production-ci-check.yml"),
+            ("verify-pages", "hosted-node"),
             ("prebuilt-delivery", "r2-prebuilt/observe"),
             ("prebuilt-delivery", "r2-prebuilt/verify"),
             ("public-asset-publish", "publish-r2-assets"),
