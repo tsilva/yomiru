@@ -12,9 +12,6 @@ on:
       asset-mode:
         type: string
         required: true
-      storage-only:
-        type: boolean
-        default: false
     secrets:
       VERCEL_TOKEN:
         required: true
@@ -27,7 +24,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: tsilva/.github/.github/workflows/r2-prebuilt.yml@369fa12e2bd12042bcc9d3b10579bebe51bac46e
+    uses: tsilva/.github/.github/workflows/r2-prebuilt.yml@ed9f345f25ce16625924816bcf17f6a7e7b14a84
     with:
       promote: true
       previous-release: ${{ inputs.previous-release }}
@@ -55,7 +52,7 @@ jobs:
       incremental: ${{ steps.match.outputs.incremental }}
     steps:
       - id: match
-        uses: tsilva/.github/.github/actions/r2-prebuilt/observe@369fa12e2bd12042bcc9d3b10579bebe51bac46e
+        uses: tsilva/.github/.github/actions/r2-prebuilt/observe@ed9f345f25ce16625924816bcf17f6a7e7b14a84
         with:
           assets: ${{ inputs.asset-mode != '' }}
 
@@ -70,7 +67,7 @@ jobs:
       deployment: false
     steps:
       - name: Verify the registered deployment and function layout
-        uses: tsilva/.github/.github/actions/r2-prebuilt/verify@369fa12e2bd12042bcc9d3b10579bebe51bac46e
+        uses: tsilva/.github/.github/actions/r2-prebuilt/verify@ed9f345f25ce16625924816bcf17f6a7e7b14a84
         env:
           PROMOTE: 'true'
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -101,7 +98,6 @@ jobs:
       artifact-id: ${{ needs.handoff.outputs.public-assets }}
       incremental: ${{ needs.handoff.outputs.incremental == 'true' }}
       manifest: ${{ needs.handoff.outputs.manifest }}
-      storage-only: ${{ inputs.storage-only }}
 
   promote:
     needs: [stage, handoff, verify, upload, publish-assets]
@@ -133,12 +129,18 @@ jobs:
           SENT_DIGEST: ${{ needs.handoff.outputs.manifest }}
           SENT_DELTA: ${{ needs.handoff.outputs.incremental }}
           PUBLISH: ${{ needs.publish-assets.result }}
+          R2: ${{ needs.publish-assets.outputs.receipt }}
         run: |
           set -euo pipefail
           [[ -n "$MAPS" && "$MAPS" == "$SENT_MAPS" && "$ASSETS" == "$SENT_ASSETS" ]] || exit 1
           [[ "$DIGEST" == "$SENT_DIGEST" && "$DELTA" == "$SENT_DELTA" ]] || exit 1
           if [[ -n "$ASSET_MODE" ]]; then
-            [[ -n "$ASSETS" && -n "$DIGEST" && "$PUBLISH" == success ]] || exit 1
+            [[ -n "$ASSETS" && -n "$DIGEST" && "$PUBLISH" == success && -n "$R2" ]] || exit 1
+            jq -e --arg digest "$DIGEST" '
+              .mode == "full" and .manifestSha256 == $digest and
+              (.assets | type == "number") and .assets >= 4 and
+              .publicChecks == .assets and (.reused + .uploaded == .assets)
+            ' <<< "$R2" >/dev/null
           else
             [[ -z "$ASSETS$DIGEST$DELTA" && "$PUBLISH" == skipped ]] || exit 1
           fi

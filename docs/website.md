@@ -142,7 +142,10 @@ manifest during the active release. From a reviewed checkout of `tsilva/.github`
 at the same revision pinned for `publish-r2-assets`, run
 `node .github/actions/publish-r2-assets/confirm-vite.mjs RUN_ID FULL_SHA`.
 Use the Production delivery dispatch ID. Start the helper while the stage
-job is building so it can check assets as they appear. It exits after a single run.
+job is building. The verifier waits for a successful storage step in the same
+run and attempt before requesting any public URL. The manifest is written
+first, so its availability alone cannot prove that uploads have finished.
+Only a full verification receipt can authorize promotion.
 It checks the public bytes, MIME types, CORS and cache policy, including relative
 Vite imports, before dispatching the owner receipt. Missing files, conflicting
 hashes and failed application responses still block publication.

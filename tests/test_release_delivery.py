@@ -77,6 +77,7 @@ class ReleaseDeliveryTests(unittest.TestCase):
             ("prebuilt-delivery", "r2-prebuilt/observe"),
             ("prebuilt-delivery", "r2-prebuilt/verify"),
             ("public-asset-publish", "publish-r2-assets"),
+            ("public-asset-publish", "publish-r2-assets/verify-vite"),
             ("lighthouse-ci", "daily-lighthouse.yml"),
         ):
             self.assertEqual(revision(file, component), shared)

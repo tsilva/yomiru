@@ -6,9 +6,6 @@ on:
       manifest:
         type: string
         required: true
-      storage-only:
-        type: boolean
-        default: false
       incremental:
         type: boolean
         default: false
@@ -38,11 +35,18 @@ jobs:
     # Keep this job identity stable. The Worker verifies the signed workflow,
     # environment and caller. The shared action never checks out this repository.
     steps:
-      - name: Publish and verify the exact build's public assets
-        id: publish
-        uses: tsilva/.github/.github/actions/publish-r2-assets@369fa12e2bd12042bcc9d3b10579bebe51bac46e
+      - name: Store immutable Vite assets
+        id: store
+        uses: tsilva/.github/.github/actions/publish-r2-assets@ed9f345f25ce16625924816bcf17f6a7e7b14a84
         with:
           artifact-id: ${{ inputs.artifact-id }}
           manifest: ${{ inputs.manifest }}
           incremental: ${{ inputs.incremental }}
-          verification: ${{ inputs.storage-only && 'storage' || 'full' }}
+          verification: storage
+      - name: Require complete public verification
+        id: publish
+        uses: tsilva/.github/.github/actions/publish-r2-assets/verify-vite@ed9f345f25ce16625924816bcf17f6a7e7b14a84
+        with:
+          manifest: ${{ inputs.manifest }}
+          storage: ${{ steps.store.outputs.receipt }}
+          manifest-path: ${{ steps.store.outputs.manifest-path }}
