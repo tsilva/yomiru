@@ -1,13 +1,19 @@
 name: Production delivery
-run-name: ${{ inputs.release_sha && format('Release Yomiru {0}', inputs.release_sha) || 'Sync Yomiru Production configuration' }}
+run-name: ${{ (github.event_name == 'schedule' || inputs.cache_audit == true) && 'Audit public HTML cache' || inputs.release_sha && format('Release Yomiru {0}', inputs.release_sha) || 'Sync Yomiru Production configuration' }}
 
 on:
+  schedule:
+    - cron: '7 3 * * *'
   workflow_run:
     workflows: [CI]
     types: [completed]
     branches: [main]
   workflow_dispatch:
     inputs:
+      cache_audit:
+        type: boolean
+        description: Only audit public HTML caching without deployment or purge
+        default: false
       full_handoff:
         description: Send all public assets while preserving every verification gate
         type: boolean
@@ -23,10 +29,24 @@ permissions:
 concurrency:
   # Dispatches hold the production lock through browser verification.
   # Automatic runs acquire that same lock only for an actual sync.
-  group: ${{ github.event_name == 'workflow_run' && 'yomiru-auto-check' || 'production-secret-delivery' }}
+  group: ${{ (github.event_name == 'schedule' || inputs.cache_audit == true) && 'cache-audit' || github.event_name == 'workflow_run' && 'yomiru-auto-check' || 'production-secret-delivery' }}
   cancel-in-progress: false
 
 jobs:
+  cache:
+    needs: inspect
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'schedule' || inputs.cache_audit == true) ||
+       (needs.inspect.result == 'success' && needs.inspect.outputs.already-live == 'false'))
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: tsilva/.github/.github/workflows/cache-contract.yml@8468b0aef6c14481de3a1b9eeb54731ee19e177c
+    with:
+      audit: ${{ (github.event_name == 'schedule' || inputs.cache_audit == true) }}
+
   coalesce:
     if: >-
       github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
@@ -58,7 +78,7 @@ jobs:
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' &&
       (github.event_name != 'workflow_run' || github.run_attempt != '1' || needs.coalesce.result != 'success' || needs.coalesce.outputs.reusable != 'true') &&
-      (github.event_name == 'workflow_dispatch' ||
+      ((github.event_name == 'workflow_dispatch' && !inputs.cache_audit) ||
        (github.event_name == 'workflow_run' && github.event.action == 'completed' &&
         github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.conclusion == 'success' &&
@@ -70,7 +90,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: tsilva/.github/.github/workflows/production-ci-check.yml@2b59b6b44f77fbea8925c9c5f6bc7c33761dcd27
+    uses: tsilva/.github/.github/workflows/production-ci-check.yml@8468b0aef6c14481de3a1b9eeb54731ee19e177c
     with:
       verify-caller-boundaries: false
 
@@ -79,7 +99,7 @@ jobs:
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' &&
       (github.event_name != 'workflow_run' || github.run_attempt != '1' || needs.coalesce.result != 'success' || needs.coalesce.outputs.reusable != 'true') &&
-      (github.event_name == 'workflow_dispatch' ||
+      ((github.event_name == 'workflow_dispatch' && !inputs.cache_audit) ||
        (github.event_name == 'workflow_run' && github.event.action == 'completed' &&
         github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.conclusion == 'success' &&
@@ -110,7 +130,7 @@ jobs:
   # read here. Their retrieval requires the completed sync inside staging.
   inspect:
     if: >-
-      !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      !cancelled() && (github.event_name == 'workflow_dispatch' && !inputs.cache_audit) && github.ref == 'refs/heads/main' &&
       github.repository_id == '1462854175' && github.actor_id == github.repository_owner_id &&
       github.triggering_actor == github.repository_owner && inputs.release_sha == github.sha
     runs-on: ubuntu-24.04

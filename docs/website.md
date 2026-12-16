@@ -213,3 +213,21 @@ digest. Missing or invalid evidence blocks verification.
 It checks the public bytes, MIME types, CORS and cache policy, including relative
 Vite imports, before dispatching the owner receipt. Missing files, conflicting
 hashes and failed application responses still block publication.
+
+## Public HTML verification
+
+Production delivery checks Cloudflare's ordered cache rules and the
+registered purge targets while staging. Promotion requires a warm HIT on
+the canonical homepage. After the targeted purge, the same Cloudflare
+location must serve the new release from cache before the previous entry
+would have expired. The browser revalidates HTML. Query, cookie, authorization
+and range requests must bypass shared caching.
+Keep the separate live bundle check enabled.
+
+For a read-only check, run **Production delivery** on main with only
+`cache_audit` enabled. The scheduled check runs daily and validates the
+last promoted version even after a documentation-only change. Neither
+audit publishes or purges. Inspect the cache job summary for the release,
+location, cache age and bypass checks. Review provider drift against all
+affected hosts before updating the shared policy. Reuse an existing rule
+when the scope and exclusions match.
