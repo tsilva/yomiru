@@ -45,10 +45,20 @@ jobs:
           corepack enable
           corepack prepare pnpm@10.27.0 --activate
           pnpm install --ignore-scripts --frozen-lockfile --prefer-offline
+      # GitHub can discard the initial attempt's artifacts on a complete rerun.
+      - name: Restore only the retry commit's public index
+        if: inputs.deployment != ''
+        id: retry-index
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/yomiru-release-assets/publication.json
+          key: yomiru-public-index-v1-${{ github.sha }}
       - name: Match the public manifest against the staged digest
         env:
           DIGEST: ${{ inputs.manifest }}
           ORIGINAL: ${{ inputs.deployment }}
+          RESTORED: ${{ steps.retry-index.outputs.cache-hit }}
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
@@ -66,7 +76,7 @@ jobs:
             redirect:"error", headers:{ Origin:origin }, signal:AbortSignal.timeout(15000)
           });
           if (response.status === 403 && response.headers.get("cf-mitigated") === "challenge") {
-            console.log("Public manifest challenged. Require independent receipt and original artifact.");
+            console.log("Public manifest challenged. Require independent receipt and matching manifest.");
           } else {
             assert.equal(response.status, 200);
             assert.equal(response.headers.get("access-control-allow-origin"), origin);
@@ -88,9 +98,16 @@ jobs:
           await waitForReceipt(process.env.DIGEST, {repository:"tsilva/yomiru",
             allowVite:true, receiptWorkflow:"public-asset-receipt.yml"});
           JS
-            gh run download "$run" -R tsilva/yomiru \
-              -p "yomiru-public-assets-$GITHUB_SHA-$attempt-$DIGEST-*" -D "$RUNNER_TEMP/receipt"
-            cat "$RUNNER_TEMP"/receipt/*/publication.json > "$RUNNER_TEMP/release.json"
+            index="$RUNNER_TEMP/yomiru-release-assets/publication.json"
+            if [[ -n "$ORIGINAL" && "$RESTORED" == true && -f "$index" && ! -L "$index" ]] &&
+               [[ "$(sha256sum < "$index" | cut -d' ' -f1)" == "$DIGEST" ]]; then
+              cp "$index" "$RUNNER_TEMP/release.json"
+            else
+              gh run download "$run" -R tsilva/yomiru \
+                -p "yomiru-public-assets-$GITHUB_SHA-$attempt-$DIGEST-*" -D "$RUNNER_TEMP/receipt"
+              cat "$RUNNER_TEMP"/receipt/*/publication.json > "$RUNNER_TEMP/release.json"
+            fi
+            test "$(sha256sum < "$RUNNER_TEMP/release.json" | cut -d' ' -f1)" = "$DIGEST"
           fi
       - name: Verify the canonical page and all application responses
         working-directory: .github/actions/release-audit/verify

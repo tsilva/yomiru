@@ -184,6 +184,11 @@ job is building. The verifier waits for a successful storage step in the same
 run and attempt before requesting any public URL. The manifest is written
 first, so its availability alone cannot prove that uploads have finished.
 Only a full verification receipt can authorize promotion.
+A full GitHub rerun can remove the original artifact. When a live retry
+encounters a manifest challenge, it still requires the original owner receipt.
+It can use the exact commit's cached index only if its SHA-256 matches the
+live deployment. Otherwise it requires the original artifact and checks its
+digest. Missing or invalid evidence blocks verification.
 It checks the public bytes, MIME types, CORS and cache policy, including relative
 Vite imports, before dispatching the owner receipt. Missing files, conflicting
 hashes and failed application responses still block publication.

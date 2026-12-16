@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import io
 import json
@@ -5,6 +6,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -117,6 +119,38 @@ class ReleaseDeliveryTests(unittest.TestCase):
                 lines = out.read_text().splitlines()
                 self.assertIn("already_live=false", lines)
                 self.assertEqual("previous=" + previous in lines, reuse)
+
+    def test_live_retry_requires_owner_receipt_and_digest_even_without_artifact(self):
+        workflow = (script.parents[1] / "workflows/verify-pages.yml").read_text()
+        self.assertIn("key: yomiru-public-index-v1-" + "${{ github.sha }}", workflow)
+        self.assertIn("await waitForReceipt(process.env.DIGEST", workflow)
+        start = workflow.index('          if [[ ! -f "$RUNNER_TEMP/release.json"')
+        end = workflow.index("      - name: Verify the canonical", start)
+        fallback = textwrap.dedent(workflow[start:end])
+        harness = """set -euo pipefail
+        node() { cat >/dev/null; test "$RECEIPT" = yes; }
+        gh() { return 1; }
+        """
+        for receipt, index, restored, original, ok in [
+            ("yes", b"match", "true", "gha-42-1", True),
+            ("no", b"match", "true", "gha-42-1", False),
+            ("yes", b"wrong", "true", "gha-42-1", False),
+            ("yes", b"match", "false", "gha-42-1", False),
+            ("yes", b"match", "true", "", False),
+        ]:
+            with self.subTest(receipt=receipt, index=index, restored=restored, original=original), \
+                    tempfile.TemporaryDirectory() as temp:
+                path = Path(temp, "yomiru-release-assets/publication.json")
+                path.parent.mkdir()
+                path.write_bytes(index)
+                env = dict(os.environ, RECEIPT=receipt, RESTORED=restored, ORIGINAL=original,
+                           DIGEST=hashlib.sha256(b"match").hexdigest(), GITHUB_SHA=SHA,
+                           GITHUB_RUN_ID="42", GITHUB_RUN_ATTEMPT="2", RUNNER_TEMP=temp)
+                result = subprocess.run(["bash", "-c", harness + fallback],
+                                        env=env, capture_output=True)
+                self.assertEqual(result.returncode == 0, ok, result.stderr)
+                if ok:
+                    self.assertEqual(Path(temp, "release.json").read_bytes(), b"match")
 
     def test_release_checks_share_the_audited_publisher_revision(self):
         workflows = script.parents[1] / "workflows"
