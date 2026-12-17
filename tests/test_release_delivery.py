@@ -3,7 +3,6 @@ import importlib.util
 import io
 import json
 import os
-import shutil
 import subprocess
 import tempfile
 import textwrap
@@ -77,48 +76,15 @@ class ReleaseDeliveryTests(unittest.TestCase):
         self.assertIn('.mode == "full" and .manifestSha256 == $digest', promotion)
         self.assertIn('.publicChecks == .assets', promotion)
 
-    @unittest.skipUnless(shutil.which("bash") and shutil.which("jq"), "requires Bash and jq")
-    def test_only_a_successful_matching_staging_revision_enables_incremental_delivery(self):
-        root = script.parents[2]
-        prefix = release.HUB_WORKFLOWS + "/r2-prebuilt.yml@"
-        config = (root / ".github/workflows/prebuilt-delivery.yml").read_text()
-        workflow, = (line.split()[-1] for line in config.splitlines() if prefix in line)
-        reference = {"path": workflow, "sha": workflow.split("@")[1]}
-        previous = "2" * 40
-        deployed = {"prebuilt": True, "meta": {"yomiruReleaseCommit": previous,
-                    "prebuiltCommit": previous, "prebuiltRun": "37"}}
-        for refs, conclusion, reuse in (
-            ([reference], "success", True),
-            ([reference], "failure", False),
-            ([], "success", False),
-            ([{**reference, "sha": "3" * 40}], "success", False),
-            ([{**reference, "path": prefix + "main"}], "success", False),
-        ):
-            with self.subTest(refs=refs, state=conclusion), tempfile.TemporaryDirectory() as temp:
-                result = run("workflow_dispatch", head_sha=previous, conclusion=conclusion,
-                             referenced_workflows=refs)
-                out = Path(temp, "out")
-                subprocess.run(["bash", "-c", """
-                    git() { echo "$GITHUB_SHA"; }
-                    source "$1"
-                    verify_main() { :; }
-                    live_deployment() { echo dpl_fixture; }
-                    live_release() { echo "$LIVE"; }
-                    gh() { echo "$PRIOR"; }
-                    prepare_release
-                """, "test", str(script.with_name("publish-yomiru.sh"))], cwd=root,
-                    env={"PATH": os.environ["PATH"], "RUNNER_TEMP": temp,
-                         "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REF": "refs/heads/main",
-                         "GITHUB_REPOSITORY_ID": str(release.REPO_ID),
-                         "GITHUB_ACTOR_ID": str(release.OWNER_ID),
-                         "GITHUB_TRIGGERING_ACTOR": "tsilva",
-                         "GITHUB_RUN_ID": "42", "GITHUB_RUN_ATTEMPT": "1",
-                         "GITHUB_SHA": SHA, "YOMIRU_RELEASE_SHA": SHA, "VERCEL_TOKEN": "fixture",
-                         "GITHUB_OUTPUT": str(out), "LIVE": json.dumps(deployed),
-                         "PRIOR": json.dumps(result)}, check=True, timeout=5)
-                lines = out.read_text().splitlines()
-                self.assertIn("already_live=false", lines)
-                self.assertEqual("previous=" + previous in lines, reuse)
+    def test_incremental_hint_only_comes_from_the_inspection_broker(self):
+        workflows = script.parents[1] / "workflows"
+        caller = (workflows / release.WORKFLOW).read_text()
+        adapter = (workflows / "prebuilt-delivery.yml").read_text()
+        self.assertIn("previous-release: ${{ !inputs.full_handoff && needs.inspect.outputs.hint || '' }}", caller)
+        self.assertIn("previous-release: ${{ inputs.previous-release }}", adapter)
+        self.assertIn("operation: inspect", caller)
+        self.assertIn("live-id: ${{ needs.inspect.outputs.previous }}", caller)
+        self.assertNotIn("VERCEL_TOKEN", caller + adapter)
 
     def test_live_retry_requires_owner_receipt_and_digest_even_without_artifact(self):
         workflow = (script.parents[1] / "workflows/verify-pages.yml").read_text()
@@ -157,7 +123,7 @@ class ReleaseDeliveryTests(unittest.TestCase):
         self.assertFalse(release.owner_dispatch(audit, SHA))
         workflows = script.parents[1] / "workflows"
         prebuilt = (workflows / "prebuilt-delivery.yml").read_text()
-        self.assertLess(prebuilt.index("mode: cache-gate"), prebuilt.index("Promote only this run"))
+        self.assertLess(prebuilt.index("mode: cache-gate"), prebuilt.index("operation: promote"))
         caller = (workflows / "production-delivery.yml").read_text()
         self.assertIn("github.event_name == 'workflow_dispatch' && !inputs.cache_audit", caller)
 
@@ -172,7 +138,9 @@ class ReleaseDeliveryTests(unittest.TestCase):
             self.assertRegex(refs[0], r"^[0-9a-f]{40}$")
             return refs[0]
 
-        shared = revision("prebuilt-delivery", "r2-prebuilt.yml")
+        shared = revision("ci", "node-pnpm-ci.yml")
+        for component in ("broker-r2.yml", "vercel-fleet.yml"):
+            self.assertEqual(revision("prebuilt-delivery", component), release.SYNC_WRAPPER_SHA)
         for file, component in (
             ("ci", "node-pnpm-ci.yml"),
             ("secret-scanning", "secret-scanning.yml"),
@@ -181,7 +149,6 @@ class ReleaseDeliveryTests(unittest.TestCase):
             ("prebuilt-delivery", "release-audit"),
             ("verify-pages", "hosted-node"),
             ("prebuilt-delivery", "r2-prebuilt/observe"),
-            ("prebuilt-delivery", "r2-prebuilt/verify"),
             ("public-asset-publish", "publish-r2-assets"),
             ("public-asset-publish", "publish-r2-assets/verify-vite"),
             ("lighthouse-ci", "daily-lighthouse.yml"),
@@ -203,88 +170,27 @@ class ReleaseDeliveryTests(unittest.TestCase):
         self.assertIn(f"uses: {release.SCAN_ENTRY_POINT}\n", scanner.read_text(encoding="utf-8"))
         self.assertIn(f"name: {release.SCAN_JOB.split(' / ', 1)[0]}\n", source)
         self.assertIn(f"uses: {release.SYNC_ENTRY_POINT}\n", source)
-        self.assertIn(f"name: {release.SYNC_JOB.removesuffix(' / sync / deliver')}\n", source)
+        self.assertIn(f"name: {release.SYNC_JOB.removesuffix(' / broker')}\n", source)
 
-    @unittest.skipUnless(shutil.which("bash") and shutil.which("jq"), "requires Bash and jq")
-    def test_promotion_checks_the_originating_upload_attempt(self):
-        project = "prj_XOoHoudrOS7bHy5wrqPSGJivsKXM"
-        deployment = {
-            "id": "dpl_fixture", "projectId": project, "target": "production",
-            "readyState": "READY", "prebuilt": True,
-            "meta": {"yomiruReleaseCommit": SHA, "yomiruReleaseVersion": VERSION,
-                     "yomiruBuildMode": "prebuilt", "prebuiltCommit": SHA,
-                     "yomiruPublicManifest": "b" * 64,
-                     "prebuiltRun": "42", "prebuiltRunAttempt": "1"},
-        }
-        with tempfile.TemporaryDirectory() as temp:
-            env = {
-                "PATH": os.environ["PATH"], "RUNNER_TEMP": temp,
-                "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REF": "refs/heads/main",
-                "GITHUB_REPOSITORY_ID": str(release.REPO_ID),
-                "GITHUB_ACTOR_ID": str(release.OWNER_ID), "GITHUB_TRIGGERING_ACTOR": "tsilva",
-                "GITHUB_RUN_ID": "42", "GITHUB_RUN_ATTEMPT": "2",
-                "GITHUB_SHA": SHA, "YOMIRU_RELEASE_SHA": SHA, "VERCEL_TOKEN": "fixture",
-            }
-            # A post-promotion retry needs the original HTML marker, even
-            # when the retry has a new attempt number.
-            subprocess.run(
-                ["bash", "-c", """
-                    git() { echo "$GITHUB_SHA"; }
-                    source "$1"
-                    verify_main() { :; }
-                    live_deployment() { echo dpl_fixture; }
-                    live_release() { echo "$FIXTURE"; }
-                    verify_public_release() { :; }
-                    prepare_release
-                """, "test", str(script.with_name("publish-yomiru.sh"))],
-                env={**env, "FIXTURE": json.dumps(deployment),
-                     "GITHUB_STEP_SUMMARY": temp + "/summary", "GITHUB_OUTPUT": temp + "/out"},
-                check=True,
-            )
-            self.assertIn("version=gha-42-1", Path(temp, "out").read_text().splitlines())
-            self.assertIn("manifest=" + "b" * 64, Path(temp, "out").read_text().splitlines())
-            for name, run_id, attempt, uploaded, succeeds in (
-                ("reused from another run", "41", "1", "", False),
-                ("new upload", "42", "2", "dpl_fixture", True),
-                ("wrong attempt on new upload", "42", "1", "dpl_fixture", False),
-                ("wrong deployment from upload", "42", "2", "dpl_other", False),
-            ):
-                with self.subTest(name=name):
-                    deployment["meta"].update(prebuiltRun=run_id, prebuiltRunAttempt=attempt)
-                    result = subprocess.run(
-                        ["bash", "-c", """
-                            git() {
-                                case "$1" in
-                                  rev-parse) printf '%s\n' "$GITHUB_SHA" ;;
-                                esac
-                            }
-                            source "$1"
-                            vercel_json() { printf '%s\n' "$FIXTURE"; }
-                            live_deployment() { printf '%s\n' dpl_fixture; }
-                            verify_public_release() { printf 'verified %s\n' "$1"; }
-                            promote_release dpl_fixture false "$2"
-                            """, "test", str(script.with_name("publish-yomiru.sh")), uploaded],
-                        env={
-                            **env,
-                            "FIXTURE": json.dumps(deployment),
-                        },
-                        capture_output=True, text=True, timeout=5,
-                    )
-                    if succeeds:
-                        self.assertEqual(result.returncode, 0, result.stderr)
-                        self.assertIn("verified dpl_fixture", result.stdout)
-                    else:
-                        self.assertEqual(result.returncode, 1, result.stderr)
-                        self.assertIn("missing verified prebuilt provenance", result.stderr)
+    def test_broker_promotion_and_receipt_are_bound_to_this_release(self):
+        adapter = (script.parents[1] / "workflows/prebuilt-delivery.yml").read_text()
+        self.assertIn("needs: [stage, receipts]", adapter)
+        for key in ("previous", "deployment", "digest", "manifest"):
+            self.assertIn(key + ": ${{ needs.stage.outputs." + key + " }}", adapter)
+        self.assertIn("needs.promotion.result == 'success'", adapter)
+        line = f"yomiru.tsilva.eu is serving dpl_live for commit {SHA}."
+        self.assertEqual(release.deployment_receipt(line, SHA, VERSION), "dpl_live")
+        for log in (line.replace("yomiru.", "other."), line.replace(SHA, "2" * 40),
+                    line + "\n" + line.replace("dpl_live", "dpl_other")):
+            with self.assertRaises(release.ReleaseError):
+                release.deployment_receipt(log, SHA, VERSION)
 
     def test_reuse_requires_the_current_shared_scanner_and_a_fresh_owner_sync(self):
         scanner_sha = release.SCANNER_SHA
         scanner_branch = {"protected": True, "commit": {"sha": scanner_sha}}
-        sync_path, sync_sha = release.TRUSTED_SYNC
         trusted = [
             {"path": f"{release.REPO}/{release.LOCAL_SCANNER}@{SHA}", "sha": SHA},
             {"path": release.SCAN_ENTRY_POINT, "sha": scanner_sha},
-            {"path": sync_path, "sha": sync_sha},
         ]
         entry_point = {"path": release.SYNC_ENTRY_POINT, "sha": release.SYNC_WRAPPER_SHA}
         owner = run("workflow_dispatch", id=2, status="completed",
@@ -315,7 +221,6 @@ class ReleaseDeliveryTests(unittest.TestCase):
             {"referenced_workflows": [*trusted, {**entry_point, "sha": "main"}]},
             {"referenced_workflows": [*trusted[1:], entry_point]},
             {"referenced_workflows": [trusted[0], *trusted[2:], entry_point]},
-            {"referenced_workflows": [*trusted[:-1], entry_point]},
             {"event": "workflow_run"}, {"actor": {"id": 0}}, {"triggering_actor": {"id": 0}},
             {"run_attempt": 2},
             {"referenced_workflows": [*trusted, {**entry_point, "sha": "3" * 40}]},

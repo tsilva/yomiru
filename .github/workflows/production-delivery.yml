@@ -38,7 +38,7 @@ jobs:
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' &&
       ((github.event_name == 'schedule' || inputs.cache_audit == true) ||
-       (needs.inspect.result == 'success' && needs.inspect.outputs.already-live == 'false'))
+       (needs.inspect.result == 'success' && needs.inspect.outputs.already == 'false'))
     permissions:
       contents: read
       actions: read
@@ -122,66 +122,37 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/production-runtime-sync.yml@cb1b216d765089b4c65db9c3527a645c9fb65ead
-    secrets:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@7706b9c454fad43303721684570cc0b5107d6b5c
+    with:
+      operation: sync
 
-  # Read the live predecessor after CI and scan. No build settings are
-  # read here. Their retrieval requires the completed sync inside staging.
   inspect:
+    needs: sync
     if: >-
-      !cancelled() && (github.event_name == 'workflow_dispatch' && !inputs.cache_audit) && github.ref == 'refs/heads/main' &&
-      github.repository_id == '1462854175' && github.actor_id == github.repository_owner_id &&
-      github.triggering_actor == github.repository_owner && inputs.release_sha == github.sha
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    environment:
-      name: Production
-      deployment: false
-    env:
-      YOMIRU_RELEASE_SHA: ${{ inputs.release_sha }}
+      !cancelled() && needs.sync.result == 'success' && github.event_name == 'workflow_dispatch' &&
+      !inputs.cache_audit && github.ref == 'refs/heads/main' && github.repository_id == '1462854175' &&
+      github.actor_id == github.repository_owner_id && github.triggering_actor == github.repository_owner &&
+      inputs.release_sha == github.sha
     permissions:
       contents: read
       actions: read
-    outputs:
-      already-live: ${{ steps.prepare.outputs.already_live }}
-      version: ${{ steps.prepare.outputs.version }}
-      manifest: ${{ steps.prepare.outputs.manifest }}
-      previous: ${{ steps.prepare.outputs.previous }}
-      live-id: ${{ steps.prepare.outputs.live_id }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          sparse-checkout: |
-            .github/scripts
-            .github/workflows
-      - name: Require exact CI and secret scanning before inspecting the live predecessor
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/release_yomiru.py verify-inspection
-      - id: prepare
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: |
-          source .github/scripts/publish-yomiru.sh
-          prepare_release
+      id-token: write
+    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@7706b9c454fad43303721684570cc0b5107d6b5c
+    with:
+      operation: inspect
 
   publish:
     needs: inspect
-    if: "!cancelled() && needs.inspect.result == 'success' && needs.inspect.outputs.already-live == 'false'"
+    if: "!cancelled() && needs.inspect.result == 'success' && needs.inspect.outputs.already == 'false'"
     permissions:
       contents: read
       actions: read
       id-token: write
     uses: ./.github/workflows/prebuilt-delivery.yml
     with:
-      previous-release: ${{ !inputs.full_handoff && needs.inspect.outputs.previous || '' }}
-      live-id: ${{ needs.inspect.outputs.live-id }}
+      previous-release: ${{ !inputs.full_handoff && needs.inspect.outputs.hint || '' }}
+      live-id: ${{ needs.inspect.outputs.previous }}
       asset-mode: 'all'
-    secrets:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
 
   # Rerunning failed jobs can skip the entire nested publish workflow. Check
   # the original deployment again without rebuilding or promoting a second time.
@@ -189,7 +160,7 @@ jobs:
     needs: [inspect, sync]
     if: >-
       !cancelled() && needs.sync.result == 'success' &&
-      needs.inspect.result == 'success' && needs.inspect.outputs.already-live == 'true'
+      needs.inspect.result == 'success' && needs.inspect.outputs.already == 'true'
     permissions:
       id-token: write
     uses: tsilva/.github/.github/workflows/refresh-pages.yml@cb1b216d765089b4c65db9c3527a645c9fb65ead

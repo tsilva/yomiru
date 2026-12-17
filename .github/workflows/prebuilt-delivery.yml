@@ -12,9 +12,6 @@ on:
       asset-mode:
         type: string
         required: true
-    secrets:
-      VERCEL_TOKEN:
-        required: true
 
 permissions:
   contents: read
@@ -24,10 +21,10 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: tsilva/.github/.github/workflows/r2-prebuilt.yml@1a542d746fd5040cb46967e908fb375451a2da38
+      id-token: write
+    uses: tsilva/.github/.github/workflows/broker-r2.yml@7706b9c454fad43303721684570cc0b5107d6b5c
     with:
       promote: true
-      parallel-preparation: ${{ github.run_attempt == '1' }}
       previous-release: ${{ inputs.previous-release }}
       assets: ${{ inputs.asset-mode != '' }}
       asset-mode: ${{ inputs.asset-mode }}
@@ -35,8 +32,6 @@ jobs:
       sparse-checkout: |
         /.github/
         /web/
-    secrets:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
 
   # Read metadata only. Neither the builder nor the observer can mint
   # an OIDC token. Promotion compares these values to the final job outputs.
@@ -61,21 +56,14 @@ jobs:
   verify:
     needs: stage
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
     permissions: {}
-    environment:
-      name: Production
-      deployment: false
+    timeout-minutes: 2
     steps:
-      - name: Verify the registered deployment and function layout
-        uses: tsilva/.github/.github/actions/r2-prebuilt/verify@1a542d746fd5040cb46967e908fb375451a2da38
+      - name: Require broker verification of the deployed function inventory
         env:
-          PROMOTE: 'true'
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          PUBLIC_MANIFEST: ${{ needs.stage.outputs.manifest }}
-          RUNTIME_MANIFEST: ${{ needs.stage.outputs.runtime-manifest }}
-          DEPLOYMENT_URL: ${{ needs.stage.outputs.deployment-url }}
-          DEPLOYMENT_ID: ${{ needs.stage.outputs.deployment }}
+          ID: ${{ needs.stage.outputs.deployment }}
+          DIGEST: ${{ needs.stage.outputs.digest }}
+        run: '[[ "$ID" =~ ^dpl_[a-zA-Z0-9]+$ && "$DIGEST" =~ ^[a-f0-9]{64}$ ]]'
 
   upload:
     needs: handoff
@@ -100,7 +88,7 @@ jobs:
       incremental: ${{ needs.handoff.outputs.incremental == 'true' }}
       manifest: ${{ needs.handoff.outputs.manifest }}
 
-  promote:
+  receipts:
     needs: [stage, handoff, verify, upload, publish-assets]
     if: >-
       !cancelled() && needs.stage.result == 'success' &&
@@ -154,21 +142,40 @@ jobs:
         uses: tsilva/.github/.github/actions/release-audit@1a542d746fd5040cb46967e908fb375451a2da38
         with:
           mode: cache-gate
-      - name: Promote only this run's verified prebuilt release
+      - name: Require the inspected live predecessor
         env:
-          GH_TOKEN: ${{ github.token }}
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          EXPECTED_LIVE: ${{ inputs.live-id }}
-          YOMIRU_RELEASE_SHA: ${{ github.sha }}
-          DEPLOYMENT_ID: ${{ needs.stage.outputs.deployment }}
-          STATIC_BYTES: ${{ needs.stage.outputs.bytes }}
-          R2: ${{ needs.publish-assets.outputs.receipt }}
-        run: |
-          source .github/scripts/publish-yomiru.sh
-          verify_main
-          promote_release "$DEPLOYMENT_ID" false "$DEPLOYMENT_ID"
-          echo "Static output bytes: $STATIC_BYTES"
-          echo "R2 receipt: $R2"
+          INSPECTED: ${{ inputs.live-id }}
+          BEFORE: ${{ needs.stage.outputs.previous }}
+        run: '[[ -n "$BEFORE" && "$BEFORE" == "$INSPECTED" ]]'
+
+  promotion:
+    needs: [stage, receipts]
+    if: "!cancelled() && needs.stage.result == 'success' && needs.receipts.result == 'success'"
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@7706b9c454fad43303721684570cc0b5107d6b5c
+    with:
+      operation: promote
+      deployment: ${{ needs.stage.outputs.deployment }}
+      previous: ${{ needs.stage.outputs.previous }}
+      digest: ${{ needs.stage.outputs.digest }}
+      manifest: ${{ needs.stage.outputs.manifest }}
+
+  promote:
+    needs: [promotion, receipts]
+    if: "!cancelled() && needs.promotion.result == 'success' && needs.receipts.result == 'success'"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - run: python3 .github/scripts/release_yomiru.py verify-public
 
   refresh-pages:
     needs: promote

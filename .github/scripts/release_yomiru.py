@@ -26,14 +26,12 @@ HUB_WORKFLOWS = f"{HUB_REPO}/.github/workflows"
 LOCAL_SCANNER = ".github/workflows/secret-scanning.yml"
 SCANNER_SHA = "1a542d746fd5040cb46967e908fb375451a2da38"
 SCAN_ENTRY_POINT = f"{HUB_WORKFLOWS}/secret-scanning.yml@{SCANNER_SHA}"
-SYNC_WRAPPER_SHA = "cb1b216d765089b4c65db9c3527a645c9fb65ead"
-SYNC_ENTRY_POINT = f"{HUB_WORKFLOWS}/production-runtime-sync.yml@{SYNC_WRAPPER_SHA}"
-TRUSTED_SYNC_SHA = "1a7fd79ff9cb8c0a1b7c0d6583930db85162116e"
-TRUSTED_SYNC = (f"{HUB_WORKFLOWS}/{WORKFLOW}@{TRUSTED_SYNC_SHA}", TRUSTED_SYNC_SHA)
+SYNC_WRAPPER_SHA = "7706b9c454fad43303721684570cc0b5107d6b5c"
+SYNC_ENTRY_POINT = f"{HUB_WORKFLOWS}/vercel-fleet.yml@{SYNC_WRAPPER_SHA}"
 SCAN_JOB = "Check committed secrets before Production sync / scan / Scan committed secrets"
-SYNC_JOB = "Sync Yomiru configuration to Production / sync / deliver"
-SYNC_STEP = "Fetch the caller's allowlisted secrets and sync Production"
-PUBLISH_JOB = "publish / promote"
+SYNC_JOB = "Sync Yomiru configuration to Production / broker"
+SYNC_STEP = "Perform the registered operation"
+PUBLISH_JOB = "publish / promotion / broker"
 
 
 class ReleaseError(Exception):
@@ -144,7 +142,7 @@ def find_reusable_sync(read, automatic):
     if not scanner_branch["protected"] or not SHA.fullmatch(scanner_sha):
         return None
     required = {(f"{REPO}/{LOCAL_SCANNER}@{sha}", sha),
-                (SCAN_ENTRY_POINT, scanner_sha), TRUSTED_SYNC, (SYNC_ENTRY_POINT, SYNC_WRAPPER_SHA)}
+                (SCAN_ENTRY_POINT, scanner_sha), (SYNC_ENTRY_POINT, SYNC_WRAPPER_SHA)}
     pinned = {(ref["path"], ref["sha"]) for ref in dispatch.get("referenced_workflows") or []}
     if not required <= pinned:
         return None
@@ -277,6 +275,9 @@ def verify_public():
 def deployment_receipt(log, sha, version):
     pattern = rf"\bYOMIRU_RELEASE={sha} {re.escape(version)} (dpl_[a-zA-Z0-9]+)$"
     matches = set(re.findall(pattern, log, re.M))
+    if version == sha[:12] and SHA.fullmatch(sha):
+        alias = rf"\byomiru\.tsilva\.eu is serving (dpl_[a-zA-Z0-9]+) for commit {sha}\.$"
+        matches.update(re.findall(alias, log, re.M))
     if len(matches) != 1:
         raise ReleaseError("Could not verify the exact deployment ID in the publish job log.")
     return matches.pop()

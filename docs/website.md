@@ -110,16 +110,18 @@ Vite and Next.js staging workflow. The Yomiru adapter archives only `web/`,
 reads public config after the verified configuration sync, and seals browser
 maps before packaging.
 
-The scanner, staging tools, publisher and page verifier share a reviewed
-commit. A later change on shared main cannot replace this scanner.
-After verifying the main push CI and secret scan for this exact commit,
-the first owner attempt inspects the live predecessor and prepares staging
-tools alongside the dispatch checks and pinned configuration sync. If the
-push evidence is inconclusive, inspection waits for the dispatch sync.
-The release must prove its own successful scan and sync in the same
-attempt before reading settings. Retries wait for fresh evidence before
-inspection. The automatic job skips a duplicate sync only after confirming
-the matching owner's fresh scan and sync. Otherwise it takes the production
+The pinned broker reads the deployment token via GitHub OIDC from the
+isolated `yomiru-vercel-broker` Infisical project (Production, root).
+Only the broker receives the token. The web build receives the public
+project link, analytics ID and Sentry DSN after the exact CI, secret scan
+and configuration sync succeed. The scanner and asset publisher keep
+their own reviewed pins.
+
+Owner releases inspect the live version after sync. Incremental transfers
+require a successful owner release on the same staging revision. The first
+release on a new pin, missing evidence and explicit full transfers use a
+complete handoff. The automatic job skips a duplicate sync only after
+confirming the owner's fresh scan and sync. Otherwise it takes the production
 lock before writing. Owner releases hold that lock through verification.
 
 The publisher and Sentry upload run alongside unaliased
