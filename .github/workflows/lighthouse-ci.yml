@@ -20,7 +20,7 @@ concurrency:
 jobs:
   # Scheduled scoring is independent of post-purge release verification.
   audit:
-    uses: tsilva/.github/.github/workflows/daily-lighthouse.yml@7df8cc3ba153133caabab4503bc47fc697c1f830
+    uses: tsilva/.github/.github/workflows/daily-lighthouse.yml@de1beec5fc6ae14fd70bf7628ef48782fbf7ae64
     with:
       shared-browser: true
       url: https://yomiru.tsilva.eu/
