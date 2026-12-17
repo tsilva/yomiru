@@ -27,12 +27,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: tsilva/.github
-          ref: de1beec5fc6ae14fd70bf7628ef48782fbf7ae64
+          ref: 80d3ba6db89ed975a3c9abe44798f1b35bcf8113
           persist-credentials: false
           sparse-checkout: |
             .github/actions/release-audit
             .github/actions/publish-r2-assets
-      - uses: tsilva/.github/.github/actions/hosted-node@de1beec5fc6ae14fd70bf7628ef48782fbf7ae64
+      - uses: tsilva/.github/.github/actions/hosted-node@80d3ba6db89ed975a3c9abe44798f1b35bcf8113
         with:
           node-version: '22'
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -93,10 +93,10 @@ jobs:
               run="${BASH_REMATCH[1]}"
               attempt="${BASH_REMATCH[2]}"
             fi
-            GITHUB_RUN_ID="$run" node --input-type=module <<'JS'
+            GITHUB_RUN_ID="$run" GITHUB_RUN_ATTEMPT="$attempt" node --input-type=module <<'JS'
           import {waitForReceipt} from "./.github/actions/publish-r2-assets/publish.mjs";
           await waitForReceipt(process.env.DIGEST, {repository:"tsilva/yomiru",
-            allowVite:true, receiptWorkflow:"public-asset-receipt.yml"});
+            allowVite:true, ownerReceipt:true, receiptWorkflow:"public-asset-receipt.yml"});
           JS
             index="$RUNNER_TEMP/yomiru-release-assets/publication.json"
             if [[ -n "$ORIGINAL" && "$RESTORED" == true && -f "$index" && ! -L "$index" ]] &&

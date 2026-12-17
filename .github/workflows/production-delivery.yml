@@ -43,7 +43,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/cache-contract.yml@de1beec5fc6ae14fd70bf7628ef48782fbf7ae64
+    uses: tsilva/.github/.github/workflows/cache-contract.yml@80d3ba6db89ed975a3c9abe44798f1b35bcf8113
     with:
       audit: ${{ (github.event_name == 'schedule' || inputs.cache_audit == true) }}
 
@@ -90,7 +90,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: tsilva/.github/.github/workflows/production-ci-check.yml@de1beec5fc6ae14fd70bf7628ef48782fbf7ae64
+    uses: tsilva/.github/.github/workflows/production-ci-check.yml@80d3ba6db89ed975a3c9abe44798f1b35bcf8113
     with:
       verify-caller-boundaries: false
 

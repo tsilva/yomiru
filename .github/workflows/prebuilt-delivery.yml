@@ -24,7 +24,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: tsilva/.github/.github/workflows/r2-prebuilt.yml@de1beec5fc6ae14fd70bf7628ef48782fbf7ae64
+    uses: tsilva/.github/.github/workflows/r2-prebuilt.yml@80d3ba6db89ed975a3c9abe44798f1b35bcf8113
     with:
       promote: true
       parallel-preparation: ${{ github.run_attempt == '1' }}
@@ -53,7 +53,7 @@ jobs:
       incremental: ${{ steps.match.outputs.incremental }}
     steps:
       - id: match
-        uses: tsilva/.github/.github/actions/r2-prebuilt/observe@de1beec5fc6ae14fd70bf7628ef48782fbf7ae64
+        uses: tsilva/.github/.github/actions/r2-prebuilt/observe@80d3ba6db89ed975a3c9abe44798f1b35bcf8113
         with:
           assets: ${{ inputs.asset-mode != '' }}
 
@@ -68,7 +68,7 @@ jobs:
       deployment: false
     steps:
       - name: Verify the registered deployment and function layout
-        uses: tsilva/.github/.github/actions/r2-prebuilt/verify@de1beec5fc6ae14fd70bf7628ef48782fbf7ae64
+        uses: tsilva/.github/.github/actions/r2-prebuilt/verify@80d3ba6db89ed975a3c9abe44798f1b35bcf8113
         env:
           PROMOTE: 'true'
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -140,7 +140,7 @@ jobs:
             jq -e --arg digest "$DIGEST" '
               .mode == "full" and .manifestSha256 == $digest and
               (.assets | type == "number") and .assets >= 4 and
-              .publicChecks == .assets and (.reused + .uploaded == .assets)
+              .publicChecks == .assets and .fetched + .carried == .assets and .fetched >= .uploaded and (.reused + .uploaded == .assets)
             ' <<< "$R2" >/dev/null
           else
             [[ -z "$ASSETS$DIGEST$DELTA" && "$PUBLISH" == skipped ]] || exit 1
@@ -151,7 +151,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: .github/scripts
       - name: Require this attempt's registered cache preflight
-        uses: tsilva/.github/.github/actions/release-audit@de1beec5fc6ae14fd70bf7628ef48782fbf7ae64
+        uses: tsilva/.github/.github/actions/release-audit@80d3ba6db89ed975a3c9abe44798f1b35bcf8113
         with:
           mode: cache-gate
       - name: Promote only this run's verified prebuilt release

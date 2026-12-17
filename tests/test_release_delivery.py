@@ -67,7 +67,7 @@ class ReleaseDeliveryTests(unittest.TestCase):
         workflows = script.parents[1] / "workflows"
         publisher = (workflows / "public-asset-publish.yml").read_text(encoding="utf-8")
         # The independent verifier locates this exact step in the active attempt.
-        store = publisher.index("- name: Store immutable Vite assets")
+        store = publisher.index("- name: Publish and verify immutable storage")
         verify = publisher.index("/publish-r2-assets/verify-vite@")
         self.assertLess(store, verify)
         self.assertIn("storage: ${{ steps.store.outputs.receipt }}", publisher[verify:])
