@@ -80,7 +80,8 @@ class ReleaseDeliveryTests(unittest.TestCase):
         workflows = script.parents[1] / "workflows"
         caller = (workflows / release.WORKFLOW).read_text()
         adapter = (workflows / "prebuilt-delivery.yml").read_text()
-        self.assertIn("previous-release: ${{ !inputs.full_handoff && needs.inspect.outputs.hint || '' }}", caller)
+        hint = "previous-release: ${{ !inputs.full_handoff && needs.inspect.outputs.hint || '' }}"
+        self.assertIn(hint, caller)
         self.assertIn("previous-release: ${{ inputs.previous-release }}", adapter)
         self.assertIn("operation: inspect", caller)
         self.assertIn("live-id: ${{ needs.inspect.outputs.previous }}", caller)
