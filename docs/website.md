@@ -129,12 +129,14 @@ promotion and checked in a browser against that release. Browsers revalidate the
 Cloudflare caches anonymous GET and HEAD requests to exactly `/`,
 `/robots.txt` and `/sitemap.xml` for 24 hours. The public cache rule
 respects the `Cloudflare-CDN-Cache-Control` headers in `web/vercel.json`.
-Keep the private and retired route bypass after the versioned URL rule.
-Bypass requests with a query string, cookies, authorization or range headers,
-and all other routes including the tutor. Personalization stays in the browser.
+The shared bypass covers the entire Yomiru application hostname after the
+versioned file rule. The final anonymous page rule restores eligibility only
+for those three HTTPS paths. A version parameter cannot override that bypass.
+Keep queries, cookies, authorization, range and framework navigation headers
+out of the page exception. All other routes, including the tutor, bypass
+shared caching. Personalization stays in the browser.
 
-Keep `http.request.method in {"GET" "HEAD" "PURGE"}` in the public rule
-and use its negation for the method exclusion in the private rule.
+Keep `http.request.method in {"GET" "HEAD" "PURGE"}` in the public rule.
 Cloudflare evaluates [single-file purges](https://developers.cloudflare.com/cache/how-to/purge-cache/purge-by-single-file/)
 against these rules with the internal `PURGE` method. Omitting it can leave
 an old HIT after a successful API response. Keep all other exclusions.
