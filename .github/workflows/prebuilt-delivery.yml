@@ -24,7 +24,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: tsilva/.github/.github/workflows/r2-prebuilt.yml@80d3ba6db89ed975a3c9abe44798f1b35bcf8113
+    uses: tsilva/.github/.github/workflows/r2-prebuilt.yml@1a542d746fd5040cb46967e908fb375451a2da38
     with:
       promote: true
       parallel-preparation: ${{ github.run_attempt == '1' }}
@@ -53,7 +53,7 @@ jobs:
       incremental: ${{ steps.match.outputs.incremental }}
     steps:
       - id: match
-        uses: tsilva/.github/.github/actions/r2-prebuilt/observe@80d3ba6db89ed975a3c9abe44798f1b35bcf8113
+        uses: tsilva/.github/.github/actions/r2-prebuilt/observe@1a542d746fd5040cb46967e908fb375451a2da38
         with:
           assets: ${{ inputs.asset-mode != '' }}
 
@@ -68,7 +68,7 @@ jobs:
       deployment: false
     steps:
       - name: Verify the registered deployment and function layout
-        uses: tsilva/.github/.github/actions/r2-prebuilt/verify@80d3ba6db89ed975a3c9abe44798f1b35bcf8113
+        uses: tsilva/.github/.github/actions/r2-prebuilt/verify@1a542d746fd5040cb46967e908fb375451a2da38
         env:
           PROMOTE: 'true'
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -151,7 +151,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: .github/scripts
       - name: Require this attempt's registered cache preflight
-        uses: tsilva/.github/.github/actions/release-audit@80d3ba6db89ed975a3c9abe44798f1b35bcf8113
+        uses: tsilva/.github/.github/actions/release-audit@1a542d746fd5040cb46967e908fb375451a2da38
         with:
           mode: cache-gate
       - name: Promote only this run's verified prebuilt release
