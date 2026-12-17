@@ -30,7 +30,9 @@ runs:
         set -euo pipefail
         cd "$RUNNER_TEMP/yomiru-web-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
         # Move only the verified project link into the clean web archive.
-        test -n "$VITE_GA_MEASUREMENT_ID" && test -n "$VITE_SENTRY_DSN"
+        test -n "$VITE_SENTRY_DSN"
+        # The broker validates an analytics ID when present. Absence disables analytics.
+        export VITE_GA_MEASUREMENT_ID="${VITE_GA_MEASUREMENT_ID:-}"
         link="$GITHUB_WORKSPACE/.vercel/project.json"
         jq -e '.projectName == "yomiru" and .projectId == "prj_XOoHoudrOS7bHy5wrqPSGJivsKXM"
           and .orgId == "team_eE2Iv7IMqPOx8ZVN2xNfR2f0" and .settings.framework == "vite"
