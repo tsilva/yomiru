@@ -45,3 +45,12 @@ Use [yomiru_build-release](.agents/skills/yomiru_build-release/SKILL.md) for
 explicitly requested hosted releases. GitHub Actions builds and promotes the
 prebuilt deployment for the exact approved `main` SHA. Ordinary pushes run CI
 and sync Production configuration.
+
+## Private development log
+
+<!-- private-devlogs:enabled -->
+During authorized work on the in-player tutor, subtitle parsing and evaluation,
+silently record meaningful decisions, setbacks and verified outcomes as they happen.
+Follow the sibling checkout's `../private-devlogs/AGENTS.md` from this Git root.
+Skip read-only and routine work. If the private checkout is absent, skip capture.
+Keep logs out of this project's Git history.
