@@ -22,7 +22,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/broker-r2.yml@f1e8a12df2d794978cba945da202128d858d5f94
+    uses: tsilva/.github/.github/workflows/broker-r2.yml@389fdcbf248639fb71b755cd9badeb068f746e0f
     with:
       promote: true
       previous-release: ${{ inputs.previous-release }}
@@ -48,7 +48,7 @@ jobs:
       incremental: ${{ steps.match.outputs.incremental }}
     steps:
       - id: match
-        uses: tsilva/.github/.github/actions/r2-prebuilt/observe@f1e8a12df2d794978cba945da202128d858d5f94
+        uses: tsilva/.github/.github/actions/r2-prebuilt/observe@389fdcbf248639fb71b755cd9badeb068f746e0f
         with:
           assets: ${{ inputs.asset-mode != '' }}
 
@@ -139,7 +139,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: .github/scripts
       - name: Require this attempt's registered cache preflight
-        uses: tsilva/.github/.github/actions/release-audit@f1e8a12df2d794978cba945da202128d858d5f94
+        uses: tsilva/.github/.github/actions/release-audit@389fdcbf248639fb71b755cd9badeb068f746e0f
         with:
           mode: cache-gate
       - name: Require the inspected live predecessor
@@ -155,7 +155,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@f1e8a12df2d794978cba945da202128d858d5f94
+    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@389fdcbf248639fb71b755cd9badeb068f746e0f
     with:
       operation: promote
       deployment: ${{ needs.stage.outputs.deployment }}

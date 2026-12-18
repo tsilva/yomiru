@@ -43,7 +43,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/cache-contract.yml@f1e8a12df2d794978cba945da202128d858d5f94
+    uses: tsilva/.github/.github/workflows/cache-contract.yml@389fdcbf248639fb71b755cd9badeb068f746e0f
     with:
       audit: ${{ (github.event_name == 'schedule' || inputs.cache_audit == true) }}
 
@@ -90,7 +90,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: tsilva/.github/.github/workflows/production-ci-check.yml@f1e8a12df2d794978cba945da202128d858d5f94
+    uses: tsilva/.github/.github/workflows/production-ci-check.yml@389fdcbf248639fb71b755cd9badeb068f746e0f
     with:
       verify-caller-boundaries: false
 
@@ -122,7 +122,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@f1e8a12df2d794978cba945da202128d858d5f94
+    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@389fdcbf248639fb71b755cd9badeb068f746e0f
     with:
       operation: sync
 
@@ -137,7 +137,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@f1e8a12df2d794978cba945da202128d858d5f94
+    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@389fdcbf248639fb71b755cd9badeb068f746e0f
     with:
       operation: inspect
 
