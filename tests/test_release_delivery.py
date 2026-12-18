@@ -65,7 +65,7 @@ class ReleaseDeliveryTests(unittest.TestCase):
     def test_promotion_requires_full_verification_after_storage(self):
         workflows = script.parents[1] / "workflows"
         publisher = (workflows / "public-asset-publish.yml").read_text(encoding="utf-8")
-        # The independent verifier locates this exact step in the active attempt.
+        self.assertIn("Verify public CDN ${{ inputs.manifest }}", publisher)
         store = publisher.index("- name: Publish and verify immutable storage")
         verify = publisher.index("/publish-r2-assets/verify-vite@")
         self.assertLess(store, verify)
@@ -87,10 +87,10 @@ class ReleaseDeliveryTests(unittest.TestCase):
         self.assertIn("live-id: ${{ needs.inspect.outputs.previous }}", caller)
         self.assertNotIn("VERCEL_TOKEN", caller + adapter)
 
-    def test_live_retry_requires_owner_receipt_and_digest_even_without_artifact(self):
+    def test_live_retry_requires_hosted_receipt_and_digest_even_without_artifact(self):
         workflow = (script.parents[1] / "workflows/verify-pages.yml").read_text()
         self.assertIn("key: yomiru-public-index-v1-" + "${{ github.sha }}", workflow)
-        self.assertIn("await waitForReceipt(process.env.DIGEST", workflow)
+        self.assertIn("await requireVerifiedManifest(", workflow)
         start = workflow.index('          if [[ ! -f "$RUNNER_TEMP/release.json"')
         end = workflow.index("      - name: Verify the canonical", start)
         fallback = textwrap.dedent(workflow[start:end])

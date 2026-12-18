@@ -27,12 +27,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: tsilva/.github
-          ref: c4722f5e48de8b4434807410919096158648ab5c
+          ref: f1e8a12df2d794978cba945da202128d858d5f94
           persist-credentials: false
           sparse-checkout: |
             .github/actions/release-audit
             .github/actions/publish-r2-assets
-      - uses: tsilva/.github/.github/actions/hosted-node@c4722f5e48de8b4434807410919096158648ab5c
+      - uses: tsilva/.github/.github/actions/hosted-node@f1e8a12df2d794978cba945da202128d858d5f94
         with:
           node-version: '22'
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -76,7 +76,7 @@ jobs:
             redirect:"error", headers:{ Origin:origin }, signal:AbortSignal.timeout(15000)
           });
           if (response.status === 403 && response.headers.get("cf-mitigated") === "challenge") {
-            console.log("Public manifest challenged. Require independent receipt and matching manifest.");
+            console.log("Public manifest challenged. Require successful hosted verification and matching manifest.");
           } else {
             assert.equal(response.status, 200);
             assert.equal(response.headers.get("access-control-allow-origin"), origin);
@@ -94,9 +94,10 @@ jobs:
               attempt="${BASH_REMATCH[2]}"
             fi
             GITHUB_RUN_ID="$run" GITHUB_RUN_ATTEMPT="$attempt" node --input-type=module <<'JS'
-          import {waitForReceipt} from "./.github/actions/publish-r2-assets/publish.mjs";
-          await waitForReceipt(process.env.DIGEST, {repository:"tsilva/yomiru",
-            allowVite:true, ownerReceipt:true, receiptWorkflow:"public-asset-receipt.yml"});
+          import {requireVerifiedManifest} from "./.github/actions/release-audit/vite-evidence.mjs";
+          import {gh} from "./.github/actions/release-audit/cache-policy.mjs";
+          const {GITHUB_RUN_ID,GITHUB_RUN_ATTEMPT,GITHUB_SHA,DIGEST}=process.env;
+          await requireVerifiedManifest("gha-"+GITHUB_RUN_ID+"-"+GITHUB_RUN_ATTEMPT,GITHUB_SHA,DIGEST,gh);
           JS
             index="$RUNNER_TEMP/yomiru-release-assets/publication.json"
             if [[ -n "$ORIGINAL" && "$RESTORED" == true && -f "$index" && ! -L "$index" ]] &&

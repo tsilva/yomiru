@@ -200,23 +200,16 @@ sync job timestamps, excluding time spent waiting for sync from preparation
 overlap. Confirm the settings read starts after sync succeeds. In the
 automatic run, a successful owner sync check should skip the second write.
 
-If Cloudflare challenges a hosted public check, the owner can verify the exact
-manifest during the active release. From a reviewed checkout of `tsilva/.github`
-at the same revision pinned for `publish-r2-assets`, run
-`node .github/actions/publish-r2-assets/confirm-vite.mjs RUN_ID FULL_SHA`.
-Use the Production delivery dispatch ID. Start the helper while the stage
-job is building. The verifier waits for a successful storage step in the same
-run and attempt before requesting any public URL. The manifest is written
-first, so its availability alone cannot prove that uploads have finished.
-Only a full verification receipt can authorize promotion.
-A full GitHub rerun can remove the original artifact. When a live retry
-encounters a manifest challenge, it still requires the original owner receipt.
-It can use the exact commit's cached index only if its SHA-256 matches the
-live deployment. Otherwise it requires the original artifact and checks its
-digest. Missing or invalid evidence blocks verification.
-It checks the public bytes, MIME types, CORS and cache policy, including relative
-Vite imports, before dispatching the owner receipt. Missing files, conflicting
-hashes and failed application responses still block publication.
+Hosted verification starts after successful storage. It checks the public
+manifest, selected assets and relative Vite imports for exact bytes, MIME,
+CORS and cache policy. The manifest alone cannot establish upload completion.
+
+For a challenged manifest read during page verification or a daily audit,
+require the successful publisher job and verification step for the original
+repository, commit, run, attempt and manifest digest. Match the bytes of
+the restored index or artifact to that digest and check the application
+responses in the browser. Missing or mismatched evidence blocks verification.
+No local receipt or workstation is needed.
 
 ## Public HTML verification
 
