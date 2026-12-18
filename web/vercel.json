@@ -58,7 +58,10 @@
   "headers": [
     {
       "source": "/",
-      "headers": [{ "key": "Cloudflare-CDN-Cache-Control", "value": "public, max-age=86400" }]
+      "headers": [
+        { "key": "Link", "value": "<https://assets-yomiru.tsilva.eu>; rel=preconnect; crossorigin" },
+        { "key": "Cloudflare-CDN-Cache-Control", "value": "public, max-age=86400" }
+      ]
     },
     {
       "source": "/robots.txt",

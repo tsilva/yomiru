@@ -230,3 +230,15 @@ audit publishes or purges. Inspect the cache job summary for the release,
 location, cache age and bypass checks. Review provider drift against all
 affected hosts before updating the shared policy. Reuse an existing rule
 when the scope and exclusions match.
+
+## Early Hints and cache warming
+
+Keep the public asset origin in the HTML response’s preconnect `Link` header.
+Cloudflare can send it in an HTTP 103 response while the page loads. A warm
+response may arrive first.
+
+The separate **Warm public HTML** workflow checks the exact promotion and purge
+before warming the public website homepage after an owner release. Configuration
+syncs do not warm pages. It verifies HTML cache hits and the expected release. A
+failure is reported separately from delivery. Other Cloudflare locations may
+still be cold.
