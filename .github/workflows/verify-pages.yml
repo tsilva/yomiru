@@ -27,12 +27,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: tsilva/.github
-          ref: 9a47291129bf91c39cf18373f5f607bbcfe0e140
+          ref: f2c782e1a8c4291933a5a989c83bb5a3f23b23cc
           persist-credentials: false
           sparse-checkout: |
             .github/actions/release-audit
             .github/actions/publish-r2-assets
-      - uses: tsilva/.github/.github/actions/hosted-node@9a47291129bf91c39cf18373f5f607bbcfe0e140
+      - uses: tsilva/.github/.github/actions/hosted-node@f2c782e1a8c4291933a5a989c83bb5a3f23b23cc
         with:
           node-version: '22'
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
