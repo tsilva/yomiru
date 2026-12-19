@@ -33,7 +33,7 @@ jobs:
       - run: uv run --locked ruff check .
 
   web:
-    uses: tsilva/.github/.github/workflows/node-pnpm-ci.yml@133612191c1ccd68071caf498946980145e335ff
+    uses: tsilva/.github/.github/workflows/node-pnpm-ci.yml@7ecf2d497ee1b993c081c85fd1d7f5cafaa22e97
     with:
       reuse-hosted-node: true
       node-version: '24'
