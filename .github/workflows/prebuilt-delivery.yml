@@ -22,7 +22,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/broker-r2.yml@f202c7b46fa13a9e0ce629986ef35ef3db72a2e6
+    uses: tsilva/.github/.github/workflows/broker-r2.yml@e51d3b38eb48591c8d10353cb571998a6a7d8e5d
     with:
       promote: true
       previous-release: ${{ inputs.previous-release }}
@@ -48,7 +48,7 @@ jobs:
       incremental: ${{ steps.match.outputs.incremental }}
     steps:
       - id: match
-        uses: tsilva/.github/.github/actions/r2-prebuilt/observe@f202c7b46fa13a9e0ce629986ef35ef3db72a2e6
+        uses: tsilva/.github/.github/actions/r2-prebuilt/observe@e51d3b38eb48591c8d10353cb571998a6a7d8e5d
         with:
           assets: ${{ inputs.asset-mode != '' }}
 
@@ -139,7 +139,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: .github/scripts
       - name: Require this attempt's registered cache preflight
-        uses: tsilva/.github/.github/actions/release-audit@f202c7b46fa13a9e0ce629986ef35ef3db72a2e6
+        uses: tsilva/.github/.github/actions/release-audit@e51d3b38eb48591c8d10353cb571998a6a7d8e5d
         with:
           mode: cache-gate
       - name: Require the inspected live predecessor
@@ -155,7 +155,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@f202c7b46fa13a9e0ce629986ef35ef3db72a2e6
+    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@e51d3b38eb48591c8d10353cb571998a6a7d8e5d
     with:
       operation: promote
       deployment: ${{ needs.stage.outputs.deployment }}
@@ -184,12 +184,11 @@ jobs:
       id-token: write
     uses: tsilva/.github/.github/workflows/refresh-pages.yml@cb1b216d765089b4c65db9c3527a645c9fb65ead
 
-  # Prepare alongside promotion. The shared action waits for this run's
-  # successful promotion and pinned Cloudflare purge before any navigation.
+  # Start the browser budget after the page purge. Independently verify its receipt.
   verify-pages:
-    needs: [stage, handoff, verify, upload, publish-assets]
+    needs: [stage, handoff, verify, upload, publish-assets, refresh-pages]
     if: >-
-      !cancelled() && needs.stage.result == 'success' &&
+      !cancelled() && needs.refresh-pages.result == 'success' && needs.stage.result == 'success' &&
       needs.verify.result == 'success' && needs.upload.result == 'success' &&
       needs.handoff.result == 'success' &&
       ((needs.stage.outputs.public-assets == '' && needs.publish-assets.result == 'skipped') ||
