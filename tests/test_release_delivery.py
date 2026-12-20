@@ -141,7 +141,9 @@ class ReleaseDeliveryTests(unittest.TestCase):
             return refs[0]
 
         shared = revision("ci", "node-pnpm-ci.yml")
-        self.assertEqual(revision("prebuilt-delivery", "vercel-fleet.yml", 2), release.SYNC_WRAPPER_SHA)
+        self.assertEqual(
+            revision("prebuilt-delivery", "vercel-fleet.yml", 2), release.SYNC_WRAPPER_SHA
+        )
         for file, component in (
             ("prebuilt-delivery", "broker-r2.yml"),
             ("production-delivery", "cache-contract.yml"),
