@@ -22,7 +22,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/broker-r2.yml@e51d3b38eb48591c8d10353cb571998a6a7d8e5d
+    uses: tsilva/.github/.github/workflows/broker-r2.yml@49a12c42579682db8ed2978388d6a6cb8c3405f5
     with:
       promote: true
       previous-release: ${{ inputs.previous-release }}
@@ -48,22 +48,9 @@ jobs:
       incremental: ${{ steps.match.outputs.incremental }}
     steps:
       - id: match
-        uses: tsilva/.github/.github/actions/r2-prebuilt/observe@e51d3b38eb48591c8d10353cb571998a6a7d8e5d
+        uses: tsilva/.github/.github/actions/r2-prebuilt/observe@49a12c42579682db8ed2978388d6a6cb8c3405f5
         with:
           assets: ${{ inputs.asset-mode != '' }}
-
-  # Only the deployment identity crosses runners for Vercel verification.
-  verify:
-    needs: stage
-    runs-on: ubuntu-24.04
-    permissions: {}
-    timeout-minutes: 2
-    steps:
-      - name: Require broker verification of the deployed function inventory
-        env:
-          ID: ${{ needs.stage.outputs.deployment }}
-          DIGEST: ${{ needs.stage.outputs.digest }}
-        run: '[[ "$ID" =~ ^dpl_[a-zA-Z0-9]+$ && "$DIGEST" =~ ^[a-f0-9]{64}$ ]]'
 
   upload:
     needs: handoff
@@ -89,10 +76,10 @@ jobs:
       manifest: ${{ needs.handoff.outputs.manifest }}
 
   receipts:
-    needs: [stage, handoff, verify, upload, publish-assets]
+    needs: [stage, handoff, upload, publish-assets]
     if: >-
       !cancelled() && needs.stage.result == 'success' &&
-      needs.verify.result == 'success' && needs.upload.result == 'success' &&
+      needs.upload.result == 'success' &&
       needs.handoff.result == 'success' &&
       ((needs.stage.outputs.public-assets == '' && needs.publish-assets.result == 'skipped') ||
        (needs.stage.outputs.public-assets != '' && needs.publish-assets.result == 'success'))
@@ -105,7 +92,7 @@ jobs:
       actions: read
       contents: read
     steps:
-      - name: Require exact staging and publisher receipts
+      - name: Require exact build and publisher receipts
         shell: bash
         env:
           ASSET_MODE: ${{ inputs.asset-mode }}
@@ -139,7 +126,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: .github/scripts
       - name: Require this attempt's registered cache preflight
-        uses: tsilva/.github/.github/actions/release-audit@e51d3b38eb48591c8d10353cb571998a6a7d8e5d
+        uses: tsilva/.github/.github/actions/release-audit@49a12c42579682db8ed2978388d6a6cb8c3405f5
         with:
           mode: cache-gate
       - name: Require the inspected live predecessor
@@ -148,19 +135,47 @@ jobs:
           BEFORE: ${{ needs.stage.outputs.previous }}
         run: '[[ -n "$BEFORE" && "$BEFORE" == "$INSPECTED" ]]'
 
-  promotion:
+  verified-stage:
     needs: [stage, receipts]
-    if: "!cancelled() && needs.stage.result == 'success' && needs.receipts.result == 'success'"
+    if: >-
+      !cancelled() && needs.stage.result == 'success' && needs.receipts.result == 'success' && needs.stage.outputs.package != ''
     permissions:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@e51d3b38eb48591c8d10353cb571998a6a7d8e5d
+    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@49a12c42579682db8ed2978388d6a6cb8c3405f5
+    with:
+      operation: stage
+      package: ${{ needs.stage.outputs.package }}
+      previous: ${{ needs.stage.outputs.previous }}
+      manifest: ${{ needs.stage.outputs.manifest }}
+
+  verify:
+    needs: verified-stage
+    if: "!cancelled() && needs.verified-stage.result == 'success'"
+    runs-on: ubuntu-24.04
+    permissions: {}
+    timeout-minutes: 2
+    steps:
+      - name: Require broker verification of the deployed function inventory
+        env:
+          ID: ${{ needs.verified-stage.outputs.deployment }}
+          DIGEST: ${{ needs.verified-stage.outputs.digest }}
+        run: '[[ "$ID" =~ ^dpl_[a-zA-Z0-9]+$ && "$DIGEST" =~ ^[a-f0-9]{64}$ ]]'
+
+  promotion:
+    needs: [stage, receipts, verified-stage, verify]
+    if: "!cancelled() && needs.stage.result == 'success' && needs.receipts.result == 'success' && needs.verified-stage.result == 'success' && needs.verify.result == 'success'"
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@49a12c42579682db8ed2978388d6a6cb8c3405f5
     with:
       operation: promote
-      deployment: ${{ needs.stage.outputs.deployment }}
+      deployment: ${{ needs.verified-stage.outputs.deployment }}
       previous: ${{ needs.stage.outputs.previous }}
-      digest: ${{ needs.stage.outputs.digest }}
+      digest: ${{ needs.verified-stage.outputs.digest }}
       manifest: ${{ needs.stage.outputs.manifest }}
 
   promote:
