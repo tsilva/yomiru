@@ -131,25 +131,29 @@ class ReleaseDeliveryTests(unittest.TestCase):
     def test_release_checks_share_the_audited_publisher_revision(self):
         workflows = script.parents[1] / "workflows"
 
-        def revision(file, component):
+        def revision(file, component, count=1):
             contents = (workflows / (file + ".yml")).read_text(encoding="utf-8")
             refs = [line.split("@")[-1] for line in contents.splitlines()
                     if f"/{component}@" in line]
-            self.assertEqual(len(refs), 1)
+            self.assertEqual(len(refs), count)
+            self.assertEqual(len(set(refs)), 1)
             self.assertRegex(refs[0], r"^[0-9a-f]{40}$")
             return refs[0]
 
         shared = revision("ci", "node-pnpm-ci.yml")
-        for component in ("broker-r2.yml", "vercel-fleet.yml"):
-            self.assertEqual(revision("prebuilt-delivery", component), release.SYNC_WRAPPER_SHA)
+        self.assertEqual(revision("prebuilt-delivery", "vercel-fleet.yml", 2), release.SYNC_WRAPPER_SHA)
+        for file, component in (
+            ("prebuilt-delivery", "broker-r2.yml"),
+            ("production-delivery", "cache-contract.yml"),
+            ("production-delivery", "production-ci-check.yml"),
+            ("prebuilt-delivery", "release-audit"),
+            ("prebuilt-delivery", "r2-prebuilt/observe"),
+        ):
+            self.assertEqual(revision(file, component), release.SYNC_WRAPPER_SHA)
         for file, component in (
             ("ci", "node-pnpm-ci.yml"),
             ("secret-scanning", "secret-scanning.yml"),
-            ("production-delivery", "production-ci-check.yml"),
-            ("production-delivery", "cache-contract.yml"),
-            ("prebuilt-delivery", "release-audit"),
             ("verify-pages", "hosted-node"),
-            ("prebuilt-delivery", "r2-prebuilt/observe"),
             ("public-asset-publish", "publish-r2-assets"),
             ("public-asset-publish", "publish-r2-assets/verify-vite"),
             ("lighthouse-ci", "daily-lighthouse.yml"),
@@ -176,8 +180,12 @@ class ReleaseDeliveryTests(unittest.TestCase):
     def test_broker_promotion_and_receipt_are_bound_to_this_release(self):
         adapter = (script.parents[1] / "workflows/prebuilt-delivery.yml").read_text()
         self.assertIn("needs: [stage, receipts]", adapter)
-        for key in ("previous", "deployment", "digest", "manifest"):
+        self.assertIn("verified-stage:\n    needs: [stage, receipts]", adapter)
+        self.assertIn("needs: [stage, receipts, verified-stage, verify]", adapter)
+        for key in ("previous", "package", "manifest"):
             self.assertIn(key + ": ${{ needs.stage.outputs." + key + " }}", adapter)
+        for key in ("deployment", "digest"):
+            self.assertIn(key + ": ${{ needs.verified-stage.outputs." + key + " }}", adapter)
         self.assertIn("needs.promotion.result == 'success'", adapter)
         line = f"yomiru.tsilva.eu is serving dpl_live for commit {SHA}."
         self.assertEqual(release.deployment_receipt(line, SHA, VERSION), "dpl_live")
