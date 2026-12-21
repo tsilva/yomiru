@@ -163,7 +163,7 @@ jobs:
       needs.inspect.result == 'success' && needs.inspect.outputs.already == 'true'
     permissions:
       id-token: write
-    uses: tsilva/.github/.github/workflows/refresh-pages.yml@cb1b216d765089b4c65db9c3527a645c9fb65ead
+    uses: tsilva/.github/.github/workflows/refresh-pages.yml@0fe5660cbfb9aa3b9f701ea30fbdc08b6e043416
 
   verify-live:
     needs: [inspect, refresh-live]
