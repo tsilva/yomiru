@@ -1,3 +1,4 @@
+import { monitorHandler, reportServerError } from "../lib/sentry-server.mjs";
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 import { chatProvider, createLimiter, readBody } from "../lib/chat-provider.mjs";
 import {
@@ -167,6 +168,7 @@ async function readProviderStream(body, onText) {
 }
 
 export function createNetflixChatHandler({ local = false, env = process.env, fetcher = fetch,
+  reportFailure = type => local ? undefined : reportServerError(type, "netflix-chat", env),
   reportMetrics = env.VERCEL_ENV === "production" ? data => console.info("Netflix chat timing", data) : undefined } = {}) {
   const admit = createLimiter(24, 144);
   return async (request, response) => {
@@ -192,7 +194,10 @@ export function createNetflixChatHandler({ local = false, env = process.env, fet
     const chat = await readBody(request, maxChatBytes).then(readChat).catch(() => null);
     if (!chat) return response.status(400).json({ error: "That message could not be read. Try a shorter question." });
     const provider = chatProvider(env, local);
-    if (!provider) return response.status(503).json({ error: "Yomiru chat is unavailable right now." });
+    if (!provider) {
+      await reportFailure("ChatConfigurationError");
+      return response.status(503).json({ error: "Yomiru chat is unavailable right now." });
+    }
     if (!admit(request)) {
       response.setHeader("Retry-After", "60");
       return response.status(429).json({ error: "Yomiru needs a short breather. Try again in a minute." });
@@ -247,6 +252,8 @@ export function createNetflixChatHandler({ local = false, env = process.env, fet
     } catch (error) {
       if (!disconnect.signal.aborted) {
         const timeout = error?.name === "TimeoutError";
+        await reportFailure(timeout ? "ChatProviderTimeout" : "ChatProviderError");
+        if (disconnect.signal.aborted) return;
         const result = { error: timeout ? "Yomiru took too long to reply. Try again." : "Yomiru couldn’t reply just now. Try again." };
         if (!streaming) return response.status(timeout ? 504 : 502).json(result);
         emit(result);
@@ -258,4 +265,4 @@ export function createNetflixChatHandler({ local = false, env = process.env, fet
   };
 }
 
-export default createNetflixChatHandler();
+export default monitorHandler("netflix-chat", createNetflixChatHandler());

@@ -15,3 +15,10 @@ node --test experiments/live-episode-quiz/*.test.mjs
 ```
 
 For the Chrome setup page and tutor, see the [hosted support guide](website.md).
+
+In Production the tutor reports configuration, provider and timeout failures to
+Sentry. Both web handlers also report unexpected exceptions. Only a fixed error
+category, endpoint and filtered frames accompany SDK and release metadata.
+Never forward chat text, subtitles, headers or provider responses. Normal client
+errors, disconnects and retired-route responses are excluded. Run `pnpm test`
+in `web/` to check the reporting policy without sending live events.
