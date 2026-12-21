@@ -143,7 +143,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@49a12c42579682db8ed2978388d6a6cb8c3405f5
+    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@0fe5660cbfb9aa3b9f701ea30fbdc08b6e043416
     with:
       operation: stage
       package: ${{ needs.stage.outputs.package }}
@@ -170,7 +170,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@49a12c42579682db8ed2978388d6a6cb8c3405f5
+    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@0fe5660cbfb9aa3b9f701ea30fbdc08b6e043416
     with:
       operation: promote
       deployment: ${{ needs.verified-stage.outputs.deployment }}
