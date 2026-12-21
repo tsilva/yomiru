@@ -41,3 +41,35 @@ test("no reporting outside production and unexpected errors still propagate", as
   const handler = monitorHandler("test", () => { throw failure; }, {});
   await assert.rejects(handler({}, {}), error => error === failure);
 });
+
+test("the built server SDK sends a filtered failure and returns the matching ID", async () => {
+  const { createServer } = await import("node:http");
+  const { gunzipSync } = await import("node:zlib");
+  let envelope;
+  const receiver = createServer(async (request, response) => {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const bytes = Buffer.concat(chunks);
+    envelope = request.headers["content-encoding"] === "gzip" ? gunzipSync(bytes) : bytes;
+    response.writeHead(200).end("{}");
+  });
+  await new Promise((resolve, reject) => receiver.once("error", reject).listen(0, "127.0.0.1", resolve));
+  try {
+    const id = await reportServerError("ChatProviderError", "netflix-chat", {
+      VERCEL_ENV: "production",
+      SENTRY_DSN: `http://synthetic@127.0.0.1:${receiver.address().port}/1`,
+    });
+    assert.ok(id && envelope);
+    const event = JSON.parse(envelope.toString().split("\n")[2]);
+    assert.equal(event.event_id, id);
+    assert.equal(event.environment, "production");
+    assert.equal(event.tags.endpoint, "netflix-chat");
+    assert.equal(event.exception.values[0].type, "ChatProviderError");
+    assert.ok(event.exception.values[0].stacktrace.frames.length);
+    assert.equal(event.exception.values[0].value, undefined);
+    for (const key of ["request", "user", "contexts", "extra", "breadcrumbs"]) assert.equal(event[key], undefined);
+  } finally {
+    receiver.close();
+    receiver.closeAllConnections();
+  }
+});

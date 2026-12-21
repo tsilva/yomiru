@@ -4,10 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node scripts/dev.mjs",
-    "build": "vite build && node scripts/prepare-sites-build.mjs",
+    "dev": "node scripts/build-sentry.mjs && node scripts/dev.mjs",
+    "build": "node scripts/build-sentry.mjs && vite build && node scripts/prepare-sites-build.mjs",
     "test:hero": "node --test tests/hero-captions.test.mjs",
-    "preview": "vite preview",
+    "preview": "node scripts/build-sentry.mjs && vite preview",
     "test:sites": "node --test tests/sites-worker.test.mjs",
     "test": "node --test tests/*.test.mjs"
   },

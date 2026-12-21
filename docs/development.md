@@ -20,5 +20,8 @@ In Production the tutor reports configuration, provider and timeout failures to
 Sentry. Both web handlers also report unexpected exceptions. Only a fixed error
 category, endpoint and filtered frames accompany SDK and release metadata.
 Never forward chat text, subtitles, headers or provider responses. Normal client
-errors, disconnects and retired-route responses are excluded. Run `pnpm test`
-in `web/` to check the reporting policy without sending live events.
+errors, disconnects and retired-route responses are excluded. In `web/`, run
+`pnpm build` then `pnpm test`. The build bundles the Node SDK into
+`server-build/` outside the public directory. The transport test sends a
+synthetic exception to a temporary loopback receiver and verifies its ID
+and privacy filters.

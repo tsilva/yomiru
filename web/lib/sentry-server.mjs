@@ -7,11 +7,11 @@ let monitoring;
 export async function reportServerError(type, endpoint, env = process.env) {
   if (env.VERCEL_ENV !== "production" || !env.SENTRY_DSN) return;
   try {
-    monitoring ??= import("@sentry/node").then(sentry => {
+    monitoring ??= import("../server-build/sentry-node.mjs").then(sentry => {
       sentry.initWithoutDefaultIntegrations({
         ...sentryOptions,
         dsn: env.SENTRY_DSN,
-        release: env.VERCEL_GIT_COMMIT_SHA,
+        release: sentry.release ?? env.VERCEL_GIT_COMMIT_SHA,
       });
       return sentry;
     });
