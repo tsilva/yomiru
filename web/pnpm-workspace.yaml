@@ -1,2 +1,8 @@
 minimumReleaseAge: 1440
 blockExoticSubdeps: true
+overrides:
+  'baseline-browser-mapping@<2.11.0': 2.11.46
+  'browserslist@<4.28.7': 4.30.0
+  'glob@>=14 <14.0.6': 14.0.9
+  'minimatch@>=11 <11.0.10': 11.0.20
+  'semver@>=6 <6.3.2': 6.3.2
