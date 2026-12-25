@@ -6,6 +6,8 @@ practice grounded in the dialogue they encounter.
 
 ## Netflix in-player learning
 
+### Subtitle and lookup display
+
 In the experimental in-player quiz, keep furigana above the kanji and center
 smaller romaji below each clickable word or expression. Join compact forms
 such as だから (dakara) and preserve meaningful spaces as in てもいい (temo ii).
@@ -28,6 +30,9 @@ choice. Leave the subtitle spelling and boundaries intact.
 Keep the Japanese caption anchored as the quiz opens, shows answer feedback,
 and closes. Show the answer choices above it and place replay beside it.
 Clicks within visible caption cards, including their padding, leave playback alone.
+
+### Playback and quizzes
+
 In Yomiru on Netflix, align a white fox icon with the native icons beside
 Audio & Subtitles in the bottom playback controls. Open the Quiz toggle
 above the fox. Match the native playback controls' visibility and keep the
@@ -42,6 +47,9 @@ translations available for quiz answers and out of the caption overlay. With
 Quiz on, pause as each eligible phrase ends and ask about that phrase. Resume at
 the current position after answer feedback, or immediately when Quiz is switched off.
 Replay the current phrase only when the viewer requests it.
+
+### Tutor chat
+
 Offer **Chat** alongside the Quiz toggle in the Netflix fox menu. Pause when
 chat opens from watch or quiz mode. Keep chat keystrokes out of player shortcuts
 and preserve typing focus when Netflix hides its controls.
@@ -62,6 +70,9 @@ tool for the episode's timed text. Query short excerpts only when needed.
 When the timestamp falls in a gap, prefer the most recent prior subtitle
 and report its actual timing. Let the tutor request another time range when
 needed. Avoid showing later dialogue unless the viewer asks about it.
+
+### Mastery and activity
+
 Read personal mastery from Yomiru's website in the same browser profile.
 Cache the browser-local snapshot and use the website's retention calculation
 to update mastery as time passes, even between website visits. Keep older
@@ -76,6 +87,9 @@ Record aggregate phrase quiz results and whether help was used. Keep quiz
 activity separate from word grades. Use the same stable identifiers for
 recognized vocabulary, expressions and supported verb forms in the player
 and on the site.
+
+### Capture, development references and store builds
+
 In local and research builds, automatically save Japanese Netflix text tracks
 in the extension's IndexedDB and retain manual cue export.
 Capture the current episode ID, original Japanese track and timed cues with
@@ -94,6 +108,8 @@ of the extension and all reference data out of store builds.
 The Chrome Web Store build must omit subtitle archiving and export, including
 on the local audit URL. Keep in-memory captions, lookups, Quiz, Chat, mastery
 and vocabulary activity available in both builds. Version Chrome releases in the extension manifest.
+
+### Lookup boundaries and grammar
 
 For Netflix lookups, cover as much meaningful Japanese as possible. Keep
 compounds and constructions together when the combined expression is the useful
@@ -126,38 +142,12 @@ supports it, such as す → そ + う for 目指そう. Avoid a duplicate dicti
 section. Highlight the selected part in stem and ending lookups and keep
 the dictionary verb available for stems. Use the same conjugation for
 alternative translations where supported. Preserve ambiguous readings.
-Improve the parser against cue-by-cue reviewed references kept with the private capture
-corpus. New and revised references span all spoken text. Use required labels
-for essential lookups and optional labels for additional valid lookups.
-Compare candidates on the accumulated corpus by exact span F1 using
-source boundaries and dictionary lemma. When accuracy is comparable, prefer
-speed, then simpler code.
-Give the fixer access only to development cues and labels. Reserve separate
-validation and sealed test shows. Use validation to choose parser changes and
-score a frozen candidate on test at a deliberate checkpoint. Keep the held-out
-cues, labels and predictions private to the reviewer and evaluator.
-Build each revision from reviewed captures. Group shows and related titles
-before assigning splits, and exclude shared cue duplicates across shows.
-Balance cue lengths, media types and reviewed dialogue features before scoring.
-Report gaps, pooled exact F1, per-show F1 and the equal-weight mean across
-shows. Score the baseline and candidate on the same sealed revision. Keep the
-historical time-block holdout and its normalized cue matches outside development.
-Report its exact F1 separately for continuity with historical scores.
-On the frozen development and validation splits, record independently reviewed
-lookup readings and senses against a pinned dictionary release. Preserve
-matched reading and sense alternatives and allow explicit unknowns and custom
-glosses. Keep the original subtitle text and span references. Score readings,
-dictionary senses and accepted pairs separately from span F1 on the same
-references for both builds. Report eligible and unreviewed spans by show.
 
-Build training revisions separately from the active development projection.
-Verify the original cue identity, spoken coverage, dictionary release and
-reviewed labels. Reuse unchanged occurrences across episode additions. Resolve
-flagged readings and meanings in context without showing the blind reviewer
-earlier answers. Require independent adjudication for conflicting interpretations.
-Keep lexical pairs, surface pronunciation, grammatical form and contextual
-meaning separate. Exclude masked fields from supervision and keep an audit
-queue. Pending or invalid reviews must leave the active training pin unchanged.
+### Parser evaluation
+
+Follow the [lookup evaluation and training specification](docs/specs/lookup-evaluation.md)
+for corpus review, held-out data, scoring and training revisions. Keep validation
+and sealed test material away from the fixer.
 
 ## Hosted support
 
