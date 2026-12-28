@@ -48,7 +48,7 @@ jobs:
       incremental: ${{ steps.match.outputs.incremental }}
     steps:
       - id: match
-        uses: tsilva/.github/.github/actions/r2-prebuilt/observe@e7832a2bc5ea79017e7bd51fa776a5fdfdc9ac7b
+        uses: tsilva/.github/.github/actions/r2-prebuilt/observe@2847031508ac85758de6089ba3f90c90989c29b7
         with:
           assets: ${{ inputs.asset-mode != '' }}
 
